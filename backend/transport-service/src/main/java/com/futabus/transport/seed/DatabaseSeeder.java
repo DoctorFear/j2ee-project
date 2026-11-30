@@ -48,7 +48,7 @@ public class DatabaseSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments arguments) {
-        jdbcTemplate.queryForList("SELECT pg_advisory_xact_lock(19890531)");
+        jdbcTemplate.queryForList("SELECT GET_LOCK('futa_transport_seed_lock', 30)");
         LocalDateTime now = LocalDateTime.now(transportClock).withSecond(0).withNano(0);
         LocalDate today = now.toLocalDate();
         String prefix = "SEED-";

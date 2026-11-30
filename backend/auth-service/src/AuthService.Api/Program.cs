@@ -17,7 +17,7 @@ using AuthService.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Cấu hình DbContext kết nối PostgreSQL (FutaBus_AuthDb)
+// 1. Cấu hình DbContext kết nối MySQL (FutaBus_AuthDb)
 var connectionString = builder.Configuration
     .GetConnectionString("DefaultConnection");
 
@@ -29,7 +29,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddDbContext<AuthDbContext>(options =>
-    options.UseNpgsql(connectionString));
+    options.UseMySQL(connectionString));
 
 // 2. Đăng ký Dependency Injection (DI)
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();

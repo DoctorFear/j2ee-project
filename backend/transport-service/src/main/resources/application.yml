@@ -10,9 +10,9 @@ spring:
   profiles:
     default: local
   datasource:
-    url: jdbc:postgresql://localhost:5432/futabus_transport_service
-    username: postgres
-    password: "01052005"
+    url: ${DB_URL:jdbc:mysql://localhost:3306/futabus_transport_service?connectionTimeZone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
   jpa:
     hibernate:
       ddl-auto: validate
