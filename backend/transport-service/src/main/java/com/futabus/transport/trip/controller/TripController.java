@@ -14,6 +14,8 @@ import com.futabus.transport.trip.exception.TripErrorCode;
 import com.futabus.transport.trip.service.TripDriverService;
 import com.futabus.transport.trip.service.TripService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -61,8 +63,8 @@ public class TripController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromDepartureAt,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime toDepartureAt,
-            @RequestParam(required = false) Integer page,
-            @RequestParam(required = false) Integer size
+            @RequestParam(required = false) @PositiveOrZero Integer page,
+            @RequestParam(required = false) @Positive Integer size
     ) {
         HttpHeaders headers = new HttpHeaders();
         List<TripResponse> tripResponses;

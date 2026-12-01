@@ -318,6 +318,9 @@ public class TripService {
                 page,
                 Math.min(size, 100),
                 Sort.by(Sort.Direction.ASC, "departureAt"));
+        if (pageable.getOffset() > Integer.MAX_VALUE) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE);
+        }
 
         return tripRepository.findAll(spec, pageable).map(tripMapper::toTripResponse);
     }

@@ -32,6 +32,8 @@ import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -271,12 +273,17 @@ class TripApiTests {
     }
 
     private String bearer(String role, String secret) throws JOSEException {
+        return bearer(role, secret, null);
+    }
+
+    private String bearer(String role, String secret, String phone) throws JOSEException {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject("test-user")
                 .issuer("FutaBusAuthApi")
                 .audience("FutaBusClient")
                 .expirationTime(Date.from(Instant.now().plusSeconds(60)))
                 .claim("role", role)
+                .claim("phone", phone)
                 .build();
         SignedJWT token = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         token.sign(new MACSigner(secret));
@@ -315,18 +322,24 @@ class TripApiTests {
 
     @Test
     void driverTripStatusErrorsUseTheGlobalHandler() throws Exception {
+        MockMvc secured = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+        String admin = bearer("Admin", JWT_SECRET);
         String path = "/driver/trips/{code}/status";
-        mvc.perform(put(path, "missing").param("status", "RUNNING")).andExpect(status().isNotFound())
+        secured.perform(put(path, "missing").header("Authorization", admin).param("status", "RUNNING"))
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_CODE_NOT_FOUND"));
 
         createTrip();
-        mvc.perform(put(path, "HCM-DL-001").param("status", "unknown")).andExpect(status().isBadRequest())
+        secured.perform(put(path, TRIP_CODE).header("Authorization", admin).param("status", "unknown"))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_INVALID_STATUS"));
-        mvc.perform(put(path, "HCM-DL-001")).andExpect(status().isBadRequest())
+        secured.perform(put(path, TRIP_CODE).header("Authorization", admin))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("COMMON_MISSING_PARAMETER"))
                 .andExpect(jsonPath("$.errors.status[0]").isString());
 
-        mvc.perform(put(path, "HCM-DL-001").param("status", "RUNNING")).andExpect(status().isConflict())
+        secured.perform(put(path, TRIP_CODE).header("Authorization", admin).param("status", "RUNNING"))
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_TRANSITION_INVALID"));
     }
 
@@ -368,12 +381,16 @@ class TripApiTests {
                 departure.toLocalDate().plusDays(1).toString())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
 
+        MockMvc secured = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+        String driverToken = bearer("Driver", JWT_SECRET, driver.getPhone());
         LocalDateTime beforeDeparture = LocalDateTime.now(vietnam).minusSeconds(1);
-        String driverStatus = "/driver/trips/HCM-DL-001/status";
-        mvc.perform(put(driverStatus).param("status", "RUNNING")).andExpect(status().isOk())
+        String driverStatus = "/driver/trips/{code}/status";
+        secured.perform(put(driverStatus, TRIP_CODE).header("Authorization", driverToken).param("status", "RUNNING"))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tripStatus").value("RUNNING"))
                 .andExpect(jsonPath("$.data.actualDepartureAt").isString());
-        mvc.perform(put(driverStatus).param("status", "COMPLETED")).andExpect(status().isOk())
+        secured.perform(put(driverStatus, TRIP_CODE).header("Authorization", driverToken).param("status", "COMPLETED"))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tripStatus").value("COMPLETED"));
         Trip completed = tripRepository.findById(tripId).orElseThrow();
         assertEquals(departure, completed.getDepartureAt());
@@ -529,5 +546,36 @@ class TripApiTests {
                 .andExpect(header().string("X-Total-Pages", "1"))
                 .andExpect(header().string("X-Page-Number", "0"))
                 .andExpect(jsonPath("$.data.length()").value(1));
+
+        mvc.perform(get("/trips").param("page", "0").param("size", "101"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Page-Size", "100"))
+                .andExpect(jsonPath("$.data.length()").value(1));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 10, page", "0, 0, size", "0, -1, size", "-1, , page", ", 0, size"})
+    void rejectsInvalidPaginationParameters(String page, String size, String invalidParameter) throws Exception {
+        var request = get("/trips");
+        if (page != null) {
+            request.param("page", page);
+        }
+        if (size != null) {
+            request.param("size", size);
+        }
+
+        mvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("COMMON_VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors." + invalidParameter + "[0]").isString());
+    }
+
+    @Test
+    void rejectsPageOffsetLargerThanJpaSupports() throws Exception {
+        mvc.perform(get("/trips").param("page", "21474837").param("size", "100"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE"));
     }
 }

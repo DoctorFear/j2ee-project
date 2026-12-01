@@ -18,6 +18,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
@@ -65,6 +66,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         } else {
             response = switch (exception) {
                 case MethodArgumentNotValidException validation -> validationProblem(status, validation);
+                case HandlerMethodValidationException validation -> validationProblem(status, validation);
                 case HttpMessageNotReadableException ignored -> create(status, CommonErrorCode.COMMON_INVALID_JSON);
                 case MissingServletRequestParameterException missing ->
                     parameterProblem(status, CommonErrorCode.COMMON_MISSING_PARAMETER, missing.getParameterName());
@@ -97,6 +99,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     : code.getMessage();
             errors.computeIfAbsent(fieldError.getField(), field -> new ArrayList<>()).add(message);
         }
+        return validationProblem(status, code, errors);
+    }
+
+    private ProblemDetail validationProblem(HttpStatusCode status, HandlerMethodValidationException exception) {
+        ErrorCode code = CommonErrorCode.COMMON_VALIDATION_FAILED;
+        Map<String, List<String>> errors = new LinkedHashMap<>();
+        for (var result : exception.getParameterValidationResults()) {
+            String parameter = result.getMethodParameter().getParameterName();
+            if (parameter == null) {
+                continue;
+            }
+            for (var error : result.getResolvableErrors()) {
+                String message = error.getDefaultMessage() != null ? error.getDefaultMessage() : code.getMessage();
+                errors.computeIfAbsent(parameter, field -> new ArrayList<>()).add(message);
+            }
+        }
+        return validationProblem(status, code, errors);
+    }
+
+    private ProblemDetail validationProblem(HttpStatusCode status, ErrorCode code, Map<String, List<String>> errors) {
         String detail = errors.entrySet()
                 .stream()
                 .findFirst()

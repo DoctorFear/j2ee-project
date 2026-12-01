@@ -69,6 +69,10 @@ public enum TripErrorCode implements ErrorCode {
             HttpStatus.BAD_REQUEST,
             "Trạng thái chuyến xe không hợp lệ."
     ),
+    TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE(
+            HttpStatus.BAD_REQUEST,
+            "Vị trí phân trang vượt giới hạn hỗ trợ. Hãy giảm số trang hoặc kích thước trang."
+    ),
     TRANSPORT_TRIP_HAS_DRIVERS(
             HttpStatus.CONFLICT,
             "Hãy gỡ phân công tài xế trước khi xóa chuyến xe."
