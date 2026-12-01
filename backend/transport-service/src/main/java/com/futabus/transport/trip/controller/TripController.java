@@ -1,6 +1,8 @@
 package com.futabus.transport.trip.controller;
 
+import com.futabus.transport.common.exception.BusinessException;
 import com.futabus.transport.common.response.ApiResponse;
+import com.futabus.transport.trip.client.BookingCountsClient;
 import com.futabus.transport.trip.dto.request.TripCreationRequest;
 import com.futabus.transport.trip.dto.request.TripOperations;
 import com.futabus.transport.trip.dto.request.TripUpdateRequest;
@@ -8,6 +10,7 @@ import com.futabus.transport.trip.dto.response.TripResponse;
 import com.futabus.transport.trip.dto.response.TripDriverResponse;
 import com.futabus.transport.trip.enums.SaleStatus;
 import com.futabus.transport.trip.enums.TripStatus;
+import com.futabus.transport.trip.exception.TripErrorCode;
 import com.futabus.transport.trip.service.TripDriverService;
 import com.futabus.transport.trip.service.TripService;
 import jakarta.validation.Valid;
@@ -23,6 +26,7 @@ import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/trips")
@@ -31,6 +35,7 @@ import java.util.List;
 public class TripController {
     TripService tripService;
     TripDriverService tripDriverService;
+    BookingCountsClient bookingCountsClient;
 
     @PostMapping
     public ResponseEntity<ApiResponse<TripResponse>> create(
@@ -87,12 +92,39 @@ public class TripController {
 
     @GetMapping("/{id}")
     public ApiResponse<TripResponse> findById(@PathVariable Long id) {
-        TripResponse tripResponse = tripService.findById(id);
+        return toTripApiResponse(tripService.findById(id));
+    }
 
-        return ApiResponse.<TripResponse>builder()
+    @GetMapping("/management")
+    public ApiResponse<List<TripResponse>> findAllForAdmin() {
+        List<TripResponse> trips = tripService.findAll();
+        loadBookedSeats(trips);
+
+        return ApiResponse.<List<TripResponse>>builder()
                 .success(true)
-                .data(tripResponse)
+                .data(trips)
                 .build();
+    }
+
+        @GetMapping("/management/{id}")
+        public ApiResponse<TripResponse> findByIdForAdmin(@PathVariable Long id) {
+            TripResponse trip = tripService.findById(id);
+            loadBookedSeats(List.of(trip));
+            return toTripApiResponse(trip);
+        }
+
+    private void loadBookedSeats(List<TripResponse> trips) {
+        try {
+            Map<String, Integer> counts = bookingCountsClient.bookedSeats(
+                    trips.stream().map(TripResponse::getCode).toList()
+            );
+            trips.forEach(trip -> trip.setBookedSeats(counts.get(trip.getCode())));
+        } catch (BusinessException exception) {
+            if (exception.getErrorCode() != TripErrorCode.TRANSPORT_BOOKED_SEATS_UNAVAILABLE) {
+                throw exception;
+            }
+            // Keep the trip list usable when Booking is unavailable. Missing counts block deletion.
+        }
     }
 
     @PutMapping("/{id}")

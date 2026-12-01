@@ -9,3 +9,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+
+transport:
+  jwt:
+    secret: transport-test-secret-at-least-32-bytes

@@ -15,59 +15,59 @@ import org.springframework.http.HttpStatus;
 public enum RouteErrorCode implements ErrorCode {
     TRANSPORT_ROUTE_PERIOD_OVERLAP(
             HttpStatus.CONFLICT,
-            "Route versions with the same code must have separate effective periods"
+            "Thời gian hiệu lực của các phiên bản cùng mã tuyến không được chồng lấn."
     ),
     TRANSPORT_ROUTE_PINNED(
             HttpStatus.CONFLICT,
-            "Route version is already used by a trip"
+            "Phiên bản tuyến đường này đang được một chuyến xe sử dụng."
     ),
     TRANSPORT_ROUTE_NOT_EFFECTIVE(
             HttpStatus.CONFLICT,
-            "Route is not active and effective at departure"
+            "Tuyến đường phải đang hoạt động và còn hiệu lực vào giờ khởi hành."
     ),
     TRANSPORT_ROUTE_INVALID_ITINERARY(
             HttpStatus.BAD_REQUEST,
-            "Route must have an ordered itinerary with valid cumulative measurements and endpoint permissions"
+            "Thứ tự điểm dừng, quãng đường, thời gian tích lũy hoặc thiết lập đón trả khách của tuyến không hợp lệ."
     ),
     TRANSPORT_ROUTE_STOP_INVALID_ORIGIN(
             HttpStatus.BAD_REQUEST,
-            "The first stop must have zero distance and offset"
+            "Quãng đường và thời gian tính từ điểm xuất phát tại điểm dừng đầu tiên phải bằng 0."
     ),
     TRANSPORT_SEGMENT_SAME_STATION(
             HttpStatus.BAD_REQUEST,
-            "Segment origin and destination must differ"
+            "Trạm đi và trạm đến của chặng phải khác nhau."
     ),
     TRANSPORT_SEGMENT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Station segment not found"
+            "Không tìm thấy chặng giữa hai trạm."
     ),
     TRANSPORT_ROUTE_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Route not found"
+            "Không tìm thấy tuyến đường."
     ),
     TRANSPORT_ROUTE_VERSION_EXISTS(
             HttpStatus.CONFLICT,
-            "Route code and version already exist"
+            "Phiên bản của mã tuyến này đã tồn tại."
     ),
     TRANSPORT_ROUTE_HAS_STOPS(
             HttpStatus.CONFLICT,
-            "Delete the route stops before deleting this route"
+            "Hãy xóa các điểm dừng trước khi xóa tuyến đường."
     ),
     TRANSPORT_ROUTE_INVALID_EFFECTIVE_PERIOD(
             HttpStatus.BAD_REQUEST,
-            "effectiveToAt must be after effectiveFromAt"
+            "Thời điểm hết hiệu lực phải sau thời điểm bắt đầu hiệu lực."
     ),
     TRANSPORT_ROUTE_STOP_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Route stop not found"
+            "Không tìm thấy điểm dừng của tuyến đường."
     ),
     TRANSPORT_ROUTE_STOP_ORDER_EXISTS(
             HttpStatus.CONFLICT,
-            "Stop order already exists in this route"
+            "Thứ tự điểm dừng này đã được sử dụng trên tuyến đường."
     ),
     TRANSPORT_STATION_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Station not found"
+            "Không tìm thấy trạm."
     ),
     ;
 

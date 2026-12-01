@@ -10,19 +10,19 @@ import org.springframework.http.HttpStatus;
 public enum ResourceErrorCode implements ErrorCode {
     TRANSPORT_VEHICLE_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Vehicle not found"
+            "Không tìm thấy xe."
     ),
     TRANSPORT_VEHICLE_IN_USE(
             HttpStatus.CONFLICT,
-            "Vehicle is already assigned to a trip"
+            "Xe đã được phân công cho một chuyến."
     ),
     TRANSPORT_DRIVER_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Driver not found"
+            "Không tìm thấy tài xế."
     ),
     TRANSPORT_DRIVER_IN_USE(
             HttpStatus.CONFLICT,
-            "Driver is already assigned to a trip"
+            "Tài xế đã được phân công cho một chuyến."
     ),
     ;
 

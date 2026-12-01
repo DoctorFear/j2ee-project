@@ -15,6 +15,7 @@ import com.futabus.transport.route.enums.StationStatus;
 import com.futabus.transport.route.exception.RouteErrorCode;
 import com.futabus.transport.route.repository.RouteRepository;
 import com.futabus.transport.route.repository.RouteStopRepository;
+import com.futabus.transport.trip.client.BookingCountsClient;
 import com.futabus.transport.trip.dto.request.TripCreationRequest;
 import com.futabus.transport.trip.dto.request.TripUpdateRequest;
 import com.futabus.transport.trip.dto.response.TripResponse;
@@ -61,6 +62,7 @@ public class TripService {
     DriverRepository driverRepository;
     TripMapper tripMapper;
     Clock transportClock;
+    BookingCountsClient bookingCountsClient;
 
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public TripResponse create(TripCreationRequest request) {
@@ -230,6 +232,7 @@ public class TripService {
         if (!canCancel) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_TRANSITION_INVALID);
         }
+        requireNoBookedSeats(trip);
 
         trip.setStatus(TripStatus.CANCELLED);
         trip.setSaleStatus(SaleStatus.CLOSED);
@@ -330,6 +333,7 @@ public class TripService {
     @Transactional
     public void delete(Long id) {
         Trip trip = getLockedTrip(id);
+        requireNoBookedSeats(trip);
         requireStatus(trip, TripStatus.DRAFT);
 
         if (tripDriverRepository.existsByTripId(id)) {
@@ -337,6 +341,13 @@ public class TripService {
         }
 
         tripRepository.delete(trip);
+    }
+
+    private void requireNoBookedSeats(Trip trip) {
+        int bookedSeats = bookingCountsClient.bookedSeats(List.of(trip.getCode())).get(trip.getCode());
+        if (bookedSeats > 0) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_HAS_BOOKED_SEATS);
+        }
     }
 
     private void validateDraftCrew(Trip trip) {

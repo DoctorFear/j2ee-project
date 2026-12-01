@@ -34,6 +34,7 @@ export const labels: Record<string, string> = {
   actualArrivalAt: "Đến thực tế",
   ticketPrice: "Giá vé",
   capacitySnapshot: "Sức chứa khi tạo chuyến",
+  bookedSeats: "Chỗ đã đặt",
   saleStatus: "Trạng thái bán vé",
   role: "Vai trò",
   validTicketCount: "Số vé hợp lệ",

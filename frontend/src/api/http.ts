@@ -26,11 +26,7 @@ function normalizeError(error: unknown): Error {
   const status = error.response?.status;
   const body = error.response?.data;
   const errorCode =
-    typeof body?.errorCode === "string"
-      ? body.errorCode
-      : typeof body?.code === "string"
-        ? body.code
-        : undefined;
+    typeof body?.errorCode === "string" ? body.errorCode : typeof body?.code === "string" ? body.code : undefined;
   const responseMessage = typeof body?.message === "string" ? body.message : body?.detail;
   const validation = body?.errors;
   const messages: unknown[] = Array.isArray(validation)

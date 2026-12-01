@@ -1,5 +1,6 @@
 package com.futabus.transport.trip.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.futabus.transport.trip.enums.SaleStatus;
 import com.futabus.transport.trip.enums.TripStatus;
 import lombok.*;
@@ -43,6 +44,9 @@ public class TripResponse {
     BigDecimal ticketPrice;
 
     Integer capacitySnapshot;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Integer bookedSeats;
 
     TripStatus status;
 

@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 public enum TripStatisticErrorCode implements ErrorCode {
     TRANSPORT_TRIP_STATISTIC_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Trip statistic not found"
+            "Không tìm thấy thống kê của chuyến xe."
     ),
     ;
 

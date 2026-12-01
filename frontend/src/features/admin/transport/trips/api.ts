@@ -1,13 +1,16 @@
 import { createResourceApi } from "../shared/api/create-resource-api";
 import { apiClient } from "@/api/client";
+import type { EntityListOptions } from "../shared/types/entity-api";
 import type { Trip } from "./types";
 
 const baseApi = createResourceApi("trips");
 
 export const tripsApi = {
   ...baseApi,
-  publish: (id: number) =>
-    apiClient<Trip>(`/trips/${id}/publish`, { method: "POST" }),
+  list: (options?: EntityListOptions & { signal?: AbortSignal }) =>
+    apiClient<Trip[]>("/trips/management", { signal: options?.signal }),
+  detail: (id: number, signal?: AbortSignal) => apiClient<Trip>(`/trips/management/${id}`, { signal }),
+  publish: (id: number) => apiClient<Trip>(`/trips/${id}/publish`, { method: "POST" }),
   changeSaleStatus: (id: number, saleStatus: Trip["saleStatus"]) =>
     apiClient<Trip>(`/trips/${id}/sale-status`, { method: "PUT", data: { saleStatus } }),
   changeEstimate: (id: number, estimatedDepartureAt?: string | null, estimatedArrivalAt?: string | null) =>
@@ -18,6 +21,5 @@ export const tripsApi = {
         estimatedArrivalAt: estimatedArrivalAt || null,
       },
     }),
-  cancel: (id: number, reason: string) =>
-    apiClient<Trip>(`/trips/${id}/cancel`, { method: "POST", data: { reason } }),
+  cancel: (id: number, reason: string) => apiClient<Trip>(`/trips/${id}/cancel`, { method: "POST", data: { reason } }),
 };

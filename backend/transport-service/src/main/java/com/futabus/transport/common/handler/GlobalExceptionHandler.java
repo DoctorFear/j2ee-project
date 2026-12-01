@@ -26,20 +26,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.futabus.transport.common.handler.TransportProblemDetails.create;
+
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Object> handleBusiness(BusinessException exception, WebRequest request) {
         ErrorCode code = exception.getErrorCode();
-        ProblemDetail problem = problem(code.getStatus(), code, exception.getMessage());
+        ProblemDetail problem = create(code.getStatus(), code, exception.getMessage());
         return respond(exception, problem, HttpHeaders.EMPTY, request);
     }
 
     @ExceptionHandler({ DataIntegrityViolationException.class, ConcurrencyFailureException.class })
     public ResponseEntity<Object> handleDataIntegrity(Exception exception, WebRequest request) {
         ErrorCode code = CommonErrorCode.COMMON_DATA_CONFLICT;
-        return respond(exception, problem(code.getStatus(), code), HttpHeaders.EMPTY, request);
+        return respond(exception, create(code.getStatus(), code), HttpHeaders.EMPTY, request);
     }
 
     @ExceptionHandler(Exception.class)
@@ -59,16 +61,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail response;
         if (status.is5xxServerError()) {
             log.error("Unhandled transport request failure (HTTP {})", status.value(), exception);
-            response = problem(status, CommonErrorCode.COMMON_INTERNAL_ERROR);
+            response = create(status, CommonErrorCode.COMMON_INTERNAL_ERROR);
         } else {
             response = switch (exception) {
                 case MethodArgumentNotValidException validation -> validationProblem(status, validation);
-                case HttpMessageNotReadableException ignored -> problem(status, CommonErrorCode.COMMON_INVALID_JSON);
+                case HttpMessageNotReadableException ignored -> create(status, CommonErrorCode.COMMON_INVALID_JSON);
                 case MissingServletRequestParameterException missing ->
                     parameterProblem(status, CommonErrorCode.COMMON_MISSING_PARAMETER, missing.getParameterName());
                 case MethodArgumentTypeMismatchException mismatch ->
                     parameterProblem(status, CommonErrorCode.COMMON_INVALID_PARAMETER, mismatch.getName());
-                default -> problem(status, frameworkErrorCode(status));
+                default -> create(status, frameworkErrorCode(status));
             };
         }
         return respond(exception, response, headers, request);
@@ -100,7 +102,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .findFirst()
                 .map(field -> field.getKey() + ": " + field.getValue().getFirst())
                 .orElse(code.getMessage());
-        ProblemDetail problem = problem(status, code, detail);
+        ProblemDetail problem = create(status, code, detail);
         if (!errors.isEmpty()) {
             problem.setProperty("errors", errors);
         }
@@ -108,7 +110,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private ProblemDetail parameterProblem(HttpStatusCode status, ErrorCode code, String parameter) {
-        ProblemDetail problem = problem(status, code, parameter + ": " + code.getMessage());
+        ProblemDetail problem = create(status, code, parameter + ": " + code.getMessage());
         problem.setProperty("errors", Map.of(parameter, List.of(code.getMessage())));
         return problem;
     }
@@ -122,15 +124,5 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case 415 -> CommonErrorCode.COMMON_UNSUPPORTED_MEDIA_TYPE;
             default -> CommonErrorCode.COMMON_REQUEST_FAILED;
         };
-    }
-
-    private ProblemDetail problem(HttpStatusCode status, ErrorCode code) {
-        return problem(status, code, code.getMessage());
-    }
-
-    private ProblemDetail problem(HttpStatusCode status, ErrorCode code, String detail) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setProperty("errorCode", code.name());
-        return problem;
     }
 }

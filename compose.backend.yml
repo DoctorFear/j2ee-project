@@ -68,6 +68,11 @@ services:
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
       FUTA_SEED_ENABLED: ${FUTA_SEED_ENABLED:-true}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in the Docker env file}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-FutaBusAuthApi}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-FutaBusClient}
+      BOOKING_SERVICE_URL: http://booking-service:8082
+      BOOKING_INTERNAL_KEY: ${BOOKING_INTERNAL_KEY:?Set BOOKING_INTERNAL_KEY in the Docker env file}
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://127.0.0.1:8081/api/transport-service/health || exit 1"]
       interval: 10s

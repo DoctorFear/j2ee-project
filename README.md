@@ -78,12 +78,21 @@ Công nghệ và kiến trúc tuân theo tài liệu `cau_truc_thu_muc_FUTA.docx
 
 ### Quản trị và điều phối
 
-- Quản lý tuyến và chuỗi trạm: thứ tự, cự ly, thời gian tích lũy, địa chỉ; chèn/sửa/xóa trạm theo quy tắc.
-- Tạo chuyến theo ngày/giờ từ tuyến; theo dõi chuyến, số chỗ đặt và tình trạng phân công.
-- Cấu hình giá niêm yết, giảm 5–50% hoặc giá nhập tay; giá bán được tính tập trung tại Trip.
-- Gán xe/tài xế có đủ điều kiện và không trùng ca; tự động gán tài xế rảnh cho chuyến sắp chạy trong 6 giờ.
-- Chuyến có khách phải xử lý đổi giờ bằng quy trình delay kèm lý do và thông báo email; không xóa chuyến có khách, chỉ tạm dừng/mở bán lại.
-- Báo cáo theo ngày/tuyến, doanh thu, số vé, tỷ lệ lấp đầy và xuất Excel theo bộ lọc.
+- **Tổng quan vận hành (Dashboard):** Thống kê số lượng chuyến, phương tiện hoạt động, tài xế sẵn sàng, doanh thu ròng sau hoàn; biểu đồ tài chính theo ngày khởi hành, biểu đồ trạng thái chuyến và danh sách khởi hành sắp tới.
+- **Mạng lưới vận tải (Trạm, Tuyến, Lộ trình):**
+  - Quản lý bến xe/văn phòng/trạm dừng và lịch sử địa chỉ theo mốc thời gian.
+  - Quản lý tuyến đường và phiên bản khai thác: mã tuyến, số phiên bản, giá cơ bản, hiệu lực thời gian riêng biệt không chồng chéo.
+  - Quản lý lộ trình & điểm dừng: thứ tự dừng liên tục bắt đầu từ 1, khoảng cách km, thời gian tích lũy từ điểm đầu, cờ cho phép đón/trả khách. Ràng buộc an toàn: điểm đầu tiên bắt buộc có cự ly = 0 và offset = 0.
+- **Nguồn lực (Phương tiện & Tài xế):**
+  - Quản lý đội xe: biển số xe, loại xe (Ghế ngồi, Giường nằm, Limousine), sức chứa, đổi nhanh trạng thái khai thác (Hoạt động, Bảo trì, Ngừng hoạt động). Chặn xóa xe đang gắn với chuyến đi.
+  - Quản lý tài xế: họ tên, số điện thoại, số GPLX, hạng bằng lái, ngày hết hạn GPLX và trạng thái hoạt động. Chặn xóa tài xế đang được phân công ca trực.
+- **Điều hành chuyến xe (Trips & Phân công):**
+  - Lập lịch chuyến mới ở trạng thái bản nháp (`DRAFT`), chọn tuyến, phương tiện và giá vé; kiểm tra xung đột thời gian và tính hợp lệ của lộ trình.
+  - Phân công tài xế: tài xế chính (`PRIMARY`) và tài xế phụ/thay ca (`RELIEF`). Kiểm tra đủ điều kiện: tài xế hoạt động và không trùng lịch ca trực.
+  - Vòng đời chuyến xe: Phát hành chuyến (`DRAFT` → `SCHEDULED`), điều chỉnh trạng thái bán vé (`NOT_OPEN`, `OPEN`, `PAUSED`, `CLOSED`), cập nhật giờ khởi hành/đến ước tính, và hủy chuyến kèm lý do xác thực.
+  - Phân quyền & an toàn dữ liệu: Chỉ cho phép chỉnh sửa thông tin bản nháp hoặc xóa chuyến khi đang ở trạng thái `DRAFT`. Chuyến đã công bố hoặc vận hành được quản lý qua các hành động nghiệp vụ chuyên biệt.
+- **Đối soát & Thống kê doanh thu:**
+  - Theo dõi vé hợp lệ, tiền thu, tiền hoàn và phiên bản đối soát nguồn theo từng chuyến. Hỗ trợ ingest dữ liệu thống kê theo phiên bản tăng dần.
 
 ### Tài xế
 
@@ -101,10 +110,16 @@ Công nghệ và kiến trúc tuân theo tài liệu `cau_truc_thu_muc_FUTA.docx
 | `/`                                                   | Công khai / Member | Tìm chuyến; đặt vé yêu cầu đăng nhập                      |
 | `/trips/:code/book`                                   | Member             | Chọn ghế và thanh toán                                    |
 | `/my-tickets`, `/profile`                             | Member             | Quản lý vé và hồ sơ cá nhân khách hàng                    |
-| `/admin/routes`                                       | Admin              | Quản lý tuyến đường và trạm dừng                          |
-| `/admin/trips`                                        | Admin              | Lịch chuyến, phân công xe và tài xế                       |
-| `/admin/reports`                                      | Admin              | Báo cáo doanh thu và tỷ lệ lấp đầy                        |
-| `/admin/drivers`, `/admin/vehicles`                   | Admin              | Danh sách nhân sự tài xế và phương tiện                   |
+| `/admin`                                              | Admin              | Tổng quan vận hành và biểu đồ thống kê điều hành          |
+| `/admin/account`                                      | Admin              | Xem thông tin tài khoản quản trị viên                     |
+| `/admin/stations`                                     | Admin              | Quản lý danh sách trạm dừng, bến xe                       |
+| `/admin/routes`                                       | Admin              | Quản lý mạng lưới tuyến và phiên bản khai thác            |
+| `/admin/route-stops`                                  | Admin              | Thiết lập điểm đón/trả và thứ tự lộ trình trên tuyến      |
+| `/admin/vehicles`                                     | Admin              | Quản lý đội xe, loại dịch vụ và trạng thái bảo trì        |
+| `/admin/drivers`                                      | Admin              | Quản lý danh sách nhân sự tài xế và GPLX                  |
+| `/admin/trips`                                        | Admin              | Lập lịch chuyến, điều phối vòng đời và mở bán             |
+| `/admin/trip-drivers`                                 | Admin              | Phân công tài xế chính và tài xế thay ca theo chuyến      |
+| `/admin/trip-statistics`, `/admin/reports`            | Admin              | Báo cáo thống kê, đối soát số vé và doanh thu chuyến     |
 | `/driver/trips`                                       | Driver             | Lịch các chuyến xe được phân công                         |
 | `/driver/trips/:code/passengers`                      | Driver             | Danh sách hành khách theo điểm đón/trả                    |
 | `/driver/trips/:code/scan`, `/driver/trips/:code/log` | Driver             | Quét mã QR soát vé và nhật ký chuyến đi                   |
@@ -231,7 +246,7 @@ CREATE DATABASE IF NOT EXISTS booking_db CHARACTER SET utf8mb4;
 
 Cấp quyền trên từng database cho tài khoản kết nối tương ứng. Auth áp dụng migration qua `dotnet ef database update`. Transport và Booking chạy Flyway khi khởi động. Nếu dùng Docker Compose, tác vụ `mysql-init` tạo các database và cấp quyền trước khi các service chạy migration.
 
-Auth hiện ký JWT bằng HS256. Booking xác minh cùng secret trong `JwtSettings:Secret`, issuer `FutaBusAuthApi`, audience `FutaBusClient` và claim `role`. Không tự tạo khóa khác cho Booking; không đưa secret vào frontend hoặc Git.
+Auth hiện ký JWT bằng HS256. Booking và Transport xác minh cùng secret trong `JwtSettings:Secret`, issuer `FutaBusAuthApi`, audience `FutaBusClient` và claim `role`. Giữ secret trong cấu hình backend local hoặc biến môi trường của backend.
 
 ## 8. Chạy toàn hệ thống
 
@@ -254,6 +269,8 @@ dotnet run --project backend/auth-service/src/AuthService.Api --urls "http://loc
 _(Chi tiết cấu trúc, danh sách DTOs, endpoint Google Auth, câu lệnh CLI và 15 tài khoản seed sẵn cho 3 vai trò xem tại: `backend/auth-service/readmeAuth.MD`)._
 
 ### Transport Service
+
+Khi chạy local, đặt `AUTH_JWT_SECRET` trùng với `JwtSettings:Secret` của Auth (ít nhất 32 byte) và `BOOKING_INTERNAL_KEY` trùng với `booking.internal-key` của Booking. Nếu dùng issuer hoặc audience riêng, đặt thêm `AUTH_JWT_ISSUER` và `AUTH_JWT_AUDIENCE`. Transport mặc định gọi Booking tại `http://localhost:8082`. Có thể đổi địa chỉ bằng `BOOKING_SERVICE_URL`. Docker Compose truyền các biến này từ tệp cấu hình backend.
 
 ```powershell
 mvn -f backend/transport-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=local"

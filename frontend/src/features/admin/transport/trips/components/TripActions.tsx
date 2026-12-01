@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { transportKeys } from "../../shared/queries/keys";
 import { tripsApi } from "../api";
 import type { Trip } from "../types";
+import { PauseTripSalesButton } from "./PauseTripSalesButton";
 
 export function TripActions({ trip }: { trip: Trip }) {
   const queryClient = useQueryClient();
@@ -88,6 +89,8 @@ export function TripActions({ trip }: { trip: Trip }) {
   };
 
   const isClosedOrCancelled = trip.status === "COMPLETED" || trip.status === "CANCELLED";
+  const hasBookedSeats = (trip.bookedSeats ?? 0) > 0;
+  const canCancel = (trip.status === "DRAFT" || trip.status === "SCHEDULED") && trip.bookedSeats === 0;
 
   return (
     <>
@@ -101,19 +104,22 @@ export function TripActions({ trip }: { trip: Trip }) {
 
         {!isClosedOrCancelled && (
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                setNewSaleStatus(trip.saleStatus);
-                setError(null);
-                setSaleDialog(true);
-              }}
-            >
-              <ShoppingCart size={14} className="mr-1.5" />
-              Đổi trạng thái bán
-            </Button>
+            {hasBookedSeats && <PauseTripSalesButton trip={trip} />}
+            {!hasBookedSeats && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setNewSaleStatus(trip.saleStatus);
+                  setError(null);
+                  setSaleDialog(true);
+                }}
+              >
+                <ShoppingCart size={14} className="mr-1.5" />
+                Đổi trạng thái bán
+              </Button>
+            )}
 
             <Button
               variant="outline"
@@ -130,20 +136,22 @@ export function TripActions({ trip }: { trip: Trip }) {
               Cập nhật giờ ước tính
             </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-destructive hover:bg-destructive/10"
-              disabled={busy}
-              onClick={() => {
-                setCancelReason("");
-                setError(null);
-                setCancelDialog(true);
-              }}
-            >
-              <Ban size={14} className="mr-1.5" />
-              Hủy chuyến
-            </Button>
+            {canCancel && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:bg-destructive/10"
+                disabled={busy}
+                onClick={() => {
+                  setCancelReason("");
+                  setError(null);
+                  setCancelDialog(true);
+                }}
+              >
+                <Ban size={14} className="mr-1.5" />
+                Hủy chuyến
+              </Button>
+            )}
           </>
         )}
       </div>
@@ -267,4 +275,3 @@ export function TripActions({ trip }: { trip: Trip }) {
     </>
   );
 }
-

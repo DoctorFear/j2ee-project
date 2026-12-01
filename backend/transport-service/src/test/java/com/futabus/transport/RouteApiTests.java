@@ -336,7 +336,8 @@ class RouteApiTests {
         mvc.perform(delete("/stations/{id}", station.getId())).andExpect(status().isConflict())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.errorCode").value("COMMON_DATA_CONFLICT"))
-                .andExpect(jsonPath("$.detail").value("Request conflicts with existing data or references"));
+                .andExpect(jsonPath("$.detail")
+                        .value("Thao tác xung đột với dữ liệu hiện có hoặc dữ liệu đang được tham chiếu."));
         assertTrue(routeRepository.existsById(route.getId()));
         assertTrue(stationRepository.existsById(station.getId()));
         assertTrue(routeStopRepository.existsById(id));

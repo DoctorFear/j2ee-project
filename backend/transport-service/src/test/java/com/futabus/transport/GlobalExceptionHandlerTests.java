@@ -29,7 +29,8 @@ class GlobalExceptionHandlerTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.errorCode").value("COMMON_INTERNAL_ERROR"))
-                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"))
+                .andExpect(jsonPath("$.title").value("Lỗi máy chủ"))
+                .andExpect(jsonPath("$.detail").value("Đã xảy ra lỗi khi xử lý yêu cầu. Vui lòng thử lại."))
                 .andExpect(jsonPath("$.errors").doesNotExist());
     }
 }

@@ -5,6 +5,7 @@ import { tripsApi } from "./api";
 import { txt, num, date, ref } from "../shared/forms/fields";
 import { routesApi } from "../routes/api";
 import { vehiclesApi } from "../vehicles/api";
+import type { Trip } from "./types";
 
 const fields = [
   txt("code"),
@@ -21,11 +22,18 @@ export const tripsModule: ModuleConfig<"trips"> = {
   title: transportTitles["trips"],
   singular: "chuyến xe",
   description: "Lập lịch vận hành, chọn tuyến đường và phương tiện cho chuyến.",
-  columns: ["code", "routeId", "vehicleId", "departureAt", "ticketPrice", "status", "saleStatus"],
+  columns: ["code", "routeId", "vehicleId", "departureAt", "ticketPrice", "bookedSeats", "status", "saleStatus"],
   fields,
   updateFields: fields,
   schema: tripSchema,
   updateSchema: tripSchema,
+  canEdit: (entity) => (entity as Trip).status === "DRAFT",
+  deleteDisabledReason: (entity) => {
+    const trip = entity as Trip;
+    if (trip.bookedSeats == null) return "Chưa xác minh được số chỗ đã đặt.";
+    if (trip.bookedSeats > 0) return "Chuyến đã có khách đặt vé.";
+    if (trip.status !== "DRAFT") return "Chỉ có thể xóa chuyến ở trạng thái bản nháp.";
+  },
   defaults: {
     code: "",
     routeId: "",

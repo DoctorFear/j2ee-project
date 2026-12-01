@@ -4,7 +4,7 @@
 
 ## Chức năng chính
 
-- **Admin:** dashboard và tám nhóm dữ liệu Transport; tạo, xem, xóa và sửa Station theo API hiện có. Có giao diện sáng/tối và menu mobile.
+- **Admin:** dashboard tổng quan vận hành và 8 nhóm dữ liệu Transport; quản lý CRUD toàn diện (Trạm, Tuyến, Điểm dừng, Phương tiện, Tài xế, Chuyến xe, Phân công tài xế, Thống kê chuyến). Hỗ trợ form cập nhật, hành động vòng đời chuyến (phát hành, đổi trạng thái bán, chỉnh giờ ước tính, hủy chuyến), đổi nhanh trạng thái xe, kiểm tra ràng buộc an toàn và phân quyền chỉnh sửa theo trạng thái bản nháp (DRAFT). Có giao diện sáng/tối và menu responsive.
 - **Tài khoản Admin:** xem họ tên, tên đăng nhập, email, số điện thoại và vai trò tại `/admin/account`; mở từ avatar hoặc menu “Thông tin tài khoản”.
 - **Tài khoản:** đăng nhập, Google Sign-In, phân quyền tuyến đường, quản lý hồ sơ và phiên đăng nhập dùng chung.
 - **Khách hàng:** tìm chuyến, chọn ghế, giữ chỗ và thanh toán qua Booking Service (tích hợp PayOS VietQR), xem danh sách vé điện tử tại `/my-tickets`.
@@ -163,4 +163,4 @@ Khởi động lại preview sau khi build lại.
 - Form quên mật khẩu chỉ gửi email, trong khi backend yêu cầu thêm username. Chức năng này cần thống nhất lại contract.
 - Tài khoản Google chưa có mật khẩu gửi `currentPassword` rỗng khi tạo mật khẩu, nhưng DTO backend hiện đánh dấu trường này bắt buộc. Cần sửa contract backend trước khi xác nhận luồng này.
 - Guard frontend không thay thế kiểm tra quyền trên server. Transport/Gateway hiện chưa bảo vệ đầy đủ API Admin bằng JWT/role.
-- Danh sách Transport chưa có phân trang server; Customer dùng demo và Driver là trang placeholder.
+- Danh sách Transport hỗ trợ tìm kiếm, lọc và phân trang tức thì; Backend Transport hỗ trợ lọc động và phân trang máy chủ cho chuyến xe.

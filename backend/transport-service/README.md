@@ -11,6 +11,9 @@ Tạo database `futabus_transport_service` trên MySQL và cấp quyền cho tà
 | `DB_URL`            | `jdbc:mysql://localhost:3306/futabus_transport_service` kèm tham số trong cấu hình mẫu |
 | `DB_USERNAME`       | `root`                                                       |
 | `DB_PASSWORD`       | Chuỗi rỗng                                                   |
+| `AUTH_JWT_SECRET`   | Bắt buộc và phải khớp Auth                                   |
+| `BOOKING_SERVICE_URL` | `http://localhost:8082`                                     |
+| `BOOKING_INTERNAL_KEY` | Khớp khóa nội bộ của Booking để lấy số vé                 |
 | `FUTA_SEED_ENABLED` | `true` trong profile `local`                                 |
 
 Chạy `./mvnw spring-boot:run` từ thư mục `transport-service`. URL gốc khi gọi trực tiếp là `http://localhost:8081/api/transport-service`. Qua Gateway, gọi `http://localhost:8080` với đường dẫn tài nguyên tương ứng (ví dụ `/trips`, `/routes`). Seed local tạo các chuyến mẫu còn thiếu theo lịch tại lần tạo đầu tiên.
@@ -35,11 +38,11 @@ Schema và API dùng giờ Việt Nam (`Asia/Ho_Chi_Minh`). Ngày giờ có đ�
 | Trạm           | `/stations`                    | `/api/transport-service/stations`                  | CRUD trạm. `GET /stations/{id}?at=...` lấy địa chỉ hiệu lực tại thời điểm theo giờ Việt Nam.                                |
 | Địa chỉ trạm   | `/stations/{id}/addresses`     | `/api/transport-service/stations/{id}/addresses`   | GET và POST danh sách địa chỉ. POST nhận `address` và `effectiveFromAt`. PUT trạm thêm bản ghi khi địa chỉ đổi.             |
 | Đoạn đường mẫu | `/stations/segments`           | `/api/transport-service/stations/segments`         | CRUD đoạn đường mẫu, nhận `fromStationId`, `toStationId`, `distanceKm` và `durationMinutes`.                               |
-| Tuyến          | `/routes`                      | `/api/transport-service/routes`                    | CRUD tuyến. PUT nhận các trường lúc tạo và `status` (ACTIVE, INACTIVE).                                                      |
-| Điểm dừng      | `/route-stops`                 | `/api/transport-service/route-stops`               | CRUD điểm dừng trên tuyến. GET danh sách hỗ trợ lọc theo tuyến `?routeId=...`.                                              |
-| Xe             | `/vehicles`                    | `/api/transport-service/vehicles`                  | POST, GET, DELETE xe. `PUT /vehicles/{id}/status` nhận `status` (ACTIVE, MAINTENANCE, INACTIVE).                            |
-| Tài xế         | `/drivers`                     | `/api/transport-service/drivers`                   | CRUD tài xế. PUT nhận các trường lúc tạo và `status` (ACTIVE, INACTIVE).                                                    |
-| Chuyến         | `/trips`                       | `/api/transport-service/trips`                     | POST và GET chuyến. GET, PUT và DELETE `/trips/{id}`. PUT và DELETE áp dụng cho bản nháp (DRAFT).                           |
+| Tuyến          | `/routes`                      | `/api/transport-service/routes`                    | CRUD tuyến. GET hỗ trợ lọc `?status=...`. PUT nhận các trường lúc tạo và `status` (ACTIVE, INACTIVE). Kiểm tra an toàn khi xóa (`TRANSPORT_ROUTE_PINNED`, `TRANSPORT_ROUTE_HAS_STOPS`). |
+| Điểm dừng      | `/route-stops`                 | `/api/transport-service/route-stops`               | CRUD điểm dừng trên tuyến. GET danh sách hỗ trợ lọc theo tuyến `?routeId=...`. Ràng buộc: thứ tự từ 1, điểm 1 có khoảng cách và offset = 0.                                              |
+| Xe             | `/vehicles`                    | `/api/transport-service/vehicles`                  | CRUD xe. GET hỗ trợ lọc `?status=...&type=...`. PUT `/vehicles/{id}` cập nhật thông tin và trạng thái. `PUT /vehicles/{id}/status` đổi nhanh trạng thái (ACTIVE, MAINTENANCE, INACTIVE). Kiểm tra an toàn khi xóa (`TRANSPORT_VEHICLE_IN_USE`). |
+| Tài xế         | `/drivers`                     | `/api/transport-service/drivers`                   | CRUD tài xế. GET hỗ trợ lọc `?status=...`. PUT nhận các trường lúc tạo và `status` (ACTIVE, INACTIVE). Kiểm tra an toàn khi xóa (`TRANSPORT_DRIVER_IN_USE`). |
+| Chuyến         | `/trips`                       | `/api/transport-service/trips`                     | POST và GET chuyến. GET hỗ trợ phân trang (`page`, `size`) kèm headers (`X-Total-Count`, `X-Total-Pages`, `X-Page-Number`, `X-Page-Size`) và bộ lọc động (`routeId`, `status`, `saleStatus`, `departureDate`, `fromDepartureAt`, `toDepartureAt`). GET, PUT và DELETE `/trips/{id}`. PUT và DELETE áp dụng cho bản nháp (DRAFT). |
 | Phân công      | `/trip-drivers`                | `/api/transport-service/trip-drivers`              | POST, GET, DELETE phân công tài xế. POST nhận `tripId`, `driverId` và `role` (PRIMARY, RELIEF).                             |
 | Thống kê vé    | `/trip-statistics`             | `/api/transport-service/trip-statistics`           | POST nhận ingest thống kê vé. GET danh sách hoặc GET theo chuyến tại `/trip-statistics/{tripId}`.                           |
 | Hồ sơ tài xế   | `/driver/trips/profile`        | `/api/transport-service/driver/trips/profile`      | GET: Lấy hồ sơ tài xế đồng bộ từ Admin (hỗ trợ params `driverId`, `phone`, header `X-User-Id`).                             |

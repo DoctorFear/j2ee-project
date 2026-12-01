@@ -1,5 +1,6 @@
 package com.futabus.transport;
 
+import com.futabus.transport.common.exception.BusinessException;
 import com.futabus.transport.resource.entity.Driver;
 import com.futabus.transport.resource.entity.Vehicle;
 import com.futabus.transport.resource.enums.DriverStatus;
@@ -16,36 +17,61 @@ import com.futabus.transport.route.repository.RouteStopRepository;
 import com.futabus.transport.route.repository.StationRepository;
 import com.futabus.transport.route.enums.RouteStatus;
 import com.futabus.transport.route.repository.RouteRepository;
+import com.futabus.transport.trip.client.BookingCountsClient;
+import com.futabus.transport.trip.exception.TripErrorCode;
 import com.futabus.transport.trip.repository.TripDriverRepository;
 import com.futabus.transport.trip.repository.TripRepository;
 import com.futabus.transport.trip.entity.Trip;
 import com.futabus.transport.trip.enums.SaleStatus;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @ActiveProfiles("test")
 class TripApiTests {
+    private static final String TRIP_CODE = "HCM-DL-001";
+    private static final String JWT_SECRET = "transport-test-secret-at-least-32-bytes";
+
     @Autowired
     WebApplicationContext context;
+
+    @Autowired
+    FilterChainProxy security;
+
+    @MockitoBean
+    BookingCountsClient bookingCountsClient;
 
     @Autowired
     TripRepository tripRepository;
@@ -78,6 +104,7 @@ class TripApiTests {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        when(bookingCountsClient.bookedSeats(anyList())).thenReturn(Map.of(TRIP_CODE, 0));
         route = routeRepository.save(Route.builder().code("TRIP-TEST-ROUTE").versionNo(1).name("HCM - Da Lat")
                 .basePrice(new BigDecimal("250000")).effectiveFromAt(LocalDateTime.of(2026, 10, 22, 0, 0))
                 .status(RouteStatus.ACTIVE).build());
@@ -158,6 +185,102 @@ class TripApiTests {
         assertEquals(0, tripRepository.count());
         assertTrue(routeRepository.existsById(route.getId()));
         assertTrue(vehicleRepository.existsById(vehicle.getId()));
+    }
+
+    @Test
+    void directRequestsRequireAnAdminJwtForManagementAndMutations() throws Exception {
+        MockMvc secured = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+        String location = createTrip();
+        String member = bearer("Member", JWT_SECRET);
+        String driver = bearer("Driver", JWT_SECRET);
+        String admin = bearer("Admin", JWT_SECRET);
+        String invalid = bearer("Admin", "another-test-secret-at-least-32-bytes");
+
+        secured.perform(get("/trips")).andExpect(status().isOk());
+        secured.perform(post("/routes").header("X-User-Role", "Admin"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().exists("WWW-Authenticate"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("COMMON_UNAUTHORIZED"))
+                .andExpect(jsonPath("$.detail").value("Vui lòng đăng nhập để tiếp tục."));
+        secured.perform(post("/trips").header("Authorization", invalid))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().exists("WWW-Authenticate"))
+                .andExpect(jsonPath("$.detail").value("Vui lòng đăng nhập để tiếp tục."));
+        secured.perform(delete("/routes/{id}", route.getId()).header("Authorization", member))
+                .andExpect(status().isForbidden())
+                .andExpect(header().exists("WWW-Authenticate"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("COMMON_FORBIDDEN"))
+                .andExpect(jsonPath("$.detail").value("Bạn không có quyền thực hiện thao tác này."));
+        secured.perform(delete(location).header("Authorization", driver))
+                .andExpect(status().isForbidden());
+        secured.perform(get("/trips/management").header("Authorization", member))
+                .andExpect(status().isForbidden());
+        secured.perform(get("/trips/management").header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].bookedSeats").value(0));
+        secured.perform(delete(location).header("Authorization", admin))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void requestRejectedBySecurityUsesVietnameseProblemDetails() throws Exception {
+        MockMvc secured = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+
+        secured.perform(request(HttpMethod.TRACE, "/trips"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("COMMON_BAD_REQUEST"))
+                .andExpect(jsonPath("$.detail").value("Yêu cầu không hợp lệ."));
+    }
+
+    @Test
+    void bookedSeatsAreVisibleToAdminAndPreventDeletionOrCancellation() throws Exception {
+        when(bookingCountsClient.bookedSeats(List.of(TRIP_CODE))).thenReturn(Map.of(TRIP_CODE, 3));
+        String location = createTrip();
+
+        mvc.perform(get("/trips/management"))
+                .andExpect(jsonPath("$.data[0].bookedSeats").value(3))
+                .andExpect(jsonPath("$.data[0].capacitySnapshot").value(45));
+        mvc.perform(get("/trips/management/{id}", idFromLocation(location)))
+                .andExpect(jsonPath("$.data.bookedSeats").value(3));
+        mvc.perform(get(location)).andExpect(jsonPath("$.data.bookedSeats").doesNotExist());
+        mvc.perform(delete(location)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_HAS_BOOKED_SEATS"));
+        mvc.perform(post(location + "/cancel")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Điều chỉnh lịch chạy\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_HAS_BOOKED_SEATS"));
+        assertTrue(tripRepository.existsById(idFromLocation(location)));
+    }
+
+    @Test
+    void unavailableCountsDoNotAppearAsZeroOrAllowDeletion() throws Exception {
+        when(bookingCountsClient.bookedSeats(List.of(TRIP_CODE)))
+                .thenThrow(new BusinessException(TripErrorCode.TRANSPORT_BOOKED_SEATS_UNAVAILABLE));
+        String location = createTrip();
+
+        mvc.perform(get("/trips/management"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].bookedSeats").doesNotExist());
+        mvc.perform(delete(location)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_BOOKED_SEATS_UNAVAILABLE"));
+        assertTrue(tripRepository.existsById(idFromLocation(location)));
+    }
+
+    private String bearer(String role, String secret) throws JOSEException {
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .subject("test-user")
+                .issuer("FutaBusAuthApi")
+                .audience("FutaBusClient")
+                .expirationTime(Date.from(Instant.now().plusSeconds(60)))
+                .claim("role", role)
+                .build();
+        SignedJWT token = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        token.sign(new MACSigner(secret));
+        return "Bearer " + token.serialize();
     }
 
     @Test

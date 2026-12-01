@@ -1,6 +1,22 @@
 import { EntityListPage } from "../../shared/pages/EntityListPage";
+import { PauseTripSalesButton } from "../components/PauseTripSalesButton";
 import { tripsModule } from "../module";
+import type { Trip } from "../types";
 
 export default function TripsPage() {
-  return <EntityListPage config={tripsModule} />;
+  return (
+    <EntityListPage
+      config={tripsModule}
+      renderCell={(row, field) => {
+        if (field !== "bookedSeats") return undefined;
+        const { bookedSeats, capacitySnapshot } = row as Trip;
+        return (
+          <span title={bookedSeats == null ? "Chưa lấy được số chỗ đã đặt" : undefined}>
+            {bookedSeats ?? "—"} / {capacitySnapshot ?? "—"}
+          </span>
+        );
+      }}
+      renderRowActions={(row) => <PauseTripSalesButton trip={row as Trip} />}
+    />
+  );
 }

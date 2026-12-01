@@ -21,7 +21,12 @@ export function useEntityForm({
   const edit = entity !== undefined;
   const fields = edit ? (config.updateFields ?? config.fields) : config.fields;
   const initial = entity
-    ? Object.fromEntries(fields.map((field) => [field.name, (entity as unknown as FormValues)[field.name] ?? null]))
+    ? Object.fromEntries(
+        fields.map((field) => [
+          field.name,
+          (entity as unknown as FormValues)[field.name] ?? (field.kind === "checkbox" ? false : ""),
+        ])
+      )
     : config.defaults;
   const {
     register,

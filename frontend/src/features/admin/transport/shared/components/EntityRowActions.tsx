@@ -17,6 +17,10 @@ export function EntityRowActions({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const canEdit = typeof config.canEdit === "function" ? config.canEdit(row) : Boolean(config.updateSchema);
+  const canDelete = typeof config.canDelete === "function" ? config.canDelete(row) : config.canDelete !== false;
+  const deleteDisabledReason = config.deleteDisabledReason?.(row);
+
   return (
     <>
       <Button size="icon" variant="ghost" asChild>
@@ -24,21 +28,25 @@ export function EntityRowActions({
           <Eye size={15} />
         </Link>
       </Button>
-      {config.updateSchema && (
+      {canEdit && (
         <Button size="icon" variant="ghost" aria-label={`Sửa ${entityLabel(row)}`} onClick={() => onEdit()}>
           <Pencil size={15} />
         </Button>
       )}
-      {config.canDelete !== false && (
-        <Button
-          size="icon"
-          variant="ghost"
-          className="text-destructive"
-          aria-label={`Xóa ${entityLabel(row)}`}
-          onClick={() => onDelete()}
-        >
-          <Trash2 size={15} />
-        </Button>
+      {canDelete && (
+        <span title={deleteDisabledReason}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="text-destructive"
+            aria-label={`Xóa ${entityLabel(row)}`}
+            aria-description={deleteDisabledReason}
+            disabled={Boolean(deleteDisabledReason)}
+            onClick={onDelete}
+          >
+            <Trash2 size={15} />
+          </Button>
+        </span>
       )}
     </>
   );

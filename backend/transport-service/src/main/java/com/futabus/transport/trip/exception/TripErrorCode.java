@@ -15,71 +15,79 @@ import org.springframework.http.HttpStatus;
 public enum TripErrorCode implements ErrorCode {
     TRANSPORT_TRIP_CODE_EXISTS(
             HttpStatus.CONFLICT,
-            "Trip code already exists"
+            "Mã chuyến xe đã tồn tại."
     ),
     TRANSPORT_TRIP_TRANSITION_INVALID(
             HttpStatus.CONFLICT,
-            "Trip status does not allow this operation"
+            "Trạng thái hiện tại của chuyến xe không cho phép thao tác này."
     ),
     TRANSPORT_TRIP_VEHICLE_REQUIRED(
             HttpStatus.CONFLICT,
-            "Assign an active vehicle before publishing"
+            "Hãy phân công xe đang hoạt động trước khi phát hành chuyến."
     ),
     TRANSPORT_TRIP_VEHICLE_CHANGE_BLOCKED(
             HttpStatus.CONFLICT,
-            "Vehicle may only change before the trip has opened for sale"
+            "Chỉ có thể đổi xe trước khi chuyến được mở bán."
     ),
     TRANSPORT_TRIP_PRIMARY_REQUIRED(
             HttpStatus.CONFLICT,
-            "Trip must have one primary driver"
+            "Chuyến xe phải có một tài xế chính."
     ),
     TRANSPORT_TRIP_PRIMARY_EXISTS(
             HttpStatus.CONFLICT,
-            "Trip already has a primary driver"
+            "Chuyến xe đã có tài xế chính."
     ),
     TRANSPORT_TRIP_DRIVER_INELIGIBLE(
             HttpStatus.CONFLICT,
-            "Driver needs an active profile"
+            "Tài xế phải có hồ sơ đang hoạt động."
     ),
     TRANSPORT_TRIP_DISPATCH_CONFLICT(
             HttpStatus.CONFLICT,
-            "Vehicle or driver already has a conflicting trip"
+            "Xe hoặc tài xế đã được phân công cho chuyến khác trùng lịch."
     ),
     TRANSPORT_TRIP_INVALID_ESTIMATE(
             HttpStatus.BAD_REQUEST,
-            "Estimated arrival must be after departure"
+            "Giờ đến dự kiến phải sau giờ khởi hành."
     ),
     TRANSPORT_TRIP_SALE_TRANSITION_INVALID(
             HttpStatus.CONFLICT,
-            "Trip sale status does not allow this transition"
+            "Không thể chuyển sang trạng thái bán vé đã chọn."
     ),
     TRANSPORT_TRIP_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Trip not found"
+            "Không tìm thấy chuyến xe."
     ),
     TRANSPORT_TRIP_CODE_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Không tìm thấy chuyến xe theo mã đã cung cấp"
+            "Không tìm thấy chuyến xe theo mã đã cung cấp."
     ),
     TRANSPORT_TRIP_INVALID_SCHEDULE(
             HttpStatus.BAD_REQUEST,
-            "arrivalAt must be after departureAt"
+            "Giờ đến phải sau giờ khởi hành."
     ),
     TRANSPORT_TRIP_INVALID_STATUS(
             HttpStatus.BAD_REQUEST,
-            "Trạng thái chuyến không hợp lệ"
+            "Trạng thái chuyến xe không hợp lệ."
     ),
     TRANSPORT_TRIP_HAS_DRIVERS(
             HttpStatus.CONFLICT,
-            "Delete the trip drivers before deleting this trip"
+            "Hãy gỡ phân công tài xế trước khi xóa chuyến xe."
+    ),
+    TRANSPORT_TRIP_HAS_BOOKED_SEATS(
+            HttpStatus.CONFLICT,
+            "Chuyến đã có vé còn hiệu lực. Có thể tạm dừng bán nếu chuyến đang mở bán."
+    ),
+    TRANSPORT_BOOKED_SEATS_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Chưa kiểm tra được số vé đã đặt. Vui lòng thử lại."
     ),
     TRANSPORT_TRIP_DRIVER_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Trip driver not found"
+            "Không tìm thấy phân công tài xế của chuyến xe."
     ),
     TRANSPORT_TRIP_DRIVER_ALREADY_ASSIGNED(
             HttpStatus.CONFLICT,
-            "Driver already assigned to this trip"
+            "Tài xế đã được phân công cho chuyến xe này."
     ),
     ;
 

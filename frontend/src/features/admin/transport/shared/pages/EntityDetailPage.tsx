@@ -34,6 +34,10 @@ export function EntityDetailPage({
   if (query.isPending) return <LoadingState />;
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const entity = query.data;
+  const canEdit = typeof config.canEdit === "function" ? config.canEdit(entity) : Boolean(config.updateSchema);
+  const canDelete = typeof config.canDelete === "function" ? config.canDelete(entity) : config.canDelete !== false;
+  const deleteDisabledReason = config.deleteDisabledReason?.(entity);
+
   return (
     <>
       <Button variant="ghost" asChild className="mb-4">
@@ -53,17 +57,25 @@ export function EntityDetailPage({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {extraActions?.(entity)}
-            {config.updateSchema && (
+            {canEdit && (
               <Button variant="outline" onClick={() => setEdit(true)}>
                 <Pencil size={15} />
                 Chỉnh sửa
               </Button>
             )}
-            {config.canDelete !== false && (
-              <Button variant="outline" className="text-destructive" onClick={() => setRemove(true)}>
-                <Trash2 size={15} />
-                Xóa {config.singular}
-              </Button>
+            {canDelete && (
+              <span title={deleteDisabledReason}>
+                <Button
+                  variant="outline"
+                  className="text-destructive"
+                  disabled={Boolean(deleteDisabledReason)}
+                  aria-description={deleteDisabledReason}
+                  onClick={() => setRemove(true)}
+                >
+                  <Trash2 size={15} />
+                  Xóa {config.singular}
+                </Button>
+              </span>
             )}
           </div>
         }

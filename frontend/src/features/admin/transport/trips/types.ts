@@ -10,7 +10,8 @@ export interface Trip {
   actualDepartureAt: string | null;
   actualArrivalAt: string | null;
   ticketPrice: number;
-  capacitySnapshot: number;
+  capacitySnapshot: number | null;
+  bookedSeats?: number | null;
   status: "DRAFT" | "SCHEDULED" | "RUNNING" | "COMPLETED" | "CANCELLED";
   saleStatus: "NOT_OPEN" | "OPEN" | "PAUSED" | "CLOSED";
 }

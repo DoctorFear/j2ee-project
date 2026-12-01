@@ -28,3 +28,12 @@ spring:
     datatype:
       enum:
         fail-on-numbers-for-enums: true
+
+transport:
+  jwt:
+    secret: ${AUTH_JWT_SECRET:}
+    issuer: ${AUTH_JWT_ISSUER:FutaBusAuthApi}
+    audience: ${AUTH_JWT_AUDIENCE:FutaBusClient}
+  booking:
+    url: ${BOOKING_SERVICE_URL:http://localhost:8082}
+    internal-key: ${BOOKING_INTERNAL_KEY:}

@@ -32,7 +32,7 @@ export const routeStopsModule: ModuleConfig<"route-stops"> = {
   defaults: {
     routeId: "",
     stationId: "",
-    stopOrder: 0,
+    stopOrder: 1,
     distanceKm: 0,
     offsetMinutes: 0,
     allowPickup: true,

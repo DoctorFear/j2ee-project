@@ -9,51 +9,59 @@ import org.springframework.http.HttpStatus;
 public enum CommonErrorCode implements ErrorCode {
     COMMON_BAD_REQUEST(
             HttpStatus.BAD_REQUEST,
-            "Invalid request"
+            "Yêu cầu không hợp lệ."
     ),
     COMMON_VALIDATION_FAILED(
             HttpStatus.BAD_REQUEST,
-            "Invalid request"
+            "Dữ liệu gửi lên không hợp lệ."
     ),
     COMMON_INVALID_JSON(
             HttpStatus.BAD_REQUEST,
-            "Invalid JSON request"
+            "Nội dung yêu cầu không đúng định dạng JSON hoặc chứa giá trị không hợp lệ."
     ),
     COMMON_INVALID_PARAMETER(
             HttpStatus.BAD_REQUEST,
-            "Invalid parameter"
+            "Giá trị tham số không hợp lệ."
     ),
     COMMON_MISSING_PARAMETER(
             HttpStatus.BAD_REQUEST,
-            "Required parameter is missing"
+            "Thiếu tham số bắt buộc."
+    ),
+    COMMON_UNAUTHORIZED(
+            HttpStatus.UNAUTHORIZED,
+            "Vui lòng đăng nhập để tiếp tục."
+    ),
+    COMMON_FORBIDDEN(
+            HttpStatus.FORBIDDEN,
+            "Bạn không có quyền thực hiện thao tác này."
     ),
     COMMON_NOT_FOUND(
             HttpStatus.NOT_FOUND,
-            "Endpoint not found"
+            "Không tìm thấy đường dẫn API."
     ),
     COMMON_METHOD_NOT_ALLOWED(
             HttpStatus.METHOD_NOT_ALLOWED,
-            "HTTP method is not allowed"
+            "Đường dẫn API này không hỗ trợ phương thức HTTP đã gửi."
     ),
     COMMON_NOT_ACCEPTABLE(
             HttpStatus.NOT_ACCEPTABLE,
-            "Requested response format is not supported"
+            "Máy chủ không hỗ trợ định dạng phản hồi được yêu cầu."
     ),
     COMMON_UNSUPPORTED_MEDIA_TYPE(
             HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-            "Unsupported request content type"
+            "Máy chủ không hỗ trợ định dạng nội dung đã gửi."
     ),
     COMMON_DATA_CONFLICT(
             HttpStatus.CONFLICT,
-            "Request conflicts with existing data or references"
+            "Thao tác xung đột với dữ liệu hiện có hoặc dữ liệu đang được tham chiếu."
     ),
     COMMON_REQUEST_FAILED(
             HttpStatus.BAD_REQUEST,
-            "Request failed"
+            "Không thể xử lý yêu cầu."
     ),
     COMMON_INTERNAL_ERROR(
             HttpStatus.INTERNAL_SERVER_ERROR,
-            "An unexpected error occurred"
+            "Đã xảy ra lỗi khi xử lý yêu cầu. Vui lòng thử lại."
     ),
     ;
 

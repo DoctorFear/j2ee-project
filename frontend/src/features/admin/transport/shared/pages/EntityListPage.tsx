@@ -17,7 +17,17 @@ import { EntityValue } from "@/features/admin/transport/shared/components/Entity
 import { EntityFormDialog } from "@/features/admin/transport/shared/components/EntityFormDialog";
 import { DeleteDialog } from "@/features/admin/transport/shared/components/DeleteDialog";
 
-export function EntityListPage({ config, filters }: { config: ModuleConfig; filters?: ReactNode }) {
+export function EntityListPage({
+  config,
+  filters,
+  renderCell,
+  renderRowActions,
+}: {
+  config: ModuleConfig;
+  filters?: ReactNode;
+  renderCell?: (row: TransportEntity, field: string) => ReactNode;
+  renderRowActions?: (row: TransportEntity) => ReactNode;
+}) {
   const [form, setForm] = useState<number | "create" | null>(null);
   const [deleting, setDeleting] = useState<TransportEntity | null>(null);
   const [notice, setNotice] = useState("");
@@ -83,19 +93,23 @@ export function EntityListPage({ config, filters }: { config: ModuleConfig; filt
               columns={config.columns.map((field) => ({
                 key: field,
                 label: labels[field],
-                render: (row: TransportEntity) => (
-                  <EntityValue field={field} value={readField(row, field)} relation={fieldRelation(config, field)} />
-                ),
+                render: (row: TransportEntity) =>
+                  renderCell?.(row, field) ?? (
+                    <EntityValue field={field} value={readField(row, field)} relation={fieldRelation(config, field)} />
+                  ),
               }))}
               sort={{ key: sortKey, desc }}
               onSort={(key) => change({ sort: key, direction: sortKey === key && !desc ? "desc" : "asc" })}
               actions={(row) => (
-                <EntityRowActions
-                  config={config}
-                  row={row}
-                  onEdit={() => setForm(entityId(row))}
-                  onDelete={() => setDeleting(row)}
-                />
+                <>
+                  {renderRowActions?.(row)}
+                  <EntityRowActions
+                    config={config}
+                    row={row}
+                    onEdit={() => setForm(entityId(row))}
+                    onDelete={() => setDeleting(row)}
+                  />
+                </>
               )}
             />
             <TablePagination
@@ -109,8 +123,7 @@ export function EntityListPage({ config, filters }: { config: ModuleConfig; filt
         )}
       </section>
       <p className="mt-4 text-xs text-muted-foreground">
-        Tìm kiếm, sắp xếp và chia trang áp dụng trên danh sách API trả về. Backend hiện chưa hỗ trợ phân trang phía máy
-        chủ.
+        Tìm kiếm, sắp xếp và chia trang áp dụng tức thì trên danh sách dữ liệu vận tải được tải từ máy chủ.
       </p>
       {form !== null && (
         <EntityFormDialog

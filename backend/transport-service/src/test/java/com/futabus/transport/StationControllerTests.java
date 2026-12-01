@@ -68,7 +68,7 @@ class StationControllerTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.errorCode").value("COMMON_VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.detail").value(startsWith("name: ")))
-                .andExpect(jsonPath("$.errors.name[0]").isString());
+                .andExpect(jsonPath("$.errors.name[0]").value("Không được để trống."));
 
         mvc.perform(post("/stations").contentType(MediaType.APPLICATION_JSON).content("""
                 {"name":"Ben xe","address":"TP HCM","type":"UNKNOWN"}
@@ -80,7 +80,8 @@ class StationControllerTests {
                 {"name":"Ben xe","address":"TP HCM","type":"TERMINAL","status":"ACTIVE"}
                 """)).andExpect(status().isNotFound())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_STATION_NOT_FOUND"));
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_STATION_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").value("Không tìm thấy trạm."));
 
         mvc.perform(delete("/stations/999")).andExpect(status().isNotFound())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
@@ -88,14 +89,16 @@ class StationControllerTests {
 
     @Test
     void validationReturnsErrorsForAllInvalidFields() throws Exception {
-        mvc.perform(post("/stations").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post("/stations").header("Accept-Language", "en-US")
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.title").value("Bad Request")).andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.title").value("Yêu cầu không hợp lệ"))
+                .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.instance").value("/stations"))
                 .andExpect(jsonPath("$.errorCode").value("COMMON_VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors.name[0]").isString())
-                .andExpect(jsonPath("$.errors.address[0]").isString())
-                .andExpect(jsonPath("$.errors.type[0]").isString())
+                .andExpect(jsonPath("$.errors.name[0]").value("Không được để trống."))
+                .andExpect(jsonPath("$.errors.address[0]").value("Không được để trống."))
+                .andExpect(jsonPath("$.errors.type[0]").value("Trường này là bắt buộc."))
                 .andExpect(jsonPath("$.success").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.message").doesNotHaveJsonPath());
