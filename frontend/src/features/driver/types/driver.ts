@@ -50,7 +50,9 @@ export interface DriverPassenger {
   customerName: string;
   customerPhone: string;
   pickupStationId?: string;
+  pickupStationName?: string;
   dropOffStationId?: string;
+  dropOffStationName?: string;
   boarded: boolean;
   boardedAt?: string;
   ticketStatus: string;

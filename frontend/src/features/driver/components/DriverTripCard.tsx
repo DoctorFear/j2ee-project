@@ -110,6 +110,53 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
           </div>
         </div>
 
+        {/* Tiến độ đã đặt / sức chứa & đã soát vé */}
+        <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-slate-600">
+              Đã đặt:{" "}
+              <strong className="text-slate-900">
+                {trip.bookedCount || 0}/{trip.capacity || 34}
+              </strong>{" "}
+              ghế
+            </span>
+            <span className="font-bold text-emerald-700">
+              Đã soát vé:{" "}
+              <strong>
+                {trip.boardedCount || 0}/{trip.bookedCount || 0}
+              </strong>{" "}
+              khách
+            </span>
+          </div>
+          <div className="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden flex">
+            <div
+              className="bg-emerald-600 h-2 transition-all duration-300"
+              style={{
+                width: `${
+                  trip.capacity
+                    ? Math.min(100, Math.round(((trip.boardedCount || 0) / trip.capacity) * 100))
+                    : 0
+                }%`,
+              }}
+              title="Đã soát vé"
+            />
+            <div
+              className="bg-amber-400 h-2 transition-all duration-300"
+              style={{
+                width: `${
+                  trip.capacity
+                    ? Math.min(
+                        100,
+                        Math.round((Math.max(0, (trip.bookedCount || 0) - (trip.boardedCount || 0)) / trip.capacity) * 100)
+                      )
+                    : 0
+                }%`,
+              }}
+              title="Đã đặt, chờ lên xe"
+            />
+          </div>
+        </div>
+
         {/* Nút thao tác vận hành trạng thái */}
         <div className="flex items-center gap-2">
           {!isRunning && !isCompleted && (

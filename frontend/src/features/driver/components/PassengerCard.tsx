@@ -61,6 +61,12 @@ export function PassengerCard({ passenger, onToggle }: PassengerCardProps) {
               SĐT: {passenger.customerPhone}
             </div>
           )}
+
+          {(passenger.pickupStationName || passenger.dropOffStationName) && (
+            <div className="text-[11px] text-slate-500 mt-1 truncate">
+              {passenger.pickupStationName || "Điểm đón"} → {passenger.dropOffStationName || "Điểm trả"}
+            </div>
+          )}
         </div>
       </div>
 

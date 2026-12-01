@@ -15,17 +15,22 @@ import com.futabus.transport.trip.entity.TripDriver;
 import com.futabus.transport.trip.enums.TripStatus;
 import com.futabus.transport.trip.exception.TripErrorCode;
 import com.futabus.transport.trip.repository.TripDriverRepository;
+import com.futabus.transport.trip.repository.TripRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,7 +39,10 @@ import java.util.stream.Collectors;
 @Slf4j
 public class DriverTripService {
 
+    private static final Pattern DRIVER_ACCOUNT_PATTERN = Pattern.compile("^driver(\\d+)(?:@.*)?$", Pattern.CASE_INSENSITIVE);
+
     TripDriverRepository tripDriverRepository;
+    TripRepository tripRepository;
     TripService tripService;
     StationAddressRepository stationAddressRepository;
     DriverRepository driverRepository;
@@ -95,10 +103,17 @@ public class DriverTripService {
 
     /**
      * Cập nhật trạng thái chuyến xe (Bắt đầu chạy RUNNING hoặc Hoàn thành
-     * COMPLETED)
+     * COMPLETED) - Bắt buộc xác minh đúng tài xế được phân công chuyến
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public DriverTripScheduleResponse updateTripStatus(String tripCode, String statusName) {
+    public DriverTripScheduleResponse updateTripStatus(
+            String tripCode,
+            String statusName,
+            String callerRole,
+            String jwtPhone,
+            String jwtUsername,
+            String jwtEmail
+    ) {
         TripStatus target;
         try {
             target = TripStatus.valueOf(statusName.toUpperCase(Locale.ROOT));
@@ -106,9 +121,70 @@ public class DriverTripService {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_INVALID_STATUS);
         }
 
+        Driver verifiedDriver = null;
+        if (!"Admin".equalsIgnoreCase(callerRole)) {
+            verifiedDriver = resolveDriverStrict(jwtPhone, jwtUsername, jwtEmail);
+            if (verifiedDriver == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Không xác định được hồ sơ tài xế hợp lệ từ phiên đăng nhập!"
+                );
+            }
+
+            Trip trip = tripRepository.findByCode(tripCode)
+                    .orElseThrow(() -> new BusinessException(TripErrorCode.TRANSPORT_TRIP_NOT_FOUND));
+
+            boolean assigned = tripDriverRepository.existsByTripIdAndDriverId(trip.getId(), verifiedDriver.getId());
+            if (!assigned) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Bạn không được phân công phụ trách chuyến xe " + tripCode + "!"
+                );
+            }
+        }
+
         Trip updatedTrip = tripService.updateDrivingStatus(tripCode, target);
 
-        return mapToTripScheduleResponse(updatedTrip, null, "PRIMARY");
+        return mapToTripScheduleResponse(updatedTrip, verifiedDriver, "PRIMARY");
+    }
+
+    public String deriveSeedPhoneFromIdentity(String username, String email) {
+        for (String candidate : new String[]{username, email}) {
+            if (candidate == null || candidate.isBlank()) continue;
+            Matcher m = DRIVER_ACCOUNT_PATTERN.matcher(candidate.trim());
+            if (m.matches()) {
+                try {
+                    int idx = Integer.parseInt(m.group(1));
+                    return String.format("0909%06d", idx);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private Driver resolveDriverStrict(String jwtPhone, String jwtUsername, String jwtEmail) {
+        String effectivePhone = (jwtPhone != null && !jwtPhone.isBlank())
+                ? jwtPhone.trim()
+                : deriveSeedPhoneFromIdentity(jwtUsername, jwtEmail);
+
+        if (effectivePhone == null || effectivePhone.isBlank()) {
+            return null;
+        }
+
+        Optional<Driver> driverOpt = driverRepository.findByPhone(effectivePhone);
+        if (driverOpt.isPresent()) {
+            return driverOpt.get();
+        }
+        if (effectivePhone.matches("09834567[0-9]{2}")) {
+            try {
+                int idx = Integer.parseInt(effectivePhone.substring(8));
+                String adminSeedPhone = String.format("0909%06d", idx);
+                return driverRepository.findByPhone(adminSeedPhone).orElse(null);
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
     }
 
     private Driver resolveDriver(Long driverId, String phone) {

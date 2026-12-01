@@ -5,7 +5,10 @@ import com.futa.booking.dto.driver.*;
 import com.futa.booking.service.DriverCheckInService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -58,11 +61,20 @@ public class DriverCheckInController {
     public ResponseEntity<?> checkIn(
             @PathVariable("code") String tripCode,
             @RequestBody CheckInRequest request,
-            @RequestHeader(value = "X-User-Id", defaultValue = "driver-system") String driverId
+            @AuthenticationPrincipal Jwt jwt
     ) {
         try {
-            CheckInResponse response = checkInService.checkIn(tripCode, request, driverId);
+            String driverId = jwt != null && jwt.getSubject() != null ? jwt.getSubject() : "driver-system";
+            String role = jwt != null ? jwt.getClaimAsString("role") : null;
+            String tokenValue = jwt != null ? jwt.getTokenValue() : null;
+
+            CheckInResponse response = checkInService.checkIn(
+                    tripCode, request, driverId, role, tokenValue
+            );
             return ResponseEntity.ok(response);
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Không có quyền thực hiện!"));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
@@ -75,11 +87,20 @@ public class DriverCheckInController {
     public ResponseEntity<?> toggleBoarded(
             @PathVariable("code") String tripCode,
             @PathVariable("ticketCode") String ticketCode,
-            @RequestHeader(value = "X-User-Id", defaultValue = "driver-system") String driverId
+            @AuthenticationPrincipal Jwt jwt
     ) {
         try {
-            DriverPassengerResponse res = checkInService.toggleBoarded(tripCode, ticketCode, driverId);
+            String driverId = jwt != null && jwt.getSubject() != null ? jwt.getSubject() : "driver-system";
+            String role = jwt != null ? jwt.getClaimAsString("role") : null;
+            String tokenValue = jwt != null ? jwt.getTokenValue() : null;
+
+            DriverPassengerResponse res = checkInService.toggleBoarded(
+                    tripCode, ticketCode, driverId, role, tokenValue
+            );
             return ResponseEntity.ok(Map.of("success", true, "data", res));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Không có quyền thực hiện!"));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }

@@ -139,10 +139,34 @@ public class DatabaseSeeder implements ApplicationRunner {
                         TripStatus.CANCELLED, SaleStatus.CLOSED, VehicleStatus.ACTIVE),
                 new SeedTrip(paused, today.plusDays(1).atTime(11, 0), ServiceType.SEAT, 45, 290000, TripStatus.DRAFT,
                         SaleStatus.NOT_OPEN, VehicleStatus.INACTIVE));
+        boolean seedTripsStale = tripRepository.findByCode(prefix + "01")
+                .map(t -> t.getDepartureAt() != null && t.getDepartureAt().toLocalDate().isBefore(today))
+                .orElse(false);
         int inserted = 0;
+        int refreshed = 0;
         for (int i = 0; i < definitions.size(); i++) {
             String code = prefix + String.format("%02d", i + 1);
-            if (tripRepository.existsByCode(code)) {
+            var existingOpt = tripRepository.findByCode(code);
+            if (existingOpt.isPresent()) {
+                if (seedTripsStale) {
+                    Trip existing = existingOpt.get();
+                    var d = definitions.get(i);
+                    int duration = routeStopRepository.findByRouteIdOrderByStopOrderAsc(d.route().getId())
+                            .getLast()
+                            .getOffsetMinutes();
+                    existing.setDepartureAt(d.departure());
+                    existing.setArrivalAt(d.departure().plusMinutes(duration));
+                    existing.setEstimatedDepartureAt(existing.getDepartureAt());
+                    existing.setEstimatedArrivalAt(existing.getArrivalAt());
+                    if (d.status() == TripStatus.RUNNING || d.status() == TripStatus.COMPLETED) {
+                        existing.setActualDepartureAt(existing.getDepartureAt());
+                    }
+                    if (d.status() == TripStatus.COMPLETED) {
+                        existing.setActualArrivalAt(existing.getArrivalAt());
+                    }
+                    tripRepository.save(existing);
+                    refreshed++;
+                }
                 continue;
             }
             var d = definitions.get(i);
@@ -188,7 +212,8 @@ public class DatabaseSeeder implements ApplicationRunner {
             }
             inserted++;
         }
-        log.info("DatabaseSeeder: da tao {} chuyen mau con thieu, ma {}01 den {}20.", inserted, prefix, prefix);
+        log.info("DatabaseSeeder: da tao {} chuyen mau con thieu, cap nhat ngay cho {} chuyen cu, ma {}01 den {}20.",
+                inserted, refreshed, prefix, prefix);
     }
 
     private Station station(String name, String address, StationType type, StationStatus status) {

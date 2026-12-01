@@ -43,6 +43,40 @@ public class TransportClient {
     }
   }
 
+  // Kiểm tra tài xế (dùng chính JWT của tài xế) có được phân công phụ trách chuyến tripCode hay không
+  public boolean isDriverAssignedToTrip(String tripCode, String bearerToken) {
+    if (tripCode == null || tripCode.isBlank() || bearerToken == null || bearerToken.isBlank()) {
+      return false;
+    }
+    try {
+      var request =
+          HttpRequest.newBuilder(URI.create(properties.getTransportUrl() + "/driver/trips"))
+              .timeout(Duration.ofSeconds(10))
+              .header("Authorization", "Bearer " + bearerToken)
+              .GET()
+              .build();
+      var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() != 200) {
+        return false;
+      }
+      JsonNode data = mapper.readTree(response.body()).get("data");
+      if (data == null || !data.isArray()) {
+        return false;
+      }
+      for (JsonNode trip : data) {
+        if (tripCode.equalsIgnoreCase(trip.path("tripCode").asText())) {
+          return true;
+        }
+      }
+      return false;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw unavailable();
+    } catch (Exception e) {
+      throw unavailable();
+    }
+  }
+
   private BusinessException unavailable() {
     return new BusinessException(
         HttpStatus.SERVICE_UNAVAILABLE,

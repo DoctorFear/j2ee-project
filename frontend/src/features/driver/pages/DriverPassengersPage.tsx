@@ -9,11 +9,24 @@ import {
   RefreshCw,
   AlertCircle,
   Users,
+  MapPin,
 } from "lucide-react";
 import { DriverHeader } from "../components/DriverHeader";
 import { PassengerCard } from "../components/PassengerCard";
 import { driverApi } from "../api/driverApi";
-import type { DriverTripSummary } from "../types/driver";
+import type { DriverPassenger, DriverTripSummary } from "../types/driver";
+
+// Chuẩn hóa tiếng Việt không dấu để tìm kiếm linh hoạt
+function normalizeVietnamese(text: string | undefined | null): string {
+  if (!text) return "";
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .trim();
+}
 
 export default function DriverPassengersPage() {
   const { code: tripCode } = useParams<{ code: string }>();
@@ -61,26 +74,62 @@ export default function DriverPassengersPage() {
         };
       });
     } catch (err: any) {
-      alert("Lỗi khi cập nhật trạng thái hành khách: " + err.message);
+      alert("Lỗi khi cập nhật trạng thái hành khách: " + (err?.message || "Không có quyền thực hiện"));
     }
   };
 
-  // Lọc hành khách theo tìm kiếm và tab
+  // Lọc hành khách theo tab đang chọn và từ khóa không dấu tiếng Việt
   const filteredPassengers = useMemo(() => {
     if (!summary?.passengers) return [];
-    const query = searchQuery.trim().toLowerCase();
+    const normalizedQuery = normalizeVietnamese(searchQuery);
 
     return summary.passengers.filter((p) => {
-      const matchQuery =
-        !query ||
-        p.customerName.toLowerCase().includes(query) ||
-        p.seatCode.toLowerCase().includes(query) ||
-        p.customerPhone.includes(query) ||
-        p.ticketCode.toLowerCase().includes(query);
+      if (activeTab === "PICKUP" && p.boarded) return false;
+      if (activeTab === "DROPOFF" && !p.boarded) return false;
 
-      return matchQuery;
+      if (!normalizedQuery) return true;
+
+      const searchable = [
+        p.customerName,
+        p.seatCode,
+        p.customerPhone,
+        p.ticketCode,
+        p.pickupStationName,
+        p.dropOffStationName,
+      ]
+        .map(normalizeVietnamese)
+        .join(" ");
+
+      return searchable.includes(normalizedQuery);
     });
-  }, [summary, searchQuery]);
+  }, [summary, searchQuery, activeTab]);
+
+  // Gom nhóm hành khách theo trạm đón (hoặc trạm trả khi ở tab Điểm trả)
+  const groupedByStation = useMemo(() => {
+    const groups = new Map<string, { stationKey: string; stationLabel: string; passengers: DriverPassenger[] }>();
+    const isDropOffMode = activeTab === "DROPOFF";
+
+    for (const p of filteredPassengers) {
+      const stationId = isDropOffMode ? p.dropOffStationId : p.pickupStationId;
+      const stationName = isDropOffMode ? p.dropOffStationName : p.pickupStationName;
+      const stationKey = stationId || stationName || "unknown";
+      const stationLabel =
+        stationName || (stationId ? `Trạm #${stationId}` : isDropOffMode ? "Điểm trả khách" : "Điểm đón khách");
+
+      const existing = groups.get(stationKey);
+      if (existing) {
+        existing.passengers.push(p);
+      } else {
+        groups.set(stationKey, {
+          stationKey,
+          stationLabel,
+          passengers: [p],
+        });
+      }
+    }
+
+    return Array.from(groups.values());
+  }, [filteredPassengers, activeTab]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col pb-12 font-sans antialiased">
@@ -139,19 +188,19 @@ export default function DriverPassengersPage() {
           </div>
         </div>
 
-        {/* Ô tìm kiếm hành khách */}
+        {/* Ô tìm kiếm hành khách (hỗ trợ không dấu tiếng Việt) */}
         <div className="relative">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Tìm theo tên, ghế, SĐT hoặc mã vé..."
+            placeholder="Tìm theo tên, ghế, SĐT, mã vé hoặc trạm (không dấu)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-medium focus:outline-none focus:border-emerald-600 transition-colors shadow-2xs"
           />
         </div>
 
-        {/* Tabs lọc trạng thái */}
+        {/* Tabs lọc trạng thái: Tất cả / Điểm đón / Điểm trả */}
         <div className="grid grid-cols-3 gap-2 bg-slate-200/70 p-1 rounded-xl text-xs font-bold">
           <button
             type="button"
@@ -166,23 +215,23 @@ export default function DriverPassengersPage() {
             type="button"
             onClick={() => setActiveTab("PICKUP")}
             className={`py-1.5 rounded-lg transition-all cursor-pointer ${
-              activeTab === "PICKUP" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+              activeTab === "PICKUP" ? "bg-white text-emerald-700 shadow-2xs" : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            Chờ đón ({(summary?.totalPassengers || 0) - (summary?.totalBoarded || 0)})
+            Điểm đón ({(summary?.totalPassengers || 0) - (summary?.totalBoarded || 0)})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("DROPOFF")}
             className={`py-1.5 rounded-lg transition-all cursor-pointer ${
-              activeTab === "DROPOFF" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+              activeTab === "DROPOFF" ? "bg-white text-sky-700 shadow-2xs" : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            Đã lên xe ({summary?.totalBoarded || 0})
+            Điểm trả ({summary?.totalBoarded || 0})
           </button>
         </div>
 
-        {/* Danh sách hành khách */}
+        {/* Danh sách hành khách gom theo trạm */}
         {loading ? (
           <div className="py-12 text-center text-slate-500 space-y-2">
             <RefreshCw size={26} className="animate-spin mx-auto text-emerald-600" />
@@ -193,27 +242,50 @@ export default function DriverPassengersPage() {
             <AlertCircle size={28} className="mx-auto text-rose-500" />
             <p className="text-sm font-semibold m-0">{error}</p>
           </div>
-        ) : filteredPassengers.length === 0 ? (
+        ) : groupedByStation.length === 0 ? (
           <div className="bg-white rounded-2xl p-8 border border-slate-200 text-center text-slate-500 space-y-2 shadow-2xs">
             <Users size={32} className="mx-auto text-slate-400" />
             <h4 className="text-sm font-bold text-slate-700 m-0">Không tìm thấy hành khách phù hợp</h4>
-            <p className="text-xs text-slate-500 m-0">Thử tìm kiếm bằng từ khóa khác hoặc xóa bộ lọc.</p>
+            <p className="text-xs text-slate-500 m-0">Thử tìm kiếm bằng từ khóa khác hoặc chuyển tab lọc.</p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {filteredPassengers
-              .filter((p) => {
-                if (activeTab === "PICKUP") return !p.boarded;
-                if (activeTab === "DROPOFF") return p.boarded;
-                return true;
-              })
-              .map((passenger) => (
-                <PassengerCard
-                  key={passenger.ticketCode}
-                  passenger={passenger}
-                  onToggle={handleToggle}
-                />
-              ))}
+          <div className="space-y-4">
+            {groupedByStation.map((group) => (
+              <section key={group.stationKey} className="space-y-2.5">
+                {/* Tiêu đề nhóm theo trạm */}
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-200/60 border border-slate-200">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MapPin
+                      size={15}
+                      className={activeTab === "DROPOFF" ? "text-sky-600 shrink-0" : "text-emerald-600 shrink-0"}
+                    />
+                    <span className="text-xs font-extrabold text-slate-800 truncate">{group.stationLabel}</span>
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                        activeTab === "DROPOFF"
+                          ? "bg-sky-100 text-sky-700"
+                          : "bg-emerald-100 text-emerald-700"
+                      }`}
+                    >
+                      {activeTab === "DROPOFF" ? "Trạm trả" : "Trạm đón"}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-extrabold text-slate-600 shrink-0">
+                    {group.passengers.length} khách
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {group.passengers.map((passenger) => (
+                    <PassengerCard
+                      key={passenger.ticketCode}
+                      passenger={passenger}
+                      onToggle={handleToggle}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
           </div>
         )}
       </main>

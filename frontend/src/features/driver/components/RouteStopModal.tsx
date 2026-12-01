@@ -97,15 +97,27 @@ export const RouteStopModal: React.FC<RouteStopModalProps> = ({
                     </div>
 
                     {/* Pick-up / Drop-off badges */}
-                    <div className="flex items-center gap-2 mt-1">
-                      {stop.allowPickup && (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          Đón khách ({stop.pickupCount || 0})
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      {(stop.allowPickup || (stop.pickupCount || 0) > 0) && (
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                            (stop.pickupCount || 0) > 0
+                              ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                              : "bg-slate-50 text-slate-500 border-slate-200"
+                          }`}
+                        >
+                          Đón {stop.pickupCount || 0} khách
                         </span>
                       )}
-                      {stop.allowDropOff && (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
-                          Trả khách ({stop.dropOffCount || 0})
+                      {(stop.allowDropOff || (stop.dropOffCount || 0) > 0) && (
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                            (stop.dropOffCount || 0) > 0
+                              ? "bg-sky-100 text-sky-800 border-sky-300"
+                              : "bg-slate-50 text-slate-500 border-slate-200"
+                          }`}
+                        >
+                          Trả {stop.dropOffCount || 0} khách
                         </span>
                       )}
                     </div>

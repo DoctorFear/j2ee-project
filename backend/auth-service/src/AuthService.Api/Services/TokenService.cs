@@ -30,6 +30,11 @@ public class TokenService : ITokenService
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString())
         };
 
+        if (!string.IsNullOrWhiteSpace(user.PhoneNumber))
+        {
+            claims.Add(new("phone", user.PhoneNumber));
+        }
+
         var jwtKey = _configuration["JwtSettings:Secret"] ?? "FutaBusSecureJwtSecretKeyAtLeast32BytesLength!";
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

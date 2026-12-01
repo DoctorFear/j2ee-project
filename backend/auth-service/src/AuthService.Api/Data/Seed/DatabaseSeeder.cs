@@ -104,55 +104,30 @@ public static class DatabaseSeeder
                 PhoneNumber = "0902345605",
                 PasswordHash = passwordHasher.HashPassword("Member@123"),
                 Role = UserRole.Member
-            },
-
-            // 5 Tài khoản Tài xế (Driver) đồng bộ với 5 tài xế đầu trong Admin Transport - Mật khẩu: Driver@123
-            new User
-            {
-                Username = "driver1",
-                Email = "driver1@futabus.vn",
-                FullName = "Nguyễn Văn Minh 1",
-                PhoneNumber = "0909000001",
-                PasswordHash = passwordHasher.HashPassword("Driver@123"),
-                Role = UserRole.Driver
-            },
-            new User
-            {
-                Username = "driver2",
-                Email = "driver2@futabus.vn",
-                FullName = "Trần Quốc Hùng 1",
-                PhoneNumber = "0909000002",
-                PasswordHash = passwordHasher.HashPassword("Driver@123"),
-                Role = UserRole.Driver
-            },
-            new User
-            {
-                Username = "driver3",
-                Email = "driver3@futabus.vn",
-                FullName = "Lê Hoàng Nam 1",
-                PhoneNumber = "0909000003",
-                PasswordHash = passwordHasher.HashPassword("Driver@123"),
-                Role = UserRole.Driver
-            },
-            new User
-            {
-                Username = "driver4",
-                Email = "driver4@futabus.vn",
-                FullName = "Phạm Thanh Sơn 1",
-                PhoneNumber = "0909000004",
-                PasswordHash = passwordHasher.HashPassword("Driver@123"),
-                Role = UserRole.Driver
-            },
-            new User
-            {
-                Username = "driver5",
-                Email = "driver5@futabus.vn",
-                FullName = "Võ Đức Thành 1",
-                PhoneNumber = "0909000005",
-                PasswordHash = passwordHasher.HashPassword("Driver@123"),
-                Role = UserRole.Driver
             }
         };
+
+        // Đồng bộ đầy đủ 40 tài khoản Tài xế (driver1..driver40) khớp 100% với 20 chuyến SEED-01..SEED-20 bên Transport Service
+        // Mật khẩu dùng chung: Driver@123
+        var driverNames = new[]
+        {
+            "Nguyễn Văn Minh", "Trần Quốc Hùng", "Lê Hoàng Nam", "Phạm Thanh Sơn",
+            "Võ Đức Thành", "Đặng Văn Hải", "Bùi Hữu Phúc", "Nguyễn Minh Tuấn"
+        };
+        var driverPasswordHash = passwordHasher.HashPassword("Driver@123");
+        for (int index = 0; index < 40; index++)
+        {
+            int num = index + 1;
+            seedUsers.Add(new User
+            {
+                Username = $"driver{num}",
+                Email = $"driver{num}@futabus.vn",
+                FullName = $"{driverNames[index % driverNames.Length]} {(index / 8) + 1}",
+                PhoneNumber = $"0909{num:D6}",
+                PasswordHash = driverPasswordHash,
+                Role = UserRole.Driver
+            });
+        }
 
         bool hasChanges = false;
         foreach (var user in seedUsers)

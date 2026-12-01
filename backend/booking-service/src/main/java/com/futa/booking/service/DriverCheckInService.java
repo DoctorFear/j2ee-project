@@ -1,27 +1,39 @@
 // Xử lý nghiệp vụ soát vé, danh sách hành khách và kiểm soát lên xe cho tài xế
 package com.futa.booking.service;
 
+import com.futa.booking.client.TransportClient;
+import com.futa.booking.dto.Journey;
 import com.futa.booking.dto.driver.*;
 import com.futa.booking.entity.Booking;
 import com.futa.booking.entity.Ticket;
 import com.futa.booking.repository.BookingRepository;
 import com.futa.booking.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class DriverCheckInService {
 
+    private static final Pattern DRIVER_ACCOUNT_PATTERN = Pattern.compile("^driver(\\d+)(?:@.*)?$", Pattern.CASE_INSENSITIVE);
+
     private final TicketRepository ticketRepository;
     private final BookingRepository bookingRepository;
+    private final TransportClient transportClient;
+    private final ObjectMapper objectMapper;
 
     /**
      * Lấy danh sách toàn bộ hành khách đã thanh toán (PAID) của chuyến
@@ -60,9 +72,17 @@ public class DriverCheckInService {
 
     /**
      * Xác thực và soát vé qua QR, mã vé hoặc 4 số cuối SĐT (Check-in)
+     * Bắt buộc xác minh đúng tài xế được phân công cho chuyến
      */
     @Transactional
-    public CheckInResponse checkIn(String tripCode, CheckInRequest req, String driverId) {
+    public CheckInResponse checkIn(
+            String tripCode,
+            CheckInRequest req,
+            String driverId,
+            String callerRole,
+            String bearerToken
+    ) {
+        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
         Ticket ticket = resolveTicket(tripCode, req);
 
         // 1. Kiểm tra vé có thuộc đúng chuyến không
@@ -86,8 +106,15 @@ public class DriverCheckInService {
         ticket.setBoardedBy(driverId);
         ticketRepository.save(ticket);
 
-        // Lấy thông tin booking liên kết
+        // Lấy thông tin booking liên kết và tên trạm từ tripSnapshot
         Booking booking = bookingRepository.findById(ticket.getBookingId()).orElse(null);
+        Map<String, String> stationNames = extractStationNameMap(booking);
+        String pickupName = booking != null
+                ? stationNames.getOrDefault(booking.getOriginId(), "Trạm #" + booking.getOriginId())
+                : "Điểm đón";
+        String dropOffName = booking != null
+                ? stationNames.getOrDefault(booking.getDestinationId(), "Trạm #" + booking.getDestinationId())
+                : "Điểm trả";
 
         // Tính toán thống kê số lượng
         List<Ticket> allTickets = ticketRepository.findByTripCode(tripCode);
@@ -101,8 +128,8 @@ public class DriverCheckInService {
                 .seatCode(ticket.getSeatCode())
                 .customerName(booking != null ? booking.getContactName() : "Hành khách")
                 .customerPhone(booking != null ? booking.getContactPhone() : "")
-                .pickupStationName(booking != null ? booking.getOriginId() : "Điểm đón")
-                .dropOffStationName(booking != null ? booking.getDestinationId() : "Điểm trả")
+                .pickupStationName(pickupName)
+                .dropOffStationName(dropOffName)
                 .boardedAt(ticket.getBoardedAt())
                 .totalBoarded(totalBoarded)
                 .totalPassengers(totalPassengers)
@@ -124,9 +151,17 @@ public class DriverCheckInService {
 
     /**
      * Chuyển đổi trạng thái 1 chạm (Manual Check-in trên danh sách đón trả)
+     * Bắt buộc xác minh đúng tài xế được phân công cho chuyến
      */
     @Transactional
-    public DriverPassengerResponse toggleBoarded(String tripCode, String ticketCode, String driverId) {
+    public DriverPassengerResponse toggleBoarded(
+            String tripCode,
+            String ticketCode,
+            String driverId,
+            String callerRole,
+            String bearerToken
+    ) {
+        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
         Ticket ticket = ticketRepository.findById(ticketCode)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy vé: " + ticketCode));
 
@@ -143,6 +178,39 @@ public class DriverCheckInService {
 
         Booking booking = bookingRepository.findById(ticket.getBookingId()).orElse(null);
         return mapToPassengerResponse(ticket, booking);
+    }
+
+    private void verifyDriverAssignedToTrip(
+            String tripCode,
+            String callerRole,
+            String bearerToken
+    ) {
+        if ("Admin".equalsIgnoreCase(callerRole)) {
+            return;
+        }
+        if (bearerToken == null || !transportClient.isDriverAssignedToTrip(tripCode, bearerToken)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Bạn không được phân công phụ trách chuyến xe " + tripCode + "!"
+            );
+        }
+    }
+
+    private Map<String, String> extractStationNameMap(Booking booking) {
+        if (booking == null || booking.getTripSnapshot() == null || booking.getTripSnapshot().isBlank()) {
+            return Collections.emptyMap();
+        }
+        try {
+            Journey journey = objectMapper.readValue(booking.getTripSnapshot(), Journey.class);
+            if (journey == null || journey.stations() == null) {
+                return Collections.emptyMap();
+            }
+            return journey.stations().stream()
+                    .filter(s -> s.id() != null && s.name() != null)
+                    .collect(Collectors.toMap(Journey.Station::id, Journey.Station::name, (a, b) -> a));
+        } catch (Exception ignored) {
+            return Collections.emptyMap();
+        }
     }
 
     private Ticket resolveTicket(String tripCode, CheckInRequest req) {
@@ -199,10 +267,13 @@ public class DriverCheckInService {
         }
 
         if (booking != null) {
+            Map<String, String> stationNames = extractStationNameMap(booking);
             res.setCustomerName(booking.getContactName());
             res.setCustomerPhone(booking.getContactPhone());
             res.setPickupStationId(booking.getOriginId());
+            res.setPickupStationName(stationNames.getOrDefault(booking.getOriginId(), "Trạm #" + booking.getOriginId()));
             res.setDropOffStationId(booking.getDestinationId());
+            res.setDropOffStationName(stationNames.getOrDefault(booking.getDestinationId(), "Trạm #" + booking.getDestinationId()));
         } else {
             res.setCustomerName("Khách hàng");
             res.setCustomerPhone("");
