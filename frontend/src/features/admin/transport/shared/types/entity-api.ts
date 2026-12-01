@@ -2,6 +2,8 @@ import type { EntityMap, Resource } from "./resource";
 import type { FormValues } from "./form";
 export interface EntityListOptions {
   routeId?: number;
+  fromDate?: string;
+  toDate?: string;
   enabled?: boolean;
 }
 export interface EntityApi<K extends Resource = Resource> {

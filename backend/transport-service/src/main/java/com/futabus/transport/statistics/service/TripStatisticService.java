@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -60,8 +62,15 @@ public class TripStatisticService {
     }
 
     @Transactional(readOnly = true)
-    public List<TripStatisticResponse> findAll() {
-        return tripStatisticRepository.findAll()
+    public List<TripStatisticResponse> findAll(Long routeId, LocalDate fromDate, LocalDate toDate) {
+        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+            throw new BusinessException(TripStatisticErrorCode.TRANSPORT_TRIP_STATISTIC_INVALID_DATE_RANGE);
+        }
+
+        LocalDateTime fromDeparture = fromDate == null ? null : fromDate.atStartOfDay();
+        LocalDateTime beforeDeparture = toDate == null ? null : toDate.plusDays(1).atStartOfDay();
+
+        return tripStatisticRepository.findForReport(routeId, fromDeparture, beforeDeparture)
                 .stream()
                 .map(tripStatisticMapper::toTripStatisticResponse)
                 .toList();

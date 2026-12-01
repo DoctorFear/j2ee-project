@@ -22,22 +22,44 @@ public class TransportClient {
 
   // Đọc danh mục vận tải và kiểm tra định dạng phản hồi
   public List<JsonNode> list(String resource) {
+    JsonNode data = get(resource);
+    if (!data.isArray()) throw unavailable();
+
+    List<JsonNode> result = new ArrayList<>();
+    data.forEach(result::add);
+
+    return result;
+  }
+
+  public JsonNode detail(String resource, long id) {
+    JsonNode data = get(resource + "/" + id);
+    if (!data.isObject()) throw unavailable();
+
+    return data;
+  }
+
+  private JsonNode get(String path) {
     try {
       var request =
-          HttpRequest.newBuilder(URI.create(properties.getTransportUrl() + "/" + resource))
+          HttpRequest.newBuilder(URI.create(properties.getTransportUrl() + "/" + path))
               .timeout(Duration.ofSeconds(10))
               .GET()
               .build();
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() == 404) {
+        throw new BusinessException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "Không tìm thấy dữ liệu vận tải.");
+      }
+      
       if (response.statusCode() != 200) throw new IllegalStateException();
+
       JsonNode data = mapper.readTree(response.body()).get("data");
-      if (data == null || !data.isArray()) throw new IllegalStateException();
-      List<JsonNode> result = new ArrayList<>();
-      data.forEach(result::add);
-      return result;
+      if (data == null) throw new IllegalStateException();
+      return data;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw unavailable();
+    } catch (BusinessException e) {
+      throw e;
     } catch (Exception e) {
       throw unavailable();
     }

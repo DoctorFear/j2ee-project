@@ -74,11 +74,11 @@ spring:
               filters:
                 - PrefixPath=/api
 
-            # 3. BOOKING SERVICE: Ghế chuyến đi (Đặt trước route tổng quát của Transport Service)
+            # 3. BOOKING SERVICE: Ghế chuyến đi và danh sách hành khách cho Admin
             - id: booking-trip-seats-route
               uri: ${BOOKING_SERVICE_URL:http://localhost:8082}
               predicates:
-                - Path=/trips/{code}/seats/**, /trips/{code}/seats
+                - Path=/trips/{code}/seats/**, /trips/{code}/seats, /trips/{code}/manifest
               filters:
                 - PrefixPath=/api
 

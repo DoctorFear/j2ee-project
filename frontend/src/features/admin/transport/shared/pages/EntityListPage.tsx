@@ -22,17 +22,20 @@ export function EntityListPage({
   filters,
   renderCell,
   renderRowActions,
+  renderListActions,
 }: {
   config: ModuleConfig;
   filters?: ReactNode;
   renderCell?: (row: TransportEntity, field: string) => ReactNode;
   renderRowActions?: (row: TransportEntity) => ReactNode;
+  renderListActions?: (rows: TransportEntity[]) => ReactNode;
 }) {
   const [form, setForm] = useState<number | "create" | null>(null);
   const [deleting, setDeleting] = useState<TransportEntity | null>(null);
   const [notice, setNotice] = useState("");
 
-  const { query, q, status, sortKey, desc, pageSize, page, routeId, rows, total, change } = useEntityListPage(config);
+  const { query, q, status, sortKey, desc, pageSize, page, routeId, rows, allRows, total, change } =
+    useEntityListPage(config);
 
   const complete = (message: string) => {
     setForm(null);
@@ -47,10 +50,13 @@ export function EntityListPage({
         title={config.title}
         description={<>{config.description}</>}
         actions={
-          <Button onClick={() => setForm("create")}>
-            <Plus size={16} />
-            Thêm {config.singular}
-          </Button>
+          <div className="flex flex-wrap items-start justify-end gap-2">
+            {renderListActions?.(query.isSuccess ? allRows : [])}
+            <Button onClick={() => setForm("create")}>
+              <Plus size={16} />
+              Thêm {config.singular}
+            </Button>
+          </div>
         }
       />
       {notice && (

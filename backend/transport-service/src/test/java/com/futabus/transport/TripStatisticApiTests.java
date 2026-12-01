@@ -131,6 +131,45 @@ class TripStatisticApiTests {
     }
 
     @Test
+    void filtersByRouteAndInclusiveDepartureDatesAndReportsOccupancy() throws Exception {
+        trip.setDepartureAt(LocalDateTime.of(2026, 10, 23, 23, 59, 59));
+        trip.setArrivalAt(trip.getDepartureAt().plusHours(6));
+        tripRepository.save(trip);
+        createStatistic();
+
+        mvc.perform(get("/trip-statistics")
+                        .param("routeId", route.getId().toString())
+                        .param("fromDate", "2026-10-23")
+                        .param("toDate", "2026-10-23"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].tripCode").value(trip.getCode()))
+                .andExpect(jsonPath("$.data[0].routeName").value(route.getName()))
+                .andExpect(jsonPath("$.data[0].departureAt").value("2026-10-23T23:59:59"))
+                .andExpect(jsonPath("$.data[0].capacitySnapshot").value(45))
+                .andExpect(jsonPath("$.data[0].occupancyPercent").value(22.22));
+
+        mvc.perform(get("/trip-statistics").param("routeId", "999999"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get("/trip-statistics").param("toDate", "2026-10-22"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get("/trip-statistics").param("fromDate", "2026-10-24"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get("/trip-statistics").param("fromDate", "2026-10-24").param("toDate", "2026-10-23"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        trip.setCapacitySnapshot(null);
+        tripRepository.save(trip);
+        mvc.perform(get("/trip-statistics/{tripId}", trip.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.occupancyPercent").doesNotExist());
+    }
+
+    @Test
     void invalidInputIsRejectedWithoutSaving() throws Exception {
         String valid = body(trip.getId());
         for (String invalid : List.of("{}", valid.replace("\"tripId\":" + trip.getId(), "\"tripId\":0"),

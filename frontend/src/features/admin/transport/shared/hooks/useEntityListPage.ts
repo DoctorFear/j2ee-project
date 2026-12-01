@@ -11,7 +11,7 @@ import type { ModuleConfig } from "../types/module-config";
 export function useEntityListPage(config: ModuleConfig) {
   const [params, setParams] = useSearchParams();
   const state = readEntityListState(config, params);
-  const query = useEntityList(config.api, { routeId: state.routeId });
+  const query = useEntityList(config.api, state);
   const sources = [
     ...new Set(
       config.columns.flatMap((field) => {

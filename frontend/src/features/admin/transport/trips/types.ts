@@ -15,3 +15,18 @@ export interface Trip {
   status: "DRAFT" | "SCHEDULED" | "RUNNING" | "COMPLETED" | "CANCELLED";
   saleStatus: "NOT_OPEN" | "OPEN" | "PAUSED" | "CLOSED";
 }
+import type { Seat } from "@/features/customer/types/seat";
+
+export interface TripPassenger {
+  ticketCode: string;
+  seatCode: string;
+  customerName: string;
+  customerPhone: string;
+  boarded: boolean;
+}
+
+export interface TripManifest {
+  seats: Seat[];
+  heldSeats: string[];
+  passengers: TripPassenger[];
+}

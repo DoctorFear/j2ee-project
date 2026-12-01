@@ -34,6 +34,7 @@ export function selectEntityRows<T extends TransportEntity>(
   const page = Math.min(Math.max(1, state.page), Math.max(1, Math.ceil(sorted.length / state.pageSize)));
   return {
     rows: sorted.slice((page - 1) * state.pageSize, page * state.pageSize),
+    allRows: sorted,
     total: sorted.length,
     page,
   };

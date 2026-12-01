@@ -3,7 +3,11 @@ import { apiClient } from "@/api/client";
 import type { TripStatistic } from "./types";
 import type { FormValues } from "../shared/types/form";
 
-const baseApi = createResourceApi("trip-statistics");
+const baseApi = createResourceApi("trip-statistics", ({ routeId, fromDate, toDate }) => ({
+  routeId,
+  fromDate,
+  toDate,
+}));
 
 export const tripStatisticsApi = {
   ...baseApi,

@@ -6,4 +6,6 @@ export interface EntityListState {
   page: number;
   pageSize: number;
   routeId?: number;
+  fromDate?: string;
+  toDate?: string;
 }

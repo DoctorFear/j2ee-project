@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.*;
@@ -61,6 +62,8 @@ public class SecurityConfig {
                                     .permitAll()
                                     .requestMatchers("/api/driver/**")
                                     .hasAnyRole("Driver", "Admin")
+                                    .requestMatchers(HttpMethod.GET, "/api/trips/{tripId}/manifest")
+                                    .hasRole("Admin")
                                     .anyRequest()
                                     .hasRole("Member"))
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter)))

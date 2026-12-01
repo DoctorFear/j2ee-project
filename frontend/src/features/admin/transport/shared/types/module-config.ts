@@ -1,14 +1,20 @@
 import type { z } from "zod";
+import type { ComponentType } from "react";
+import type { UseFormReturn } from "react-hook-form";
 import type { EntityApi } from "./entity-api";
 import type { FieldConfig } from "./field-config";
 import type { FormValues } from "./form";
 import type { Resource, TransportEntity } from "./resource";
+
+export type CreateFormExtensionProps = Pick<UseFormReturn<FormValues>, "control" | "getValues" | "setValue">;
 
 export interface ModuleConfig<K extends Resource = Resource> {
   resource: K;
   api: EntityApi<K>;
   defaultSort?: string;
   filterByRoute?: boolean;
+  filterByDepartureDate?: boolean;
+  CreateFormExtension?: ComponentType<CreateFormExtensionProps>;
   updateFields?: FieldConfig[];
   title: string;
   singular: string;

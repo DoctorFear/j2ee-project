@@ -63,26 +63,8 @@ public class CatalogService {
                           "Điểm phục vụ",
                           s.path("address").asText()))
               .toList();
-      var seatCodes =
-          properties.getVehicleSeats().getOrDefault(vehicle.path("id").asText(), List.of());
-      boolean layoutValid =
-          seatCodes.size() == trip.path("capacitySnapshot").asInt()
-              && seatCodes.stream().distinct().count() == seatCodes.size()
-              && !seatCodes.isEmpty()
-              && seatCodes.size() == vehicle.path("capacity").asInt()
-              && seatCodes.stream().allMatch(s -> s != null && s.matches("[AB][0-9]{2,3}"));
-      var seats = new ArrayList<Journey.Seat>();
-      if (layoutValid)
-        for (String code : seatCodes) {
-          var deck = seatCodes.stream().filter(s -> s.charAt(0) == code.charAt(0)).toList();
-          int position = deck.indexOf(code);
-          seats.add(
-              new Journey.Seat(
-                  code,
-                  code.substring(0, 1),
-                  position / 3 + 1,
-                  position < 3 ? "front" : position >= deck.size() - 3 ? "rear" : "middle"));
-        }
+      var seats = seatLayout(trip, vehicle);
+      var seatCodes = seats.stream().map(Journey.Seat::code).toList();
       String type =
           switch (vehicle.path("type").asText()) {
             case "SEAT" -> "Ghế ngồi";
@@ -116,7 +98,7 @@ public class CatalogService {
                   || departure.isBefore(instant(route.path("effectiveToAt").asText())));
       boolean bookable =
           properties.isSalesEnabled()
-              && layoutValid
+              && !seats.isEmpty()
               && timelineValid
               && effective
               && arrival.isAfter(departure)
@@ -152,6 +134,30 @@ public class CatalogService {
               bookable));
     }
     return result;
+  }
+
+  List<Journey.Seat> seatLayout(JsonNode trip, JsonNode vehicle) {
+    var seatCodes = properties.getVehicleSeats().getOrDefault(vehicle.path("id").asText(), List.of());
+    boolean valid = !seatCodes.isEmpty()
+        && seatCodes.size() == trip.path("capacitySnapshot").asInt()
+        && seatCodes.size() == vehicle.path("capacity").asInt()
+        && seatCodes.stream().distinct().count() == seatCodes.size()
+        && seatCodes.stream().allMatch(code -> code != null && code.matches("[AB][0-9]{2,3}"));
+    if (!valid) {
+      return List.of();
+    }
+
+    var seats = new ArrayList<Journey.Seat>();
+    for (String code : seatCodes) {
+      var deck = seatCodes.stream().filter(seat -> seat.charAt(0) == code.charAt(0)).toList();
+      int position = deck.indexOf(code);
+      seats.add(new Journey.Seat(
+          code,
+          code.substring(0, 1),
+          position / 3 + 1,
+          position < 3 ? "front" : position >= deck.size() - 3 ? "rear" : "middle"));
+    }
+    return seats;
   }
 
   // Tra cứu chuyến theo mã dùng chung giữa các service

@@ -12,6 +12,10 @@ public enum TripStatisticErrorCode implements ErrorCode {
             HttpStatus.NOT_FOUND,
             "Không tìm thấy thống kê của chuyến xe."
     ),
+    TRANSPORT_TRIP_STATISTIC_INVALID_DATE_RANGE(
+            HttpStatus.BAD_REQUEST,
+            "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."
+    ),
     ;
 
     private final HttpStatus status;

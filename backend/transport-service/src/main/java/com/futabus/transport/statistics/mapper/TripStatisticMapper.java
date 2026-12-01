@@ -14,6 +14,11 @@ public interface TripStatisticMapper {
     @Mapping(target = "updatedAt", ignore = true)
     TripStatistic toTripStatistic(TripStatisticIngestRequest request);
 
+    @Mapping(target = "tripCode", source = "trip.code")
+    @Mapping(target = "routeId", source = "trip.route.id")
+    @Mapping(target = "routeName", source = "trip.route.name")
+    @Mapping(target = "departureAt", source = "trip.departureAt")
+    @Mapping(target = "capacitySnapshot", source = "trip.capacitySnapshot")
     TripStatisticResponse toTripStatisticResponse(TripStatistic tripStatistic);
 
     @Mapping(target = "tripId", ignore = true)

@@ -29,6 +29,9 @@ export function useEntityForm({
       )
     : config.defaults;
   const {
+    control,
+    getValues,
+    setValue,
     register,
     handleSubmit,
     setError,
@@ -61,7 +64,18 @@ export function useEntityForm({
       setBusy(false);
     }
   });
-  return { edit, fields, registerField, errors, isSubmitting, submit, saveError: save.error };
+  return {
+    edit,
+    fields,
+    control,
+    getValues,
+    setValue,
+    registerField,
+    errors,
+    isSubmitting,
+    submit,
+    saveError: save.error,
+  };
 }
 
 export type EntityFormState = ReturnType<typeof useEntityForm>;

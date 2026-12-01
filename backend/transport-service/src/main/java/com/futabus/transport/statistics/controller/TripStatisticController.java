@@ -9,10 +9,12 @@ import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -44,8 +46,12 @@ public class TripStatisticController {
     }
 
     @GetMapping
-    public ApiResponse<List<TripStatisticResponse>> findAll() {
-        List<TripStatisticResponse> tripStatisticResponses = tripStatisticService.findAll();
+    public ApiResponse<List<TripStatisticResponse>> findAll(
+            @RequestParam(required = false) Long routeId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate
+    ) {
+        List<TripStatisticResponse> tripStatisticResponses = tripStatisticService.findAll(routeId, fromDate, toDate);
 
         return ApiResponse.<List<TripStatisticResponse>>builder()
                 .success(true)

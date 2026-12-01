@@ -19,7 +19,7 @@ export function DataTable<T>({
 }: {
   rows: T[];
   columns: Column<T>[];
-  rowKey: (row: T) => number;
+  rowKey: (row: T) => number | string;
   actions?: (row: T) => ReactNode;
   sort?: { key: string; desc: boolean };
   onSort?: (key: string) => void;

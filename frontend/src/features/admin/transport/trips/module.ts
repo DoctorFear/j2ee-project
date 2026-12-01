@@ -6,6 +6,7 @@ import { txt, num, date, ref } from "../shared/forms/fields";
 import { routesApi } from "../routes/api";
 import { vehiclesApi } from "../vehicles/api";
 import type { Trip } from "./types";
+import { TripCreateSuggestions } from "./components/TripCreateSuggestions";
 
 const fields = [
   txt("code"),
@@ -24,6 +25,7 @@ export const tripsModule: ModuleConfig<"trips"> = {
   description: "Lập lịch vận hành, chọn tuyến đường và phương tiện cho chuyến.",
   columns: ["code", "routeId", "vehicleId", "departureAt", "ticketPrice", "bookedSeats", "status", "saleStatus"],
   fields,
+  CreateFormExtension: TripCreateSuggestions,
   updateFields: fields,
   schema: tripSchema,
   updateSchema: tripSchema,
