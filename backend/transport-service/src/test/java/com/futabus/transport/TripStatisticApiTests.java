@@ -7,7 +7,11 @@ import com.futabus.transport.resource.repository.VehicleRepository;
 import com.futabus.transport.route.entity.Route;
 import com.futabus.transport.route.enums.RouteStatus;
 import com.futabus.transport.route.repository.RouteRepository;
+import com.futabus.transport.statistics.dto.BookingTripSales;
+import com.futabus.transport.statistics.entity.TripStatistic;
 import com.futabus.transport.statistics.repository.TripStatisticRepository;
+import com.futabus.transport.statistics.service.TripStatisticService;
+import com.futabus.transport.trip.client.BookingCountsClient;
 import com.futabus.transport.trip.entity.Trip;
 import com.futabus.transport.trip.enums.SaleStatus;
 import com.futabus.transport.trip.enums.TripStatus;
@@ -20,18 +24,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -55,6 +63,12 @@ class TripStatisticApiTests {
     @Autowired
     VehicleRepository vehicleRepository;
 
+    @Autowired
+    TripStatisticService tripStatisticService;
+
+    @MockitoBean
+    BookingCountsClient bookingClient;
+
     MockMvc mvc;
     Trip trip;
     Route route;
@@ -70,7 +84,8 @@ class TripStatisticApiTests {
                 .status(VehicleStatus.INACTIVE).build());
         trip = tripRepository.save(Trip.builder().code("STATISTIC-TEST-TRIP").route(route).vehicle(vehicle)
                 .departureAt(LocalDateTime.of(2026, 10, 23, 8, 0)).arrivalAt(LocalDateTime.of(2026, 10, 23, 14, 0))
-                .ticketPrice(new BigDecimal("250000")).capacitySnapshot(45).status(TripStatus.DRAFT)
+                .publishedAt(LocalDateTime.of(2026, 10, 22, 8, 0))
+                .ticketPrice(new BigDecimal("250000")).capacitySnapshot(45).status(TripStatus.SCHEDULED)
                 .saleStatus(SaleStatus.NOT_OPEN).build());
     }
 
@@ -162,11 +177,95 @@ class TripStatisticApiTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 
-        trip.setCapacitySnapshot(null);
+        trip.setCapacitySnapshot(2);
         tripRepository.save(trip);
         mvc.perform(get("/trip-statistics/{tripId}", trip.getId()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.occupancyPercent").doesNotExist());
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/trip-statistics")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(post("/trip-statistics").contentType(MediaType.APPLICATION_JSON).content(body(trip.getId())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_STATISTIC_CAPACITY_EXCEEDED"));
+    }
+
+    @Test
+    void rejectsStatisticsForDraftAndAllowsDeletingDraftWithLegacyStatistics() throws Exception {
+        trip.setStatus(TripStatus.DRAFT);
+        trip.setPublishedAt(null);
+        trip = tripRepository.save(trip);
+        when(bookingClient.bookedSeats(List.of(trip.getCode()))).thenReturn(Map.of(trip.getCode(), 0));
+
+        mvc.perform(post("/trip-statistics").contentType(MediaType.APPLICATION_JSON).content(body(trip.getId())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_STATISTIC_UNPUBLISHED_TRIP"));
+        assertFalse(tripStatisticRepository.existsById(trip.getId()));
+
+        tripStatisticRepository.save(TripStatistic.builder()
+                .trip(trip)
+                .validTicketCount(0)
+                .collectedAmount(BigDecimal.ZERO)
+                .refundedAmount(BigDecimal.ZERO)
+                .sourceRevision(BigInteger.ONE)
+                .sourceAsOfAt(trip.getDepartureAt())
+                .build());
+        mvc.perform(get("/trip-statistics/{tripId}", trip.getId())).andExpect(status().isNotFound());
+        mvc.perform(get("/trip-statistics")).andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(delete("/trips/{tripId}", trip.getId())).andExpect(status().isNoContent());
+        assertFalse(tripStatisticRepository.existsById(trip.getId()));
+        assertFalse(tripRepository.existsById(trip.getId()));
+    }
+
+    @Test
+    void rejectsSalesAboveCapacityAndRefundsAboveCollections() throws Exception {
+        trip.setCapacitySnapshot(2);
+        tripRepository.save(trip);
+        String valid = body(trip.getId()).replace("\"validTicketCount\":10", "\"validTicketCount\":2");
+        mvc.perform(post("/trip-statistics").contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.occupancyPercent").value(100));
+
+        String newer = valid.replace("\"sourceRevision\":1", "\"sourceRevision\":2");
+        mvc.perform(post("/trip-statistics").contentType(MediaType.APPLICATION_JSON)
+                        .content(newer.replace("\"validTicketCount\":2", "\"validTicketCount\":3")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_STATISTIC_CAPACITY_EXCEEDED"));
+        mvc.perform(post("/trip-statistics").contentType(MediaType.APPLICATION_JSON)
+                        .content(newer.replace("\"refundedAmount\":0", "\"refundedAmount\":2500001")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_STATISTIC_REFUND_EXCEEDS_COLLECTION"));
+        mvc.perform(get("/trip-statistics/{tripId}", trip.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sourceRevision").value(1))
+                .andExpect(jsonPath("$.data.occupancyPercent").value(100));
+    }
+
+    @Test
+    void bookingTakesOverManualSnapshotAndIgnoresOlderObservations() throws Exception {
+        String manual = body(trip.getId()).replace("\"sourceRevision\":1", "\"sourceRevision\":5");
+        mvc.perform(post("/trip-statistics").contentType(MediaType.APPLICATION_JSON).content(manual))
+                .andExpect(status().isCreated());
+        LocalDateTime firstObservation = trip.getDepartureAt().plusMinutes(1);
+        var purchased = new BookingTripSales(trip.getCode(), 1, BigDecimal.valueOf(250000), BigDecimal.ZERO);
+        tripStatisticService.synchronizeFromBooking(trip.getId(), purchased, firstObservation);
+        TripStatistic first = tripStatisticRepository.findById(trip.getId()).orElseThrow();
+        assertEquals(BigInteger.ONE, first.getSourceRevision());
+        assertEquals(1, first.getValidTicketCount());
+
+        var refunded = new BookingTripSales(trip.getCode(), 0, BigDecimal.valueOf(250000), BigDecimal.valueOf(250000));
+        tripStatisticService.synchronizeFromBooking(trip.getId(), purchased, firstObservation.plusMinutes(2));
+        tripStatisticService.synchronizeFromBooking(trip.getId(), refunded, firstObservation.plusMinutes(1));
+        TripStatistic unchanged = tripStatisticRepository.findById(trip.getId()).orElseThrow();
+        assertEquals(first.getUpdatedAt(), unchanged.getUpdatedAt());
+        assertEquals(firstObservation, unchanged.getSourceAsOfAt());
+        assertEquals(1, unchanged.getValidTicketCount());
+
+        tripStatisticService.synchronizeFromBooking(trip.getId(), refunded, firstObservation.plusMinutes(3));
+        mvc.perform(get("/trip-statistics/{tripId}", trip.getId())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sourceRevision").value(2))
+                .andExpect(jsonPath("$.data.validTicketCount").value(0))
+                .andExpect(jsonPath("$.data.refundedAmount").value(250000));
+        mvc.perform(post("/trip-statistics").contentType(MediaType.APPLICATION_JSON).content(manual))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_STATISTIC_BOOKING_MANAGED"));
     }
 
     @Test

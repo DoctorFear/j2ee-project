@@ -15,6 +15,7 @@ import com.futabus.transport.route.enums.StationStatus;
 import com.futabus.transport.route.exception.RouteErrorCode;
 import com.futabus.transport.route.repository.RouteRepository;
 import com.futabus.transport.route.repository.RouteStopRepository;
+import com.futabus.transport.statistics.repository.TripStatisticRepository;
 import com.futabus.transport.trip.client.BookingCountsClient;
 import com.futabus.transport.trip.dto.request.TripCreationRequest;
 import com.futabus.transport.trip.dto.request.TripUpdateRequest;
@@ -56,6 +57,7 @@ public class TripService {
 
     TripRepository tripRepository;
     TripDriverRepository tripDriverRepository;
+    TripStatisticRepository tripStatisticRepository;
     RouteRepository routeRepository;
     RouteStopRepository routeStopRepository;
     VehicleRepository vehicleRepository;
@@ -343,6 +345,7 @@ public class TripService {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_HAS_DRIVERS);
         }
 
+        tripStatisticRepository.deleteForTrip(id);
         tripRepository.delete(trip);
     }
 

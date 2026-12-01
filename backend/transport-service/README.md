@@ -13,14 +13,16 @@ Tạo database `futabus_transport_service` trên MySQL và cấp quyền cho tà
 | `DB_PASSWORD`       | Chuỗi rỗng                                                   |
 | `AUTH_JWT_SECRET`   | Bắt buộc và phải khớp Auth                                   |
 | `BOOKING_SERVICE_URL` | `http://localhost:8082`                                     |
-| `BOOKING_INTERNAL_KEY` | Khớp khóa nội bộ của Booking để lấy số vé                 |
+| `BOOKING_INTERNAL_KEY` | Khớp khóa nội bộ của Booking để lấy số vé và doanh thu    |
+| `BOOKING_STATISTICS_SYNC_ENABLED` | `true`                                               |
+| `BOOKING_STATISTICS_SYNC_DELAY`   | `PT1M`                                                |
 | `FUTA_SEED_ENABLED` | `true` trong profile `local`                                 |
 
 Chạy `./mvnw spring-boot:run` từ thư mục `transport-service`. URL gốc khi gọi trực tiếp là `http://localhost:8081/api/transport-service`. Qua Gateway, gọi `http://localhost:8080` với đường dẫn tài nguyên tương ứng (ví dụ `/trips`, `/routes`). Seed local tạo các chuyến mẫu còn thiếu theo lịch tại lần tạo đầu tiên.
 
 ### Schema MySQL và dữ liệu cũ
 
-[Migration V1](src/main/resources/db/migration/V1__create_transport_schema.sql) tạo schema MySQL và lưu ngày giờ chuyến theo giờ Việt Nam. V2 và V3 giữ số phiên bản Flyway cho schema hiện tại. Nếu cần dữ liệu từ PostgreSQL cũ, sao lưu và chuyển dữ liệu vào schema MySQL riêng để kiểm tra trước khi sử dụng.
+[Migration V1](src/main/resources/db/migration/V1__create_transport_schema.sql) tạo schema MySQL và lưu ngày giờ chuyến theo giờ Việt Nam. V2 và V3 giữ số phiên bản Flyway cho schema hiện tại. V4 thêm thời điểm đối soát gần nhất với Booking cho từng bản ghi thống kê. Nếu cần dữ liệu từ PostgreSQL cũ, sao lưu và chuyển dữ liệu vào schema MySQL riêng để kiểm tra trước khi sử dụng.
 
 ## API
 
@@ -67,8 +69,10 @@ Schema và API dùng giờ Việt Nam (`Asia/Ho_Chi_Minh`). Ngày giờ có đ�
 
 Sau khi công bố, các mốc theo lịch được giữ cố định. Hệ thống ghi riêng giờ ước tính, giờ thực tế và thông tin hủy. Đổi xe được hỗ trợ ở bản nháp và chuyến đã công bố còn `NOT_OPEN`. Kể từ khi mở bán, sơ đồ ghế và lượt giữ chỗ của Booking cần được kiểm tra để hỗ trợ đổi xe.
 
-### Nhận thống kê theo phiên bản
+### Đồng bộ thống kê vé
 
-POST `/trip-statistics` nhận một bộ gồm `tripId`, `validTicketCount`, `collectedAmount`, `refundedAmount`, `sourceRevision` và `sourceAsOfAt`. Mỗi chuyến có tối đa một bản ghi, với `updatedAt` do Transport gán tại lần nhận. Lần đầu trả `201`. Các lần sau trả `200` và chỉ thay toàn bộ bản ghi khi `sourceRevision` lớn hơn bản hiện tại. API nhận số liệu từ nguồn bán, việc tự động gửi từ Booking chưa được nối vào luồng này.
+Transport định kỳ gọi `GET /internal/reports/trip-sales` của Booking cho các chuyến đã công bố, kể cả chuyến đã hoàn thành hoặc đã hủy sau khi công bố. Mặc định, lần đồng bộ đầu tiên bắt đầu sau một phút và các lần tiếp theo cách nhau một phút kể từ khi lần trước kết thúc. Số vé còn hiệu lực, tiền đã thu và tiền đã hoàn lần lượt lấy từ `bookedCount`, `grossRevenue` và `refundedAmount` của Booking. Khi Booking không phản hồi hoặc dữ liệu thiếu, Transport giữ số liệu đã lưu và thử lại ở lần sau. Phiên bản và `updatedAt` chỉ đổi khi số liệu thay đổi hoặc khi Booking tiếp quản bản ghi nhập tay.
+
+POST `/trip-statistics` vẫn nhận `tripId`, `validTicketCount`, `collectedAmount`, `refundedAmount`, `sourceRevision` và `sourceAsOfAt` cho chuyến đã công bố chưa được Booking đồng bộ. Lần đầu trả `201`. Các lần sau trả `200` và chỉ thay số liệu khi phiên bản nhập tay mới hơn. Lần đồng bộ hợp lệ đầu tiên từ Booking bắt đầu một chuỗi phiên bản riêng từ `1`. Các yêu cầu nhập tay sau đó trả `409`. Số vé hợp lệ tối đa bằng sức chứa đã lưu và tiền hoàn tối đa bằng tiền đã thu. Báo cáo bỏ qua các bản ghi cũ vi phạm các điều kiện này hoặc thuộc chuyến chưa công bố.
 
 Chạy `./mvnw test` để kiểm thử API với H2.

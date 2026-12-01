@@ -1,6 +1,8 @@
 package com.futabus.transport.trip.client;
 
 import com.futabus.transport.common.exception.BusinessException;
+import com.futabus.transport.statistics.dto.BookingTripSales;
+import com.futabus.transport.statistics.exception.TripStatisticErrorCode;
 import com.futabus.transport.trip.exception.TripErrorCode;
 
 import lombok.AccessLevel;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.HashMap;
@@ -58,6 +61,52 @@ public class BookingCountsClient {
         return counts;
     }
 
+    public Map<String, BookingTripSales> tripSales(List<String> tripCodes) {
+        SalesResponse response;
+        try {
+            response = client.get()
+                    .uri(builder -> {
+                        builder.path("/internal/reports/trip-sales");
+                        Map<String, String> values = new HashMap<>();
+                        // Keep a single code containing a comma as one list item in Booking.
+                        List<String> queryCodes = tripCodes.size() == 1 ? List.of(tripCodes.getFirst(), tripCodes.getFirst())
+                                : tripCodes;
+                        for (int i = 0; i < queryCodes.size(); i++) {
+                            String variable = "code" + i;
+                            builder.queryParam("tripCodes", "{" + variable + "}");
+                            values.put(variable, queryCodes.get(i));
+                        }
+                        return builder.build(values);
+                    })
+                    .retrieve()
+                    .body(SalesResponse.class);
+        } catch (RestClientException exception) {
+            log.warn("Booking trip sales request failed ({})", exception.getClass().getSimpleName());
+            throw new BusinessException(TripStatisticErrorCode.TRANSPORT_TRIP_STATISTIC_BOOKING_UNAVAILABLE);
+        }
+
+        if (response == null || !response.success() || response.data() == null) {
+            throw new BusinessException(TripStatisticErrorCode.TRANSPORT_TRIP_STATISTIC_BOOKING_UNAVAILABLE);
+        }
+        Map<String, BookingTripSales> salesByCode = new HashMap<>();
+        for (BookingTripSales sales : response.data()) {
+            if (sales == null || sales.tripCode() == null || sales.bookedCount() == null || sales.bookedCount() < 0
+                    || !validAmount(sales.grossRevenue()) || !validAmount(sales.refundedAmount())
+                    || salesByCode.putIfAbsent(sales.tripCode(), sales) != null) {
+                throw new BusinessException(TripStatisticErrorCode.TRANSPORT_TRIP_STATISTIC_BOOKING_UNAVAILABLE);
+            }
+        }
+        if (salesByCode.size() != tripCodes.size() || !salesByCode.keySet().containsAll(tripCodes)) {
+            throw new BusinessException(TripStatisticErrorCode.TRANSPORT_TRIP_STATISTIC_BOOKING_UNAVAILABLE);
+        }
+        return salesByCode;
+    }
+
+    private boolean validAmount(BigDecimal amount) {
+        return amount != null && amount.signum() >= 0 && amount.stripTrailingZeros().scale() <= 0
+                && amount.compareTo(BigDecimal.valueOf(999_999_999_999_999L)) <= 0;
+    }
+
     private Map<String, Integer> fetchBatch(List<String> tripCodes) {
         CountsResponse response;
         try {
@@ -88,6 +137,12 @@ public class BookingCountsClient {
     private record CountsResponse(
             boolean success,
             Map<String, Integer> data
+    ) {
+    }
+
+    private record SalesResponse(
+            boolean success,
+            List<BookingTripSales> data
     ) {
     }
 }

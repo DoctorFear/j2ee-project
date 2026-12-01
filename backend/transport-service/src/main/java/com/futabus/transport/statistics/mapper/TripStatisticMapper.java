@@ -11,6 +11,7 @@ import org.mapstruct.MappingTarget;
 public interface TripStatisticMapper {
     @Mapping(target = "tripId", ignore = true)
     @Mapping(target = "trip", ignore = true)
+    @Mapping(target = "bookingObservedAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     TripStatistic toTripStatistic(TripStatisticIngestRequest request);
 
@@ -23,6 +24,7 @@ public interface TripStatisticMapper {
 
     @Mapping(target = "tripId", ignore = true)
     @Mapping(target = "trip", ignore = true)
+    @Mapping(target = "bookingObservedAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     void updateStatistic(TripStatisticIngestRequest request, @MappingTarget TripStatistic statistic);
 }

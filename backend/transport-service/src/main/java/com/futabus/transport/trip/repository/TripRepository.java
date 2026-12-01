@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import com.futabus.transport.trip.entity.Trip;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
@@ -36,6 +37,8 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
     boolean existsByRouteIdAndDepartureAtGreaterThanEqual(Long routeId, LocalDateTime departureAt);
 
     List<Trip> findByVehicleIdAndStatusIn(Long vehicleId, Collection<TripStatus> statuses);
+
+    List<Trip> findByPublishedAtIsNotNullAndIdGreaterThanOrderByIdAsc(Long id, Pageable limit);
 
     @Query("""
             select a.trip

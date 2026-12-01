@@ -13,3 +13,5 @@ spring:
 transport:
   jwt:
     secret: transport-test-secret-at-least-32-bytes
+  booking:
+    statistics-sync-enabled: false

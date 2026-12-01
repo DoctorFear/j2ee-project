@@ -16,6 +16,26 @@ public enum TripStatisticErrorCode implements ErrorCode {
             HttpStatus.BAD_REQUEST,
             "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."
     ),
+    TRANSPORT_TRIP_STATISTIC_UNPUBLISHED_TRIP(
+            HttpStatus.CONFLICT,
+            "Chỉ ghi thống kê cho chuyến đã công bố."
+    ),
+    TRANSPORT_TRIP_STATISTIC_CAPACITY_EXCEEDED(
+            HttpStatus.CONFLICT,
+            "Số vé hợp lệ không được vượt sức chứa đã lưu của chuyến xe."
+    ),
+    TRANSPORT_TRIP_STATISTIC_REFUND_EXCEEDS_COLLECTION(
+            HttpStatus.BAD_REQUEST,
+            "Tiền hoàn không được vượt tiền đã thu."
+    ),
+    TRANSPORT_TRIP_STATISTIC_BOOKING_MANAGED(
+            HttpStatus.CONFLICT,
+            "Thống kê của chuyến xe đang được đồng bộ từ Booking."
+    ),
+    TRANSPORT_TRIP_STATISTIC_BOOKING_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Chưa lấy được thống kê từ Booking."
+    ),
     ;
 
     private final HttpStatus status;

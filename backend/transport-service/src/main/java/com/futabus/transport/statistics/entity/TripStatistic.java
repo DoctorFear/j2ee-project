@@ -45,6 +45,8 @@ public class TripStatistic {
     @Column(nullable = false)
     LocalDateTime sourceAsOfAt;
 
+    LocalDateTime bookingObservedAt;
+
     @LastModifiedDate
     @Column(nullable = false)
     LocalDateTime updatedAt;

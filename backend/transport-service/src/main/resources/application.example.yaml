@@ -37,3 +37,5 @@ transport:
   booking:
     url: ${BOOKING_SERVICE_URL:http://localhost:8082}
     internal-key: ${BOOKING_INTERNAL_KEY:}
+    statistics-sync-enabled: ${BOOKING_STATISTICS_SYNC_ENABLED:true}
+    statistics-sync-delay: ${BOOKING_STATISTICS_SYNC_DELAY:PT1M}
