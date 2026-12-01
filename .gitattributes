@@ -1,0 +1,1 @@
+backend/infra/mysql/initialize-databases.sh text eol=lf

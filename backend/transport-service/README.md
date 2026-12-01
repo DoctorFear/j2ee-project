@@ -1,27 +1,23 @@
 # Transport Service
 
-Service vận tải quản lý 10 bảng theo mô hình FUTA MVP trên PostgreSQL. Flyway tạo hoặc nâng cấp schema, Hibernate kiểm tra schema khi khởi động.
+Service vận tải quản lý 10 bảng theo mô hình FUTA MVP trên MySQL. Flyway áp dụng migration và Hibernate kiểm tra schema khi khởi động.
 
 ## Chạy local
 
-Tạo database `futabus_transport_service` trên PostgreSQL và cấp quyền cho tài khoản kết nối. Nếu dùng Docker Compose của project, đặt `DB_URL=jdbc:postgresql://localhost:5433/futabus_transport_service` theo cổng PostgreSQL trên máy host. Có thể cấu hình kết nối trong `application-local.yml`.
+Tạo database `futabus_transport_service` trên MySQL và cấp quyền cho tài khoản kết nối. Có thể khai báo các thông số kết nối trong `application-local.yml` theo mẫu `application.example.yaml`. Khi chỉ chạy MySQL bằng Docker Compose, đổi cổng trong `DB_URL` thành `3307`.
 
 | Biến môi trường     | Giá trị mặc định                                             |
 | ------------------- | ------------------------------------------------------------ |
-| `DB_URL`            | `jdbc:postgresql://localhost:5432/futabus_transport_service` |
-| `DB_USERNAME`       | `postgres`                                                   |
+| `DB_URL`            | `jdbc:mysql://localhost:3306/futabus_transport_service` kèm tham số trong cấu hình mẫu |
+| `DB_USERNAME`       | `root`                                                       |
 | `DB_PASSWORD`       | Chuỗi rỗng                                                   |
 | `FUTA_SEED_ENABLED` | `true` trong profile `local`                                 |
 
 Chạy `./mvnw spring-boot:run` từ thư mục `transport-service`. URL gốc khi gọi trực tiếp là `http://localhost:8081/api/transport-service`. Qua Gateway, gọi `http://localhost:8080` với đường dẫn tài nguyên tương ứng (ví dụ `/trips`, `/routes`). Seed local tạo các chuyến mẫu còn thiếu theo lịch tại lần tạo đầu tiên.
 
-### Database PostgreSQL đã có dữ liệu
+### Schema MySQL và dữ liệu cũ
 
-Giữ URL PostgreSQL trong `DB_URL` hoặc `application-local.yml`. Xóa cấu hình ghi đè `ddl-auto: update` để Hibernate dùng `validate`. Với database được bản cũ tạo bằng Hibernate và chưa có lịch sử Flyway, sao lưu rồi đặt `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true` cho lần chạy đầu tiên. Flyway đánh dấu phiên bản 1 và áp dụng [migration nâng cấp](src/main/resources/db/migration/V2__upgrade_legacy_transport_schema.sql). Bỏ biến này sau khi nâng cấp.
-
-Migration giữ ID hiện có, đưa địa chỉ trạm cũ vào lịch sử và chuyển thứ tự điểm dừng bắt đầu từ 0 sang bắt đầu từ 1. Mốc công bố, hủy và phiên bản thống kê thiếu trong dữ liệu cũ được khởi tạo theo quy tắc ghi trong migration. Nếu dữ liệu vi phạm ràng buộc mới, PostgreSQL hủy giao dịch nâng cấp để người quản trị có thể sửa dữ liệu và chạy lại.
-
-[Migration V3](src/main/resources/db/migration/V3__use_vietnam_local_time.sql) chuyển các cột ngày giờ từ quy ước UTC cũ sang giờ Việt Nam một lần. Migration giả định dữ liệu cũ đã lưu theo UTC.
+[Migration V1](src/main/resources/db/migration/V1__create_transport_schema.sql) tạo schema MySQL và lưu ngày giờ chuyến theo giờ Việt Nam. V2 và V3 giữ số phiên bản Flyway cho schema hiện tại. Nếu cần dữ liệu từ PostgreSQL cũ, sao lưu và chuyển dữ liệu vào schema MySQL riêng để kiểm tra trước khi sử dụng.
 
 ## API
 

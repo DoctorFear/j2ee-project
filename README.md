@@ -10,10 +10,10 @@ Tài liệu này giới thiệu kiến trúc, phân công công việc, tổ ch�
 | ----------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
 | Frontend          | React, TypeScript, Vite, React Router                          | Giao diện cho khách hàng, quản trị/điều phối và tài xế                        | 5173                          |
 | API Gateway       | Spring Cloud Gateway                                           | Cổng API chung, định tuyến, CORS, chặn đường dẫn nội bộ                       | 8080                          |
-| Auth Service      | .NET (ASP.NET Core Web API), Entity Framework Core, SQL Server | Tài khoản, vai trò, đăng nhập, đăng ký và token                               | 5001                          |
-| Transport Service | Spring Boot, JPA, Flyway, PostgreSQL                           | Tuyến, trạm, chuyến, xe, tài xế, giá vé và điều phối                          | 8081                          |
+| Auth Service      | .NET (ASP.NET Core Web API), Entity Framework Core, MySQL      | Tài khoản, vai trò, đăng nhập, đăng ký và token                               | 5001                          |
+| Transport Service | Spring Boot, JPA, Flyway, MySQL                                | Tuyến, trạm, chuyến, xe, tài xế, giá vé và điều phối                          | 8081                          |
 | Booking Service   | Spring Boot, Spring Security, JPA, Flyway                      | Đơn đặt, giữ ghế, thanh toán, vé điện tử và soát vé                           | 8082                          |
-| Database          | SQL Server (Auth), PostgreSQL (Trip), MySQL (Booking)          | Phân tách database theo từng microservice độc lập; cổng tùy cấu hình từng máy | 1433 / 5432 / 3306 (mặc định) |
+| Database          | MySQL 8.4                                                     | Ba database riêng cho Auth, Transport và Booking                            | 3306 (mặc định)              |
 
 Các backend/frontend chạy trên môi trường local. Database có thể cài trực tiếp hoặc chạy trong container, tùy môi trường từng thành viên; cấu hình kết nối phải khớp database đang sử dụng. Hệ thống không sử dụng RabbitMQ. Giao tiếp giữa các service qua HTTP. Frontend gọi API qua Gateway; Auth và Booking kiểm tra JWT và quyền truy cập tại backend.
 
@@ -26,8 +26,8 @@ Frontend React :5173
         |
         v
 Gateway :8080
-        |-- /auth/**, /user/** (PrefixPath=/api) ------------> Auth :5001 ----> SQL Server (FutaBus_AuthDb)
-        |-- API tuyến, chuyến, điều phối (PrefixPath=/api/transport-service) -> Trip :8081 ----> PostgreSQL (futabus_transport_service)
+        |-- /auth/**, /user/** (PrefixPath=/api) ------------> Auth :5001 ----> MySQL (FutaBus_AuthDb)
+        |-- API tuyến, chuyến, điều phối (PrefixPath=/api/transport-service) -> Trip :8081 ----> MySQL (futabus_transport_service)
         |-- API ghế, đơn, vé, soát vé (PrefixPath=/api) -----> Booking :8082 -> MySQL (booking_db)
 
 Trip <---- HTTP nội bộ ----> Booking
@@ -160,11 +160,11 @@ Kiểu riêng cho khách hàng nằm tại `frontend/src/features/customer/types
 
 | Database                    | Service sở hữu | Hệ quản trị CSDL | Nhóm dữ liệu                                                                              |
 | --------------------------- | -------------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| `FutaBus_AuthDb`            | Auth           | SQL Server       | Tài khoản `users`, vai trò và refresh token                                               |
-| `futabus_transport_service` | Trip           | PostgreSQL       | Trạm, địa chỉ, đoạn đường, tuyến, điểm dừng, xe, tài xế, chuyến, phân công và thống kê vé |
+| `FutaBus_AuthDb`            | Auth           | MySQL            | Tài khoản `users`, vai trò và refresh token                                               |
+| `futabus_transport_service` | Trip           | MySQL            | Trạm, địa chỉ, đoạn đường, tuyến, điểm dừng, xe, tài xế, chuyến, phân công và thống kê vé |
 | `booking_db`                | Booking        | MySQL            | Đơn đặt, giữ ghế, thanh toán và vé                                                        |
 
-> **Ghi chú kiến trúc**: Áp dụng nguyên lý **Polyglot Persistence** trong Microservices: Auth dùng SQL Server, Trip dùng PostgreSQL và Booking dùng MySQL. Các service giao tiếp với nhau qua HTTP API và xác thực token JWT, hoàn toàn không phụ thuộc chéo vào hệ quản trị cơ sở dữ liệu của nhau.
+Auth, Transport và Booking dùng cùng MySQL trong môi trường local. Mỗi service sở hữu database và migration riêng. Các service trao đổi dữ liệu qua HTTP API.
 
 Tổng số bảng được thiết kế theo phạm vi khoảng 15–20 bảng của đồ án; số lượng cụ thể phải thống nhất với mô hình dữ liệu và migrations. Không tạo FK chéo database. Các service liên kết bằng mã/ID như `user_id`, `trip_code`, `station_id`.
 
@@ -184,7 +184,7 @@ Booking đọc `ticketPrice` của Transport và áp dụng nguyên giá toàn t
 - Git, Node.js và npm để phát triển frontend. Frontend đã được kiểm tra với Node.js 24 và npm 11.
 - .NET SDK 10 và công cụ Entity Framework Core 10 tương thích cho Auth.
 - JDK 21, cấu hình `JAVA_HOME` đúng JDK. Mỗi service Java có Maven Wrapper; không bắt buộc cài Maven riêng.
-- SQL Server cho Auth, PostgreSQL cho Transport và MySQL cho Booking; mỗi service cần tài khoản kết nối đúng database. Docker là lựa chọn triển khai database, không phải điều kiện bắt buộc.
+- MySQL 8.4 cho Auth, Transport và Booking. Có thể cài trực tiếp hoặc chạy bằng Docker Compose.
 - Thông tin merchant PayOS, IPN công khai và SMTP để chạy thanh toán/gửi email.
 - Microsoft Edge nếu sử dụng script kiểm tra giao diện Playwright trong repository.
 
@@ -197,7 +197,6 @@ dotnet --version
 java -version
 mvn -version
 mysql --version
-psql --version
 ```
 
 ### Điều kiện chạy backend
@@ -209,8 +208,8 @@ Các database phải sẵn sàng và thông tin kết nối trong cấu hình lo
 | Thành phần | Tệp cấu hình                                                         | Giá trị cần khai báo                                                                                                   |
 | ---------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Frontend   | `frontend/.env.development`                                          | `VITE_API_BASE_URL=http://localhost:8080`                                                                              |
-| Auth       | `backend/auth-service/src/AuthService.Api/appsettings.json`          | Kết nối `FutaBus_AuthDb` (SQL Server), JWT Secret, SMTP Gmail, URL Frontend                                            |
-| Trip       | `backend/transport-service/src/main/resources/application-local.yml` | Cổng API 8081, kết nối PostgreSQL `futabus_transport_service` theo máy; mẫu `application.example.yaml`                 |
+| Auth       | `backend/auth-service/src/AuthService.Api/appsettings.json`          | Kết nối MySQL `FutaBus_AuthDb`, JWT secret, SMTP và URL frontend. Dùng mẫu `appsettings.example.json`.               |
+| Trip       | `backend/transport-service/src/main/resources/application-local.yml` | Cổng API 8081, kết nối MySQL `futabus_transport_service` theo máy. Dùng mẫu `application.example.yaml`.                 |
 | Booking    | `backend/booking-service/src/main/resources/application-local.yml`   | MySQL `booking_db`, JWT secret/issuer/audience khớp Auth, URL Transport, sơ đồ ghế từng xe, khóa nội bộ, PayOS và SMTP |
 | Gateway    | `backend/gateway/src/main/resources/application.yaml`                | Cổng 8080, định tuyến service và CORS cho frontend cổng 5173                                                           |
 
@@ -222,21 +221,15 @@ Tạo cấu hình frontend từ thư mục gốc:
 if (!(Test-Path frontend/.env.development)) { Copy-Item frontend/.env.example frontend/.env.development }
 ```
 
-Nếu database chưa tồn tại, tạo `futabus_transport_service` trong PostgreSQL cho Transport Service:
+Khi chạy MySQL trực tiếp trên máy, tạo ba database:
 
 ```sql
-CREATE DATABASE futabus_transport_service;
+CREATE DATABASE IF NOT EXISTS FutaBus_AuthDb CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS futabus_transport_service CHARACTER SET utf8mb4;
+CREATE DATABASE IF NOT EXISTS booking_db CHARACTER SET utf8mb4;
 ```
 
-Nếu `booking_db` chưa có, tạo trong MySQL cho Booking Service:
-
-```sql
-CREATE DATABASE IF NOT EXISTS booking_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-Auth tạo database/bảng khi chạy `dotnet ef database update`; khởi động ứng dụng thực hiện seed tài khoản sau khi schema đã có.
-
-Cấp quyền theo database cho tài khoản service tương ứng và khai báo kết nối trong cấu hình local. SQL khởi tạo/seed dùng chung đặt tại `backend/infra/mysql/`; thay đổi schema của từng service quản lý qua migration của service đó.
+Cấp quyền trên từng database cho tài khoản kết nối tương ứng. Auth áp dụng migration qua `dotnet ef database update`. Transport và Booking chạy Flyway khi khởi động. Nếu dùng Docker Compose, tác vụ `mysql-init` tạo các database và cấp quyền trước khi các service chạy migration.
 
 Auth hiện ký JWT bằng HS256. Booking xác minh cùng secret trong `JwtSettings:Secret`, issuer `FutaBusAuthApi`, audience `FutaBusClient` và claim `role`. Không tự tạo khóa khác cho Booking; không đưa secret vào frontend hoặc Git.
 
@@ -244,7 +237,7 @@ Auth hiện ký JWT bằng HS256. Booking xác minh cùng secret trong `JwtSetti
 
 Có thể chạy Gateway, Auth, Transport, Booking và database bằng [Docker Compose](backend/README.md#chạy-backend-bằng-docker-compose). Frontend chạy riêng trên máy.
 
-Khi chạy từng service trên máy, khởi động **PostgreSQL và MySQL → Auth → Trip và Booking → Gateway → Frontend**. Chạy các service ở terminal riêng. Các đường dẫn trong các lệnh này tính từ thư mục gốc repository.
+Khi chạy từng service trên máy, khởi động **MySQL → Auth → Transport → Booking → Gateway → Frontend**. Chạy các service ở terminal riêng. Các đường dẫn trong các lệnh này tính từ thư mục gốc repository.
 
 ### Auth Service (.NET - Cổng 5001)
 
@@ -266,7 +259,7 @@ _(Chi tiết cấu trúc, danh sách DTOs, endpoint Google Auth, câu lệnh CLI
 mvn -f backend/transport-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
-Transport kết nối PostgreSQL `futabus_transport_service` và quản lý schema bằng Flyway. Xem cấu hình và cách nâng cấp database PostgreSQL cũ trong [README của Transport](backend/transport-service/README.md).
+Transport kết nối MySQL `futabus_transport_service` và quản lý schema bằng Flyway. Xem [cấu hình của Transport](backend/transport-service/README.md).
 
 ### Booking Service
 
@@ -412,9 +405,9 @@ Booking đã cung cấp `POST /internal/bookings/booked-counts` với body danh 
 | ------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Frontend không gọi được API     | Gateway đã chạy, đúng `VITE_API_BASE_URL`, CORS và route tới service                                |
 | API trả 401/403                 | Hạn token, JWT secret HS256 khớp Auth, issuer/audience, role và quyền sở hữu dữ liệu                |
-| Service không kết nối database  | Kiểm tra URL PostgreSQL của Trip và URL MySQL của Booking, tài khoản, quyền, cổng và cấu hình local |
+| Service không kết nối database  | Kiểm tra host, cổng, tên database, tài khoản và quyền MySQL. Với Compose, xem log của `mysql-init`. |
 | Spring không nạp cấu hình local | Profile `local` đã bật, tệp `application-local.yml` đúng thư mục                                    |
-| Auth không đọc cấu hình         | Environment `Development`, connection string SQL Server và JWT secret                               |
+| Auth không đọc cấu hình         | Environment `Development`, connection string MySQL và JWT secret                                    |
 | Migration thất bại              | Phiên bản migration, quyền database và dữ liệu hiện có; không xóa database để xử lý tùy tiện        |
 | PayOS không báo kết quả         | Cấu hình provider, chữ ký, mã đơn/số tiền và khả năng truy cập IPN URL từ bên ngoài                 |
 | Cổng đã được sử dụng            | Xác định tiến trình dùng cổng và thống nhất cổng trong cấu hình các service                         |

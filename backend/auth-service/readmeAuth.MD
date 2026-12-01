@@ -1,6 +1,6 @@
 # Hướng Dẫn Kỹ Thuật & Cấu Trúc Backend (Auth Service - FutaBus)
 
-Tài liệu này ghi lại ngắn gọn quy trình xây dựng, ý nghĩa các thư viện, các câu lệnh CLI cần nhớ và bố cục mã nguồn của dịch vụ **AuthService.Api** (.NET / SQL Server).
+Tài liệu này mô tả các thư viện, lệnh CLI và bố cục mã nguồn của **AuthService.Api** (.NET / MySQL).
 
 ---
 
@@ -8,7 +8,7 @@ Tài liệu này ghi lại ngắn gọn quy trình xây dựng, ý nghĩa các t
 
 | Thư viện | Mục đích sử dụng |
 | :--- | :--- |
-| **`Microsoft.EntityFrameworkCore.SqlServer`** | Driver ORM chính chủ của Microsoft kết nối Entity Framework Core với **SQL Server** (`FutaBus_AuthDb`). |
+| **`MySql.EntityFrameworkCore`** | Provider kết nối Entity Framework Core với **MySQL** (`FutaBus_AuthDb`). |
 | **`Microsoft.AspNetCore.Authentication.JwtBearer`** | Middleware xác thực phiên người dùng bằng **JWT Access Token** (15 phút). |
 | **`Microsoft.EntityFrameworkCore.Design`** | Công cụ hỗ trợ chạy các lệnh CLI của Entity Framework (như tạo migration, update database). |
 | **`BCrypt.Net-Next`** | Thư viện băm mật khẩu một chiều (**BCrypt**) kèm salt tự sinh an toàn, chống lộ mật khẩu trong DB. |
@@ -32,11 +32,14 @@ dotnet ef migrations add <TenMigration> -o Data/Migrations --project src/AuthSer
 # Ví dụ: dotnet ef migrations add AddNewColumn -o Data/Migrations --project src/AuthService.Api
 ```
 
-### c. Cập nhật bảng dữ liệu vào SQL Server
+### c. Áp dụng migration vào MySQL
+
+Tạo database `FutaBus_AuthDb` và cấp quyền cho tài khoản kết nối. Tạo `src/AuthService.Api/appsettings.json` từ `appsettings.example.json` và điền connection string MySQL.
+
 ```powershell
 dotnet ef database update --project src/AuthService.Api
 ```
-*(Lệnh này tự động tạo database `FutaBus_AuthDb` và bảng `users` trong SQL Server nếu chưa có).*
+Lệnh áp dụng migration EF Core vào database đã cấu hình. Stack Docker áp dụng migration khi Auth khởi động.
 
 ### d. Xóa Migration gần nhất (nếu vừa tạo sai và chưa update DB)
 ```powershell
@@ -97,7 +100,7 @@ auth-service/
         │
         ├── Properties/
         │   └── launchSettings.json   # Cấu hình Visual Studio bấm Run tự mở Swagger tại cổng 5001
-        ├── appsettings.json          # Cấu hình kết nối SQL Server, JWT Secret Key, SMTP Gmail, URL Frontend
+        ├── appsettings.json          # Cấu hình MySQL, JWT, SMTP và URL frontend
         └── Program.cs                # Điểm khởi động ứng dụng: Đăng ký DI, cấu hình CORS, JWT, Swagger, DB Seeder
 ```
 

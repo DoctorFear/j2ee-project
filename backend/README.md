@@ -6,11 +6,13 @@ Chạy các lệnh sau từ thư mục gốc repo. Máy cần Docker và Docker 
 
 ```bash
 cp .env.backend.example .env.backend.local  # Chỉ tạo ở lần đầu
-docker compose --env-file .env.backend.local -f compose.backend.yml up -d --build
+docker compose --env-file .env.backend.local -f compose.backend.yml up -d --build --wait --remove-orphans
 docker compose --env-file .env.backend.local -f compose.backend.yml ps
 ```
 
-Gateway nhận request tại `http://localhost:8080`. Auth và Transport dùng hai database riêng trên cùng PostgreSQL. Booking dùng MySQL. Ba service này tự áp dụng migration khi khởi động. PostgreSQL và MySQL lưu dữ liệu trong volume riêng của stack `futa-backend`.
+Gateway nhận request tại `http://localhost:8080`. Stack dùng một máy chủ MySQL 8.4 và ba database riêng: `FutaBus_AuthDb`, `futabus_transport_service` và `booking_db`. Tác vụ `mysql-init` tạo database còn thiếu, cấp quyền cho `MYSQL_USER` rồi thoát. Auth chạy EF Core migrations. Transport và Booking chạy Flyway.
+
+Khi nâng cấp stack cũ, lệnh trên dùng lại volume MySQL và giữ dữ liệu Booking. `--remove-orphans` dọn container PostgreSQL cũ. Volume PostgreSQL được giữ lại. Dữ liệu Auth và Transport từ PostgreSQL cần được xuất và nhập riêng nếu muốn sử dụng lại. Với volume MySQL đã có, dùng mật khẩu root và mật khẩu `MYSQL_USER` khớp với tài khoản đã lưu trong volume.
 
 ```bash
 curl http://localhost:8080/trips
@@ -27,6 +29,17 @@ docker compose --env-file .env.backend.local -f compose.backend.yml down
 ```
 
 `down` giữ dữ liệu database để lần chạy sau sử dụng lại.
+
+## Chỉ chạy MySQL bằng Docker
+
+Dùng cấu hình này khi chạy backend trực tiếp trên máy, chẳng hạn bằng `start-all.bat` trên Windows.
+
+```bash
+docker compose --env-file .env.backend.local -f docker-compose.yml up -d
+docker compose --env-file .env.backend.local -f docker-compose.yml logs mysql-init
+```
+
+Khi `mysql-init` báo sẵn sàng, cấu hình Auth, Transport và Booking kết nối `127.0.0.1:3307` bằng `MYSQL_USER` và `MYSQL_PASSWORD`. Chế độ này lưu dữ liệu vào volume `futa_mysql_data`.
 
 ## Build backend với Maven
 
@@ -60,7 +73,7 @@ mvn -pl transport-service spring-boot:run "-Dspring-boot.run.profiles=local"
 mvn -pl booking-service spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
-Transport Service dùng PostgreSQL, database `futabus_transport_service` và Flyway.
-Xem cách kết nối và nâng cấp schema PostgreSQL trong [README của Transport](transport-service/README.md). Các bài kiểm thử API dùng H2 với profile `test`.
+Transport Service dùng MySQL, database `futabus_transport_service` và Flyway.
+Xem cách kết nối trong [README của Transport](transport-service/README.md). Các bài kiểm thử API dùng H2 với profile `test`.
 Booking Service cần cấu hình MySQL trong `application-local.yml` để chạy với
 profile `local`.

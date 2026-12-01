@@ -141,7 +141,7 @@ using (var scope = app.Services.CreateScope())
     catch (Exception ex) when (!migrateOnStartup)
     {
         var logger = services.GetRequiredService<ILogger<Program>>();
-        logger.LogWarning("Chưa thể seed tài khoản Auth trong PostgreSQL: {Message}", ex.Message);
+        logger.LogWarning("Chưa thể seed tài khoản Auth trong MySQL: {Message}", ex.Message);
     }
 }
 

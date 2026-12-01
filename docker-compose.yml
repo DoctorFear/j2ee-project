@@ -1,48 +1,38 @@
 name: j2ee-project
 
 services:
-  postgres:
-    image: postgres:16
-    container_name: futa-postgres
-    env_file:
-      - .docker.env
-    ports:
-      - "127.0.0.1:5433:5432"
-    volumes:
-      - futa_postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U $$POSTGRES_USER -d futabus_transport_service",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-
   mysql:
     image: mysql:8.4
-    container_name: futa-mysql
-    env_file:
-      - .docker.env
+    environment:
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the Docker env file}
     ports:
       - "127.0.0.1:3307:3306"
     volumes:
       - futa_mysql_data:/var/lib/mysql
+      - mysql_socket:/var/run/mysqld
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "mysqladmin ping -h localhost -u$$MYSQL_USER -p$$MYSQL_PASSWORD",
-        ]
-      interval: 10s
+      test: ["CMD", "mysqladmin", "--protocol=TCP", "--host=127.0.0.1", "ping", "--silent"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
     restart: unless-stopped
 
+  mysql-init:
+    image: mysql:8.4
+    entrypoint: ["/bin/sh", "/initialize-databases.sh"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the Docker env file}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER in the Docker env file}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in the Docker env file}
+    volumes:
+      - mysql_socket:/var/run/mysqld
+      - ./backend/infra/mysql/initialize-databases.sh:/initialize-databases.sh:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+
 volumes:
-  futa_postgres_data:
-    external: true
   futa_mysql_data:
-    external: true
+    name: futa_mysql_data
+  mysql_socket:
