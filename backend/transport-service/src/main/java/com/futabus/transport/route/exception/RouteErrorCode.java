@@ -41,6 +41,7 @@ public enum RouteErrorCode implements ErrorCode {
             HttpStatus.NOT_FOUND,
             "Không tìm thấy chặng giữa hai trạm."
     ),
+    TRANSPORT_ROUTE_ORDER_CHANGED(HttpStatus.CONFLICT, "Lộ trình đã thay đổi. Hãy tải lại trước khi sắp xếp."),
     TRANSPORT_ROUTE_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "Không tìm thấy tuyến đường."

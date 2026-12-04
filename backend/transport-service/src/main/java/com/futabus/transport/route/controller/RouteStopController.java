@@ -1,5 +1,6 @@
 package com.futabus.transport.route.controller;
 
+import jakarta.validation.constraints.NotNull;
 import com.futabus.transport.common.response.ApiResponse;
 import com.futabus.transport.route.dto.request.RouteStopCreationRequest;
 import com.futabus.transport.route.dto.request.RouteStopUpdateRequest;
@@ -69,6 +70,19 @@ public class RouteStopController {
                 .success(true)
                 .data(routeStop)
                 .build();
+    }
+
+    public record Placement(
+            Long id,
+            @NotNull @Valid RouteStopCreationRequest stop,
+            @NotNull List<Long> expectedOrder
+    ) {
+    }
+
+    @PostMapping("/placement")
+    public ApiResponse<RouteStopResponse> place(@Valid @RequestBody Placement request) {
+        RouteStopResponse result = routeStopService.placeStop(request.id(), request.stop(), request.expectedOrder());
+        return ApiResponse.<RouteStopResponse>builder().success(true).data(result).build();
     }
 
     @DeleteMapping("/{id}")

@@ -1,3 +1,4 @@
+import { StatusImpact } from "../dispatch/StatusImpact";
 import type { ModuleConfig } from "../shared/types/module-config";
 import { transportTitles } from "../navigation";
 import { stationCreateSchema, stationUpdateSchema } from "./schema";
@@ -7,6 +8,7 @@ import { txt, select, active } from "../shared/forms/fields";
 const fields = [txt("name"), txt("address"), select("type", ["TERMINAL", "OFFICE", "ROAD_STOP", "REST_STOP"])];
 
 export const stationsModule: ModuleConfig<"stations"> = {
+  CreateFormExtension: StatusImpact,
   resource: "stations",
   api: stationsApi,
   title: transportTitles["stations"],

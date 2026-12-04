@@ -20,6 +20,8 @@ const DriverPassengersPage = lazy(() => import("@/features/driver/pages/DriverPa
 const DriverScanPage = lazy(() => import("@/features/driver/pages/DriverScanPage"));
 const DashboardPage = lazy(() => import("@/features/admin/dashboard/DashboardPage"));
 const AdminAccountPage = lazy(() => import("@/features/admin/account/AdminAccountPage"));
+const SegmentsPage = lazy(() => import("@/features/admin/transport/segments/ListPage"));
+const SegmentDetailPage = lazy(() => import("@/features/admin/transport/segments/DetailPage"));
 const StationsPage = lazy(() => import("@/features/admin/transport/stations/pages/StationsPage"));
 const StationDetailPage = lazy(() => import("@/features/admin/transport/stations/pages/StationDetailPage"));
 const RoutesPage = lazy(() => import("@/features/admin/transport/routes/pages/RoutesPage"));
@@ -101,6 +103,8 @@ export function AppRoutes() {
         >
           <Route index element={<DashboardPage />} />
           <Route path="account" element={<AdminAccountPage />} />
+          <Route path="segments" element={<SegmentsPage />} />
+          <Route path="segments/:id" element={<SegmentDetailPage />} />
           <Route path="stations" element={<StationsPage />} />
           <Route path="stations/:id" element={<StationDetailPage />} />
           <Route path="routes" element={<RoutesPage />} />

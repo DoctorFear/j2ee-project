@@ -1,6 +1,7 @@
 import type { Resource } from "./shared/types/resource";
 
 export const transportTitles: Record<Resource, string> = {
+  segments: "Đoạn đường mẫu",
   stations: "Trạm & bến xe",
   routes: "Tuyến vận tải",
   "route-stops": "Lộ trình & điểm dừng",

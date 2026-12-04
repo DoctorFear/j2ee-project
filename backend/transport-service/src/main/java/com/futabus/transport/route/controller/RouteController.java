@@ -1,5 +1,6 @@
 package com.futabus.transport.route.controller;
 
+import java.time.LocalDateTime;
 import com.futabus.transport.common.response.ApiResponse;
 import com.futabus.transport.route.dto.request.RouteCreationRequest;
 import com.futabus.transport.route.dto.request.RouteUpdateRequest;
@@ -57,6 +58,16 @@ public class RouteController {
                 .success(true)
                 .data(routeResponse)
                 .build();
+    }
+
+    @PostMapping("/{id}/versions")
+    public ResponseEntity<ApiResponse<RouteResponse>> copyVersion(
+            @PathVariable Long id,
+            @RequestParam LocalDateTime effectiveFromAt
+    ) {
+        RouteResponse copy = routeService.copyVersion(id, effectiveFromAt);
+        return ResponseEntity.created(URI.create("/routes/" + copy.getId()))
+                .body(ApiResponse.<RouteResponse>builder().success(true).data(copy).build());
     }
 
     @PutMapping("/{id}")

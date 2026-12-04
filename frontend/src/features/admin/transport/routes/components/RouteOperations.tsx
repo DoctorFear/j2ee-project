@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { apiClient } from "@/api/client";
+import { useTransportAction } from "../../shared/hooks/useTransportAction";
+import { ActionResult } from "../../shared/components/ActionResult";
+import { useEntityList } from "../../shared/hooks/useEntityList";
+import { useSchedules } from "../../shared/hooks/useSchedules";
+import { stationsApi } from "../../stations/api";
+import { routeStopsApi } from "../../route-stops/api";
+import { itineraryIssues } from "../../route-stops/itinerary";
+import type { TransportRoute } from "../types";
+
+export function RouteOperations({ routeId }: { routeId: number }) {
+  const [start, setStart] = useState("");
+  const [check, setCheck] = useState(false);
+  const nav = useNavigate(),
+    trips = useSchedules(),
+    stations = useEntityList(stationsApi),
+    stops = useEntityList(routeStopsApi, { routeId });
+  const pinned = trips.data?.some((t) => t.routeId === routeId);
+  const copy = useTransportAction(async () => {
+    const route = await apiClient<TransportRoute>("/routes/" + routeId + "/versions", {
+      method: "POST",
+      params: { effectiveFromAt: start },
+    });
+    nav("/admin/routes/" + route.id);
+  });
+  const problems = itineraryIssues(stops.data ?? [], stations.data ?? []);
+  return (
+    <section className="admin-panel admin-operation-fields p-4 space-y-3">
+      {pinned && <p>Lộ trình đã khóa vì có chuyến sử dụng phiên bản này.</p>}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          copy.mutate();
+        }}
+      >
+        <label>
+          Phiên bản mới có hiệu lực từ{" "}
+          <input type="datetime-local" required value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>{" "}
+        <Button disabled={copy.isPending}>Tạo phiên bản từ tuyến này</Button>
+        <p>Phiên bản cũ kết thúc tại thời điểm này nếu còn hiệu lực.</p>
+      </form>
+      <ActionResult action={copy} />
+      <Button variant="outline" onClick={() => setCheck(true)}>
+        Kiểm tra lộ trình
+      </Button>{" "}
+      <Link to={"/admin/route-stops?routeId=" + routeId}>Quản lý điểm dừng</Link>
+      {check &&
+        (stops.error || stations.error ? (
+          <p role="alert">Chưa tải được lộ trình.</p>
+        ) : stops.isPending || stations.isPending ? (
+          <p>Đang tải…</p>
+        ) : problems.length ? (
+          <ul>
+            {problems.map((msg) => (
+              <li key={msg}>{msg}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>Lộ trình hợp lệ.</p>
+        ))}
+    </section>
+  );
+}

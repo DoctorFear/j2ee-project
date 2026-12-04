@@ -9,6 +9,7 @@ import type { Vehicle } from "../../vehicles/types";
 
 export interface EntityMap {
   stations: Station;
+  segments: { id: number; fromStationId: number; toStationId: number; distanceKm: number; durationMinutes: number };
   routes: TransportRoute;
   "route-stops": RouteStop;
   vehicles: Vehicle;

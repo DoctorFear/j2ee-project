@@ -35,6 +35,7 @@ const navigation = [
       { resource: "routes", icon: Route },
       { resource: "route-stops", icon: Waypoints },
       { resource: "stations", icon: MapPin },
+      { resource: "segments", icon: Waypoints },
     ],
   },
   {

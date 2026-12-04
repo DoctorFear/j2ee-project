@@ -1,5 +1,7 @@
 package com.futabus.transport.route.service;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import com.futabus.transport.common.exception.BusinessException;
 import com.futabus.transport.route.dto.request.RouteStopCreationRequest;
 import com.futabus.transport.route.dto.request.RouteStopUpdateRequest;
@@ -19,7 +21,6 @@ import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -78,6 +79,52 @@ public class RouteStopService {
         RouteStop savedStop = routeStopRepository.save(stop);
 
         return routeStopMapper.toRouteStopResponse(savedStop);
+    }
+
+    @Transactional
+    public RouteStopResponse placeStop(Long id, RouteStopCreationRequest request, List<Long> expectedOrder) {
+        Route route = lockEditableRoute(request.getRouteId());
+        var stops = new ArrayList<>(routeStopRepository.findByRouteIdOrderByStopOrderAsc(route.getId()));
+        if (!stops.stream().map(RouteStop::getId).toList().equals(expectedOrder)) {
+            throw new BusinessException(RouteErrorCode.TRANSPORT_ROUTE_ORDER_CHANGED);
+        }
+        RouteStop moving;
+        if (id == null) {
+            moving = new RouteStop();
+            moving.setRoute(route);
+        } else {
+            moving = stops.stream().filter(stop -> stop.getId().equals(id)).findFirst()
+                    .orElseThrow(() -> new BusinessException(RouteErrorCode.TRANSPORT_ROUTE_STOP_NOT_FOUND));
+            stops.remove(moving);
+        }
+        int position = request.getStopOrder() - 1;
+        if (position < 0 || position > stops.size()) {
+            throw new BusinessException(RouteErrorCode.TRANSPORT_ROUTE_INVALID_ITINERARY);
+        }
+        stops.add(position, moving);
+        // Vacate existing unique positions before assigning the new contiguous order.
+        long temporary = Math.max(stops.size(), stops.stream().mapToInt(RouteStop::getStopOrder).max().orElse(0));
+        if (temporary + stops.size() > Integer.MAX_VALUE) {
+            throw new BusinessException(RouteErrorCode.TRANSPORT_ROUTE_INVALID_ITINERARY);
+        }
+        for (RouteStop stop : stops) {
+            if (stop.getId() != null) {
+                stop.setStopOrder((int) ++temporary);
+            }
+        }
+        routeStopRepository.flush();
+        moving.setStation(getStation(request.getStationId()));
+        moving.setDistanceKm(request.getDistanceKm());
+        moving.setOffsetMinutes(request.getOffsetMinutes());
+        moving.setAllowPickup(request.getAllowPickup());
+        moving.setAllowDropOff(request.getAllowDropOff());
+        for (int i = 0; i < stops.size(); i++) {
+            stops.get(i).setStopOrder(i + 1);
+        }
+        RouteStop first = stops.getFirst();
+        first.setDistanceKm(BigDecimal.ZERO);
+        first.setOffsetMinutes(0);
+        return routeStopMapper.toRouteStopResponse(routeStopRepository.save(moving));
     }
 
     private void validateStop(

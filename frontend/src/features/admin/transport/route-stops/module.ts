@@ -1,3 +1,4 @@
+import { StopSuggestions } from "./components/StopSuggestions";
 import type { ModuleConfig } from "../shared/types/module-config";
 import { transportTitles } from "../navigation";
 import { routeStopSchema } from "./schema";
@@ -17,6 +18,7 @@ const fields = [
 ];
 
 export const routeStopsModule: ModuleConfig<"route-stops"> = {
+  CreateFormExtension: StopSuggestions,
   resource: "route-stops",
   api: routeStopsApi,
   defaultSort: "stopOrder",
@@ -36,7 +38,7 @@ export const routeStopsModule: ModuleConfig<"route-stops"> = {
     distanceKm: 0,
     offsetMinutes: 0,
     allowPickup: true,
-    allowDropOff: true,
+    allowDropOff: false,
   },
-  note: "Thứ tự dừng không trùng trong cùng tuyến. Khoảng cách và thời gian tính từ điểm đầu.",
+  note: "Chọn thứ tự đã có để chèn hoặc di chuyển điểm. Kiểm tra lại mốc km, phút và quyền đón trả sau khi sắp xếp.",
 };

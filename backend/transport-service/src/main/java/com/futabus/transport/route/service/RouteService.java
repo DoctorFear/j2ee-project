@@ -5,6 +5,7 @@ import com.futabus.transport.route.dto.request.RouteCreationRequest;
 import com.futabus.transport.route.dto.request.RouteUpdateRequest;
 import com.futabus.transport.route.dto.response.RouteResponse;
 import com.futabus.transport.route.entity.Route;
+import com.futabus.transport.route.entity.RouteStop;
 import com.futabus.transport.route.enums.RouteStatus;
 import com.futabus.transport.route.exception.RouteErrorCode;
 import com.futabus.transport.route.mapper.RouteMapper;
@@ -104,6 +105,42 @@ public class RouteService {
         }
 
         routeRepository.delete(route);
+    }
+
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public RouteResponse copyVersion(Long id, LocalDateTime start) {
+        Route source = getLockedRoute(id);
+        if (!start.isAfter(source.getEffectiveFromAt())) {
+            throw new BusinessException(RouteErrorCode.TRANSPORT_ROUTE_INVALID_EFFECTIVE_PERIOD);
+        }
+        if (source.getEffectiveToAt() == null || start.isBefore(source.getEffectiveToAt())) {
+            if (tripRepository.existsByRouteIdAndDepartureAtGreaterThanEqual(id, start)) {
+                throw new BusinessException(RouteErrorCode.TRANSPORT_ROUTE_PINNED);
+            }
+            source.setEffectiveToAt(start);
+        }
+        int version = routeRepository.findByCode(source.getCode()).stream()
+                .mapToInt(Route::getVersionNo).max().orElseThrow() + 1;
+        RouteCreationRequest request = new RouteCreationRequest();
+        request.setCode(source.getCode());
+        request.setVersionNo(version);
+        request.setEffectiveFromAt(start);
+        request.setBasePrice(source.getBasePrice());
+        request.setName(source.getName());
+        RouteResponse copy = create(request);
+        Route target = routeRepository.getReferenceById(copy.getId());
+        for (RouteStop stop : routeStopRepository.findByRouteIdOrderByStopOrderAsc(id)) {
+            routeStopRepository.save(RouteStop.builder()
+                    .route(target)
+                    .station(stop.getStation())
+                    .stopOrder(stop.getStopOrder())
+                    .offsetMinutes(stop.getOffsetMinutes())
+                    .distanceKm(stop.getDistanceKm())
+                    .allowPickup(stop.isAllowPickup())
+                    .allowDropOff(stop.isAllowDropOff())
+                    .build());
+        }
+        return copy;
     }
 
     private Route getLockedRoute(Long id) {
