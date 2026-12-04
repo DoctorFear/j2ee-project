@@ -1,3 +1,4 @@
+import { TripListFilters } from "../components/TripListFilters";
 import { EntityListPage } from "../../shared/pages/EntityListPage";
 import { PauseTripSalesButton } from "../components/PauseTripSalesButton";
 import { tripsModule } from "../module";
@@ -7,6 +8,7 @@ export default function TripsPage() {
   return (
     <EntityListPage
       config={tripsModule}
+      filters={<TripListFilters />}
       renderCell={(row, field) => {
         if (field !== "bookedSeats") return undefined;
         const { bookedSeats, capacitySnapshot } = row as Trip;

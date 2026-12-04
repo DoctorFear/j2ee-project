@@ -74,11 +74,7 @@ export function EntityListPage({
         <div className="admin-panel-heading">
           <div>
             <h2>Danh sách {config.singular}</h2>
-            <p>
-              {query.isSuccess
-                ? `${query.data.length} bản ghi${routeId ? " trên tuyến đã chọn" : ""}`
-                : "Dữ liệu vận hành"}
-            </p>
+            <p>{query.isSuccess ? `${total} bản ghi${routeId ? " trên tuyến đã chọn" : ""}` : "Dữ liệu vận hành"}</p>
           </div>
           <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
             <RefreshCw size={14} className={query.isFetching ? "animate-spin" : ""} />
@@ -98,6 +94,7 @@ export function EntityListPage({
               caption={config.title}
               columns={config.columns.map((field) => ({
                 key: field,
+                sortable: config.resource !== "trips" || field !== "bookedSeats",
                 label: labels[field],
                 render: (row: TransportEntity) =>
                   renderCell?.(row, field) ?? (
@@ -129,11 +126,17 @@ export function EntityListPage({
         )}
       </section>
       <p className="mt-4 text-xs text-muted-foreground">
-        Tìm kiếm, sắp xếp và chia trang áp dụng tức thì trên danh sách dữ liệu vận tải được tải từ máy chủ.
+        {config.resource === "trips"
+          ? "Danh sách được lọc và phân trang tại máy chủ."
+          : "Tìm kiếm, sắp xếp và chia trang trong danh sách đã tải."}
       </p>
       {form !== null && (
         <EntityFormDialog
-          config={config}
+          config={
+            routeId && config.resource === "route-stops"
+              ? { ...config, defaults: { ...config.defaults, routeId } }
+              : config
+          }
           editId={form === "create" ? undefined : form}
           onClose={() => setForm(null)}
           onSaved={() => complete("Đã lưu dữ liệu thành công.")}
