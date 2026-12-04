@@ -97,10 +97,34 @@ public class TripController {
         return toTripApiResponse(tripService.findById(id));
     }
 
+    @GetMapping("/management/page")
+    public ApiResponse<ManagementPage> managementPage(
+            @RequestParam(defaultValue = "0") @PositiveOrZero int page,
+            @RequestParam(defaultValue = "10") @Positive int size,
+            @RequestParam(required = false) Long routeId,
+            @RequestParam(required = false) TripStatus status,
+            @RequestParam(required = false) SaleStatus saleStatus,
+            @RequestParam(required = false) LocalDate departureDate,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "departureAt") String sort,
+            @RequestParam(defaultValue = "false") boolean descending
+    ) {
+        var result = tripService.managementPage(routeId, status, saleStatus, departureDate, q, page, size, sort, descending);
+        loadManagementDetails(result.getContent());
+        return ApiResponse.<ManagementPage>builder().success(true)
+                .data(new ManagementPage(result.getContent(), result.getTotalElements())).build();
+    }
+
+    public record ManagementPage(
+            List<TripResponse> rows,
+            long total
+    ) {
+    }
+
     @GetMapping("/management")
     public ApiResponse<List<TripResponse>> findAllForAdmin() {
         List<TripResponse> trips = tripService.findAll();
-        loadBookedSeats(trips);
+        loadManagementDetails(trips);
 
         return ApiResponse.<List<TripResponse>>builder()
                 .success(true)
@@ -108,14 +132,16 @@ public class TripController {
                 .build();
     }
 
-        @GetMapping("/management/{id}")
-        public ApiResponse<TripResponse> findByIdForAdmin(@PathVariable Long id) {
-            TripResponse trip = tripService.findById(id);
-            loadBookedSeats(List.of(trip));
-            return toTripApiResponse(trip);
-        }
+    @GetMapping("/management/{id}")
+    public ApiResponse<TripResponse> findByIdForAdmin(@PathVariable Long id) {
+        TripResponse trip = tripService.findById(id);
+        loadManagementDetails(List.of(trip));
+        return toTripApiResponse(trip);
+    }
 
-    private void loadBookedSeats(List<TripResponse> trips) {
+    private void loadManagementDetails(List<TripResponse> trips) {
+        var assigned = tripDriverService.assignedTripIds(trips.stream().map(TripResponse::getId).toList());
+        trips.forEach(trip -> trip.setHasAssignments(assigned.contains(trip.getId())));
         try {
             Map<String, Integer> counts = bookingCountsClient.bookedSeats(
                     trips.stream().map(TripResponse::getCode).toList()

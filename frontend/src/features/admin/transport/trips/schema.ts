@@ -4,9 +4,9 @@ import { dateTime, comparableDateTime } from "../shared/validation/date-time";
 
 export const tripSchema = z
   .object({
-    code: text,
+    code: text.max(60, "Tối đa 60 ký tự"),
     routeId: id,
-    vehicleId: id,
+    vehicleId: id.nullable(),
     departureAt: dateTime,
     arrivalAt: dateTime,
     ticketPrice: money,

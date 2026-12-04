@@ -1,3 +1,4 @@
+import { ResourceSchedule } from "../../dispatch/ResourceSchedule";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
@@ -67,6 +68,9 @@ export function VehicleStatusAction({ vehicle }: { vehicle: Vehicle }) {
               </NativeSelect>
               {error && <p className="text-sm text-destructive">{error}</p>}
             </div>
+            {status !== vehicle.status && status !== "ACTIVE" && (
+              <ResourceSchedule resource="vehicles" id={vehicle.id} upcoming />
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>
                 Hủy
@@ -81,4 +85,3 @@ export function VehicleStatusAction({ vehicle }: { vehicle: Vehicle }) {
     </>
   );
 }
-

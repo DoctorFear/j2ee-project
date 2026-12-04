@@ -34,6 +34,10 @@ public class Driver {
 
     LocalDate licenseExpiryOn;
 
+    public boolean licenseExpiredOn(LocalDate day) {
+        return licenseExpiryOn != null && licenseExpiryOn.isBefore(day);
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     DriverStatus status;

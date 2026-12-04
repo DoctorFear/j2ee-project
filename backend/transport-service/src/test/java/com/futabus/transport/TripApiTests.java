@@ -515,6 +515,40 @@ class TripApiTests {
     }
 
     @Test
+    void adminDispatchRechecksLicenseAndCapacityWhenPublishing() throws Exception {
+        String location = createTrip();
+        Long tripId = idFromLocation(location);
+        driver.setLicenseExpiryOn(LocalDate.of(2026, 10, 22));
+        driverRepository.save(driver);
+        String assignment = assignmentBody(tripId, driver.getId());
+        mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON).content(assignment))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_DRIVER_LICENSE_EXPIRED"));
+
+        driver.setLicenseExpiryOn(LocalDate.of(2026, 10, 23));
+        driverRepository.save(driver);
+        mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON).content(assignment))
+                .andExpect(status().isCreated());
+        vehicle.setCapacity(32);
+        vehicleRepository.save(vehicle);
+        mvc.perform(post(location + "/publish")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.capacitySnapshot").value(32));
+    }
+
+    @Test
+    void managementPageFiltersBeforeLoadingSeatCounts() throws Exception {
+        createTrip();
+        mvc.perform(get("/trips/management/page").param("q", "Da Lat")
+                        .param("departureDate", "2026-10-23").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.rows[0].bookedSeats").value(0));
+        mvc.perform(get("/trips/management/page").param("saleStatus", "OPEN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
     void findAllSupportsFiltersAndPagination() throws Exception {
         createTrip();
 

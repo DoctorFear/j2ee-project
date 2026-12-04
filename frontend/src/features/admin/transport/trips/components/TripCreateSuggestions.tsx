@@ -5,7 +5,7 @@ import { routesApi } from "../../routes/api";
 import { useEntityList } from "../../shared/hooks/useEntityList";
 import type { CreateFormExtensionProps } from "../../shared/types/module-config";
 
-export function TripCreateSuggestions({ control, getValues, setValue }: CreateFormExtensionProps) {
+export function TripCreateSuggestions({ control, getValues, setValue, entity }: CreateFormExtensionProps) {
   const [selectedRoute, departureAt] = useWatch({ control, name: ["routeId", "departureAt"] });
   const routeId = typeof selectedRoute === "number" ? selectedRoute : undefined;
   const routes = useEntityList(routesApi);
@@ -19,13 +19,14 @@ export function TripCreateSuggestions({ control, getValues, setValue }: CreateFo
   const lastArrival = useRef<string | undefined>(undefined);
 
   useEffect(() => {
+    if (entity && "routeId" in entity && entity.routeId === routeId) return;
     if (route) {
       setValue("ticketPrice", route.basePrice, { shouldValidate: true });
     } else if (lastPrice.current !== undefined && getValues("ticketPrice") === lastPrice.current) {
       setValue("ticketPrice", "", { shouldValidate: true });
     }
     lastPrice.current = route?.basePrice;
-  }, [route, getValues, setValue]);
+  }, [route, routeId, entity, getValues, setValue]);
 
   useEffect(() => {
     // Treat the local Vietnam time as UTC for arithmetic so the browser's time zone cannot shift it.

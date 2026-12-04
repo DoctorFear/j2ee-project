@@ -1,3 +1,4 @@
+import { StatusImpact } from "../dispatch/StatusImpact";
 import type { ModuleConfig } from "../shared/types/module-config";
 import { transportTitles } from "../navigation";
 import { driverSchema, driverUpdateSchema } from "./schema";
@@ -13,12 +14,13 @@ const fields = [
 ];
 
 export const driversModule: ModuleConfig<"drivers"> = {
+  CreateFormExtension: StatusImpact,
   resource: "drivers",
   api: driversApi,
   title: transportTitles["drivers"],
   singular: "tài xế",
   description: "Quản lý hồ sơ liên hệ và giấy phép lái xe.",
-  columns: ["fullName", "phone", "licenseNumber", "licenseClass", "status"],
+  columns: ["fullName", "phone", "licenseNumber", "licenseClass", "licenseExpiryOn", "status"],
   fields,
   updateFields: [...fields, select("status", active)],
   schema: driverSchema,

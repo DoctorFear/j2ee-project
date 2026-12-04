@@ -4,9 +4,11 @@ import { tripDriverSchema } from "./schema";
 import { tripDriversApi } from "./api";
 import { ref, select } from "../shared/forms/fields";
 import { tripsApi } from "../trips/api";
+import { CrewOptions } from "./CrewOptions";
 import { driversApi } from "../drivers/api";
 
 export const tripDriversModule: ModuleConfig<"trip-drivers"> = {
+  RelationOptions: CrewOptions,
   resource: "trip-drivers",
   api: tripDriversApi,
   title: transportTitles["trip-drivers"],

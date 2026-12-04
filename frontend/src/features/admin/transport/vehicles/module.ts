@@ -1,3 +1,4 @@
+import { StatusImpact } from "../dispatch/StatusImpact";
 import type { ModuleConfig } from "../shared/types/module-config";
 import { transportTitles } from "../navigation";
 import { vehicleSchema, vehicleUpdateSchema } from "./schema";
@@ -7,6 +8,7 @@ import { txt, num, select } from "../shared/forms/fields";
 const fields = [txt("licensePlate"), select("type", ["SEAT", "BERTH", "LIMOUSINE"]), num("capacity")];
 
 export const vehiclesModule: ModuleConfig<"vehicles"> = {
+  CreateFormExtension: StatusImpact,
   resource: "vehicles",
   api: vehiclesApi,
   title: transportTitles["vehicles"],

@@ -9,6 +9,7 @@ import org.mapstruct.Mapping;
 public interface TripMapper {
     @Mapping(target = "routeId", source = "route.id")
     @Mapping(target = "vehicleId", source = "vehicle.id")
+    @Mapping(target = "hasAssignments", ignore = true)
     @Mapping(target = "bookedSeats", ignore = true)
     TripResponse toTripResponse(Trip trip);
 }

@@ -1,5 +1,7 @@
 package com.futabus.transport.trip.service;
 
+import jakarta.persistence.criteria.JoinType;
+import java.util.Locale;
 import com.futabus.transport.common.exception.BusinessException;
 import com.futabus.transport.resource.entity.Driver;
 import com.futabus.transport.resource.entity.Vehicle;
@@ -147,6 +149,7 @@ public class TripService {
         validateRoute(route, trip.getDepartureAt(), trip.getArrivalAt());
         validateDispatch(trip, false);
 
+        trip.setCapacitySnapshot(trip.getVehicle().getCapacity());
         trip.setPublishedAt(LocalDateTime.now(transportClock));
         trip.setStatus(TripStatus.SCHEDULED);
 
@@ -319,12 +322,40 @@ public class TripService {
         Pageable pageable = PageRequest.of(
                 page,
                 Math.min(size, 100),
-                Sort.by(Sort.Direction.ASC, "departureAt"));
+                Sort.by(Sort.Direction.ASC, "departureAt", "id"));
         if (pageable.getOffset() > Integer.MAX_VALUE) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE);
         }
 
         return tripRepository.findAll(spec, pageable).map(tripMapper::toTripResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TripResponse> managementPage(
+            Long routeId, TripStatus status, SaleStatus sales, LocalDate day, String search,
+            int page, int size, String sort, boolean descending
+    ) {
+        Specification<Trip> filter = TripSpecifications.withFilters(routeId, status, sales, day, null, null);
+        if (!search.isBlank()) {
+            String term = search.strip().toLowerCase(Locale.ROOT);
+            filter = filter.and((trip, query, cb) -> cb.or(
+                    cb.gt(cb.locate(cb.lower(trip.get("code")), term), 0),
+                    cb.gt(cb.locate(cb.lower(trip.get("route").get("name")), term), 0),
+                    cb.gt(cb.locate(cb.lower(trip.join("vehicle", JoinType.LEFT)
+                            .get("licensePlate")), term), 0)));
+        }
+        String property = switch (sort) {
+            case "code", "departureAt", "ticketPrice", "status", "saleStatus" -> sort;
+            case "routeId" -> "route.name";
+            case "vehicleId" -> "vehicle.licensePlate";
+            default -> "departureAt";
+        };
+        Sort order = Sort.by(descending ? Sort.Direction.DESC : Sort.Direction.ASC, property).and(Sort.by("id"));
+        Pageable limit = PageRequest.of(page, Math.min(size, 100), order);
+        if (limit.getOffset() > Integer.MAX_VALUE) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE);
+        }
+        return tripRepository.findAll(filter, limit).map(tripMapper::toTripResponse);
     }
 
     @Transactional(readOnly = true)
@@ -380,6 +411,12 @@ public class TripService {
     }
 
     private void validateDriver(Trip trip, Driver driver, boolean departing) {
+        var day = resolveDepartureTime(trip).toLocalDate();
+        if (driver.licenseExpiredOn(day)) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DRIVER_LICENSE_EXPIRED,
+                    "GPLX của %s hết hạn ngày %s, chuyến khởi hành ngày %s."
+                            .formatted(driver.getFullName(), driver.getLicenseExpiryOn(), day));
+        }
         if (driver.getStatus() != DriverStatus.ACTIVE) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DRIVER_INELIGIBLE);
         }
@@ -422,7 +459,8 @@ public class TripService {
             boolean hasTimeConflict = departure.isBefore(otherArrival) && otherDeparture.isBefore(arrival);
 
             if (resourceStillInUse || hasTimeConflict) {
-                throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DISPATCH_CONFLICT);
+                throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DISPATCH_CONFLICT,
+                        "Vướng lịch chuyến %s (%s – %s).".formatted(other.getCode(), otherDeparture, otherArrival));
             }
         }
     }

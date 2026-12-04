@@ -1,5 +1,6 @@
 package com.futabus.transport.trip.service;
 
+import java.util.Set;
 import com.futabus.transport.common.exception.BusinessException;
 import com.futabus.transport.resource.entity.Driver;
 import com.futabus.transport.resource.enums.DriverStatus;
@@ -117,12 +118,23 @@ public class TripDriverService {
         tripDriverRepository.delete(tripDriver);
     }
 
+    @Transactional(readOnly = true)
+    public Set<Long> assignedTripIds(List<Long> ids) {
+        return ids.isEmpty() ? Set.of() : tripDriverRepository.findAssignedTripIds(ids);
+    }
+
     private Driver lockDriver(Long id) {
         return driverRepository.findLockedById(id)
                 .orElseThrow(() -> new BusinessException(ResourceErrorCode.TRANSPORT_DRIVER_NOT_FOUND));
     }
 
     private void validateDriver(Trip trip, Driver driver) {
+        var day = resolveDepartureTime(trip).toLocalDate();
+        if (driver.licenseExpiredOn(day)) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DRIVER_LICENSE_EXPIRED,
+                    "GPLX của %s hết hạn ngày %s, chuyến khởi hành ngày %s."
+                            .formatted(driver.getFullName(), driver.getLicenseExpiryOn(), day));
+        }
         if (driver.getStatus() != DriverStatus.ACTIVE) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DRIVER_INELIGIBLE);
         }
@@ -139,7 +151,8 @@ public class TripDriverService {
             boolean hasTimeConflict = departure.isBefore(otherArrival) && otherDeparture.isBefore(arrival);
 
             if (hasTimeConflict) {
-                throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DISPATCH_CONFLICT);
+                throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DISPATCH_CONFLICT,
+                        "Vướng lịch chuyến %s (%s – %s).".formatted(other.getCode(), otherDeparture, otherArrival));
             }
         }
     }

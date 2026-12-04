@@ -11,7 +11,7 @@ import { TripCreateSuggestions } from "./components/TripCreateSuggestions";
 const fields = [
   txt("code"),
   ref("routeId", routesApi),
-  ref("vehicleId", vehiclesApi),
+  { ...ref("vehicleId", vehiclesApi), optional: true },
   date("departureAt"),
   date("arrivalAt"),
   num("ticketPrice"),
@@ -34,6 +34,7 @@ export const tripsModule: ModuleConfig<"trips"> = {
     const trip = entity as Trip;
     if (trip.bookedSeats == null) return "Chưa xác minh được số chỗ đã đặt.";
     if (trip.bookedSeats > 0) return "Chuyến đã có khách đặt vé.";
+    if (trip.status === "DRAFT" && trip.hasAssignments) return "Gỡ phân công tài xế trước khi xóa bản nháp.";
     if (trip.status !== "DRAFT") return "Chỉ có thể xóa chuyến ở trạng thái bản nháp.";
   },
   defaults: {
@@ -45,5 +46,5 @@ export const tripsModule: ModuleConfig<"trips"> = {
     ticketPrice: "",
   },
   statusOptions: ["DRAFT", "SCHEDULED", "RUNNING", "COMPLETED", "CANCELLED"],
-  note: "Chuyến mới ở trạng thái bản nháp, chưa mở bán. Sức chứa được sao chép từ xe đã chọn.",
+  note: "Bản nháp có thể chưa phân xe. Khi công bố, sức chứa được chốt theo xe đã phân.",
 };

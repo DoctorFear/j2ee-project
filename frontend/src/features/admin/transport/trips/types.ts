@@ -2,7 +2,8 @@ export interface Trip {
   id: number;
   code: string;
   routeId: number;
-  vehicleId: number;
+  vehicleId: number | null;
+  publishedAt: string | null;
   departureAt: string;
   arrivalAt: string;
   estimatedDepartureAt: string | null;
@@ -11,6 +12,7 @@ export interface Trip {
   actualArrivalAt: string | null;
   ticketPrice: number;
   capacitySnapshot: number | null;
+  hasAssignments?: boolean;
   bookedSeats?: number | null;
   status: "DRAFT" | "SCHEDULED" | "RUNNING" | "COMPLETED" | "CANCELLED";
   saleStatus: "NOT_OPEN" | "OPEN" | "PAUSED" | "CLOSED";

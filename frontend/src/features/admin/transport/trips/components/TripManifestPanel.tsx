@@ -1,3 +1,4 @@
+import { PrintManifest } from "../../shared/components/PrintManifest";
 import { useQuery } from "@tanstack/react-query";
 import { Armchair, RefreshCw } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
@@ -73,7 +74,7 @@ function TripSeatMap({ seats, passengers, heldSeats }: TripManifest) {
   );
 }
 
-export function TripManifestPanel({ tripId }: { tripId: number }) {
+export function TripManifestPanel({ tripId, code }: { tripId: number; code: string }) {
   const query = useQuery({
     queryKey: ["transport", "trips", "manifest", tripId],
     queryFn: ({ signal }) => tripsApi.manifest(tripId, signal),
@@ -89,6 +90,7 @@ export function TripManifestPanel({ tripId }: { tripId: number }) {
           <h2>Hành khách và sơ đồ ghế</h2>
           {query.isSuccess && <p>{query.data.passengers.length} vé đã thanh toán</p>}
         </div>
+        {query.data && <PrintManifest code={code} passengers={query.data.passengers} />}
         <Button variant="outline" size="sm" disabled={query.isFetching} onClick={refresh}>
           <RefreshCw size={14} className={query.isFetching ? "animate-spin" : ""} />
           Làm mới hành khách

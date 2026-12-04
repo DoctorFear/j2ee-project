@@ -48,6 +48,9 @@ public class TripResponse {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     Integer bookedSeats;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Boolean hasAssignments;
+
     TripStatus status;
 
     SaleStatus saleStatus;

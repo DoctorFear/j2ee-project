@@ -13,6 +13,10 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public enum TripErrorCode implements ErrorCode {
+    TRANSPORT_TRIP_DRIVER_LICENSE_EXPIRED(
+            HttpStatus.CONFLICT,
+            "Giấy phép lái xe hết hạn trước ngày khởi hành."
+    ),
     TRANSPORT_TRIP_CODE_EXISTS(
             HttpStatus.CONFLICT,
             "Mã chuyến xe đã tồn tại."
