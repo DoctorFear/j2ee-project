@@ -58,6 +58,12 @@ export function useEntityForm({
       await save.mutateAsync(values);
       onSaved();
     } catch (error) {
+      if (error instanceof ApiError && error.errors && typeof error.errors === "object") {
+        for (const [key, messages] of Object.entries(error.errors)) {
+          if (fields.some((field) => field.name === key))
+            setError(key, { message: Array.isArray(messages) ? messages.join(" ") : String(messages) });
+        }
+      }
       if (error instanceof ApiError && error.field && fields.some((f) => f.name === error.field))
         setError(error.field, { message: error.message });
     } finally {

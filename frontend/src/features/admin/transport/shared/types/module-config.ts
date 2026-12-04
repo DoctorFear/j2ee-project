@@ -6,11 +6,15 @@ import type { FieldConfig } from "./field-config";
 import type { FormValues } from "./form";
 import type { Resource, TransportEntity } from "./resource";
 
-export type CreateFormExtensionProps = Pick<UseFormReturn<FormValues>, "control" | "getValues" | "setValue">;
+export type CreateFormExtensionProps = Pick<UseFormReturn<FormValues>, "control" | "getValues" | "setValue"> & {
+  entity?: TransportEntity;
+};
 
 export interface ModuleConfig<K extends Resource = Resource> {
   resource: K;
   api: EntityApi<K>;
+  RelationOptions?: ComponentType<{ api: EntityApi; control: UseFormReturn<FormValues>["control"] }>;
+  Editor?: ComponentType<{ entity?: TransportEntity; onSaved: () => void; setBusy: (value: boolean) => void }>;
   defaultSort?: string;
   filterByRoute?: boolean;
   filterByDepartureDate?: boolean;

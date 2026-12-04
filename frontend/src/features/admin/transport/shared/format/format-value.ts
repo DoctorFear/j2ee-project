@@ -10,5 +10,6 @@ export function formatValue(field: string, value: unknown): string {
     return value.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + "%";
   if ((field.endsWith("At") || field === "licenseExpiryOn") && typeof value === "string")
     return value.replace("T", " ").slice(0, 19);
+  if (field === "source") return value === "BOOKING" ? "Booking" : "Nhập tay";
   return enumLabels[String(value)] ?? String(value);
 }

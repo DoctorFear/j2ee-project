@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/shared/AsyncState";
 export interface Column<T> {
   key: string;
   label: string;
+  sortable?: boolean;
   render: (row: T) => ReactNode;
 }
 export function DataTable<T>({
@@ -37,7 +38,7 @@ export function DataTable<T>({
               aria-sort={sort?.key === col.key ? (sort.desc ? "descending" : "ascending") : undefined}
               className="h-11 whitespace-nowrap px-5 text-xs font-medium text-muted-foreground"
             >
-              {onSort ? (
+              {onSort && col.sortable !== false ? (
                 <button
                   type="button"
                   onClick={() => onSort(col.key)}

@@ -22,7 +22,8 @@ function RelationValue({ api, id }: { api: EntityApi; id: number }) {
   );
 }
 export function EntityValue({ field, value, relation }: { field: string; value: unknown; relation?: EntityApi }) {
-  if (value == null) return <span className="text-muted-foreground">—</span>;
+  if (value == null)
+    return <span className="text-muted-foreground">{field === "vehicleId" ? "Chưa phân xe" : "—"}</span>;
   if (relation && typeof value === "number") return <RelationValue api={relation} id={value} />;
   if (["status", "saleStatus"].includes(field)) return <StatusBadge value={String(value)} />;
   return <>{formatValue(field, value)}</>;

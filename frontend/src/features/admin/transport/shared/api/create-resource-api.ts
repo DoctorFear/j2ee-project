@@ -3,9 +3,9 @@ import type { EntityApi, EntityListOptions } from "../types/entity-api";
 import type { EntityMap, Resource } from "../types/resource";
 export function createResourceApi<K extends Resource>(
   resource: K,
-  listParams?: (options: EntityListOptions) => Record<string, string | number | undefined> | undefined
+  listParams?: (options: EntityListOptions) => Record<string, string | number | undefined> | undefined,
+  endpoint = "/" + resource
 ): EntityApi<K> {
-  const endpoint = "/" + resource;
   return {
     resource,
     list: (options = {}) =>

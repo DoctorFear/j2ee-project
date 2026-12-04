@@ -356,3 +356,19 @@
     overflow-wrap: anywhere;
   }
 }
+
+.admin-operation-fields label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.25rem 0.5rem 0.25rem 0;
+}
+.admin-operation-fields :is(input, select) {
+  max-width: 100%;
+  min-height: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--background);
+  padding: 0.375rem 0.625rem;
+  color: var(--foreground);
+}

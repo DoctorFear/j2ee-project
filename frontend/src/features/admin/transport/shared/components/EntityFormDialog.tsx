@@ -36,6 +36,8 @@ export function EntityFormDialog({
           <LoadingState />
         ) : editId && detail.isError ? (
           <ErrorState error={detail.error} retry={() => void detail.refetch()} />
+        ) : config.Editor ? (
+          <config.Editor entity={editId ? detail.data : undefined} onSaved={onSaved} setBusy={setBusy} />
         ) : (
           <EntityFormController
             config={config}

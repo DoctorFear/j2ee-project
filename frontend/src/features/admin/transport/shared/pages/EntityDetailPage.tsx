@@ -21,7 +21,7 @@ export function EntityDetailPage({
   extraActions,
 }: {
   config: ModuleConfig;
-  children?: (id: number) => ReactNode;
+  children?: (id: number, entity: TransportEntity) => ReactNode;
   extraActions?: (entity: TransportEntity) => ReactNode;
 }) {
   const id = Number(useParams().id);
@@ -100,7 +100,7 @@ export function EntityDetailPage({
           ))}
         </dl>
       </section>
-      {children?.(id)}
+      {children?.(id, entity)}
       {edit && (
         <EntityFormDialog
           config={config}

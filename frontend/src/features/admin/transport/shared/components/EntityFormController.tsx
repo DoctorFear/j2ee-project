@@ -18,17 +18,24 @@ export function EntityFormController({
   setBusy: (busy: boolean) => void;
 }) {
   const form = useEntityForm({ config, entity, onSaved, setBusy });
-  const { CreateFormExtension } = config;
+  const { CreateFormExtension, RelationOptions } = config;
   return (
     <>
-      {!entity && CreateFormExtension && (
-        <CreateFormExtension control={form.control} getValues={form.getValues} setValue={form.setValue} />
+      {CreateFormExtension && (
+        <CreateFormExtension
+          entity={entity}
+          control={form.control}
+          getValues={form.getValues}
+          setValue={form.setValue}
+        />
       )}
       <EntityForm
         form={form}
         note={config.note}
         onCancel={onCancel}
-        renderRelationOptions={(api) => <EntityOptions api={api} />}
+        renderRelationOptions={(api) =>
+          RelationOptions ? <RelationOptions api={api} control={form.control} /> : <EntityOptions api={api} />
+        }
       />
     </>
   );
