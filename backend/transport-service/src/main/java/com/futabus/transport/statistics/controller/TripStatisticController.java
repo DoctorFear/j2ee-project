@@ -3,6 +3,7 @@ package com.futabus.transport.statistics.controller;
 import com.futabus.transport.common.response.ApiResponse;
 import com.futabus.transport.statistics.dto.TripStatisticIngestResult;
 import com.futabus.transport.statistics.dto.request.TripStatisticIngestRequest;
+import com.futabus.transport.statistics.dto.request.ManualStatistic;
 import com.futabus.transport.statistics.dto.response.TripStatisticResponse;
 import com.futabus.transport.statistics.service.TripStatisticService;
 import jakarta.validation.Valid;
@@ -57,6 +58,12 @@ public class TripStatisticController {
                 .success(true)
                 .data(tripStatisticResponses)
                 .build();
+    }
+
+    @PutMapping("/{tripId}/manual")
+    public ApiResponse<TripStatisticResponse> saveManual(@PathVariable Long tripId, @Valid @RequestBody ManualStatistic request) {
+        return ApiResponse.<TripStatisticResponse>builder().success(true)
+                .data(tripStatisticService.saveManual(tripId, request)).build();
     }
 
     @GetMapping("/{tripId}")

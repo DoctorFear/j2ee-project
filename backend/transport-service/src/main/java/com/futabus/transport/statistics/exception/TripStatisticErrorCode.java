@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 @Getter
 @RequiredArgsConstructor
 public enum TripStatisticErrorCode implements ErrorCode {
+    TRANSPORT_TRIP_STATISTIC_STALE(HttpStatus.CONFLICT, "Số liệu đã thay đổi. Hãy tải lại bản thống kê."),
     TRANSPORT_TRIP_STATISTIC_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "Không tìm thấy thống kê của chuyến xe."

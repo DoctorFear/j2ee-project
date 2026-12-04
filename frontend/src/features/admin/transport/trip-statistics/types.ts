@@ -1,4 +1,7 @@
 export interface TripStatistic {
+  source: "MANUAL" | "BOOKING";
+  bookingObservedAt: string | null;
+  revisionToken: string;
   tripId: number;
   tripCode: string;
   routeId: number;

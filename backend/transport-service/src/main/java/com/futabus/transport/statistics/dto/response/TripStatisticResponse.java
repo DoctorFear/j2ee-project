@@ -38,6 +38,16 @@ public class TripStatisticResponse {
 
     LocalDateTime sourceAsOfAt;
 
+    LocalDateTime bookingObservedAt;
+
+    public String getSource() {
+        return bookingObservedAt == null ? "MANUAL" : "BOOKING";
+    }
+
+    public String getRevisionToken() {
+        return sourceRevision.toString();
+    }
+
     public BigDecimal getOccupancyPercent() {
         if (capacitySnapshot == null || capacitySnapshot <= 0) {
             return null;

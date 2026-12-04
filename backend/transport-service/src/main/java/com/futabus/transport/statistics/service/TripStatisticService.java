@@ -1,9 +1,11 @@
 package com.futabus.transport.statistics.service;
 
+import java.time.Clock;
 import com.futabus.transport.common.exception.BusinessException;
 import com.futabus.transport.statistics.dto.BookingTripSales;
 import com.futabus.transport.statistics.dto.TripStatisticIngestResult;
 import com.futabus.transport.statistics.dto.request.TripStatisticIngestRequest;
+import com.futabus.transport.statistics.dto.request.ManualStatistic;
 import com.futabus.transport.statistics.dto.response.TripStatisticResponse;
 import com.futabus.transport.statistics.entity.TripStatistic;
 import com.futabus.transport.statistics.exception.TripStatisticErrorCode;
@@ -31,8 +33,32 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class TripStatisticService {
     TripStatisticRepository tripStatisticRepository;
+    Clock transportClock;
     TripRepository tripRepository;
     TripStatisticMapper tripStatisticMapper;
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public TripStatisticResponse saveManual(Long id, ManualStatistic request) {
+        Trip trip = tripRepository.findLockedById(id)
+                .orElseThrow(() -> new BusinessException(TripErrorCode.TRANSPORT_TRIP_NOT_FOUND));
+        requirePublishedTrip(trip);
+        TripStatistic current = tripStatisticRepository.findById(id).orElse(null);
+        if (current != null && current.getBookingObservedAt() != null) {
+            throw new BusinessException(TripStatisticErrorCode.TRANSPORT_TRIP_STATISTIC_BOOKING_MANAGED);
+        }
+        BigInteger revision = current == null ? BigInteger.ZERO : current.getSourceRevision();
+        if (!revision.equals(request.expectedRevision())) {
+            throw new BusinessException(TripStatisticErrorCode.TRANSPORT_TRIP_STATISTIC_STALE);
+        }
+        TripStatisticIngestRequest ingest = new TripStatisticIngestRequest();
+        ingest.setTripId(id);
+        ingest.setValidTicketCount(request.validTicketCount());
+        ingest.setCollectedAmount(request.collectedAmount());
+        ingest.setRefundedAmount(request.refundedAmount());
+        ingest.setSourceRevision(revision.add(BigInteger.ONE));
+        ingest.setSourceAsOfAt(LocalDateTime.now(transportClock));
+        return saveTotals(trip, current, ingest).statistic();
+    }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TripStatisticIngestResult ingest(TripStatisticIngestRequest request) {
@@ -56,7 +82,12 @@ public class TripStatisticService {
                     .created(false)
                     .build();
         }
+        return saveTotals(trip, statistic, request);
+    }
+
+    private TripStatisticIngestResult saveTotals(Trip trip, TripStatistic statistic, TripStatisticIngestRequest request) {
         validateTotals(trip, request.getValidTicketCount(), request.getCollectedAmount(), request.getRefundedAmount());
+        boolean created = statistic == null;
         if (created) {
             statistic = tripStatisticMapper.toTripStatistic(request);
             statistic.setTrip(trip);

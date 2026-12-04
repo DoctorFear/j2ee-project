@@ -98,6 +98,22 @@ class TripStatisticApiTests {
     }
 
     @Test
+    void manualEditorRejectsStaleChangesAndReturnsTheSavedRevision() throws Exception {
+        String path = "/trip-statistics/" + trip.getId() + "/manual";
+        String body = """
+                {"expectedRevision":"0","validTicketCount":2,"collectedAmount":500000,"refundedAmount":0}
+                """;
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.revisionToken").value("1"))
+                .andExpect(jsonPath("$.data.source").value("MANUAL"));
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_STATISTIC_STALE"));
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(body.replace("\"0\"", "\"1\"")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.revisionToken").value("2"));
+    }
+
+    @Test
     void createAndReadUseTripIdAndPreserveTrip() throws Exception {
         mvc.perform(get("/trip-statistics")).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data").isEmpty());
