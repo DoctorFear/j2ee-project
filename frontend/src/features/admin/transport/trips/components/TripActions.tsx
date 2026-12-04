@@ -8,7 +8,13 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { transportKeys } from "../../shared/queries/keys";
 import { tripsApi } from "../api";
 import type { Trip } from "../types";
-import { PauseTripSalesButton } from "./PauseTripSalesButton";
+import { enumLabels } from "../../shared/constants/enum-labels";
+const transitions: Record<Trip["saleStatus"], Trip["saleStatus"][]> = {
+  NOT_OPEN: ["OPEN", "CLOSED"],
+  OPEN: ["PAUSED", "CLOSED"],
+  PAUSED: ["OPEN", "CLOSED"],
+  CLOSED: [],
+};
 
 export function TripActions({ trip }: { trip: Trip }) {
   const queryClient = useQueryClient();
@@ -89,7 +95,7 @@ export function TripActions({ trip }: { trip: Trip }) {
   };
 
   const isClosedOrCancelled = trip.status === "COMPLETED" || trip.status === "CANCELLED";
-  const hasBookedSeats = (trip.bookedSeats ?? 0) > 0;
+  const choices = transitions[trip.saleStatus];
   const canCancel = (trip.status === "DRAFT" || trip.status === "SCHEDULED") && trip.bookedSeats === 0;
 
   return (
@@ -104,38 +110,53 @@ export function TripActions({ trip }: { trip: Trip }) {
 
         {!isClosedOrCancelled && (
           <>
-            {hasBookedSeats && <PauseTripSalesButton trip={trip} />}
-            {!hasBookedSeats && (
+            {trip.status === "SCHEDULED" && choices.length > 0 && (
               <Button
                 variant="outline"
                 size="sm"
                 disabled={busy}
                 onClick={() => {
-                  setNewSaleStatus(trip.saleStatus);
+                  setNewSaleStatus(choices[0]);
                   setError(null);
                   setSaleDialog(true);
                 }}
               >
                 <ShoppingCart size={14} className="mr-1.5" />
-                Đổi trạng thái bán
+                {trip.saleStatus === "PAUSED" ? "Mở lại hoặc đóng bán" : "Đổi trạng thái bán"}
               </Button>
             )}
 
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                setEstDep(trip.estimatedDepartureAt ?? "");
-                setEstArr(trip.estimatedArrivalAt ?? "");
-                setError(null);
-                setEstimateDialog(true);
-              }}
-            >
-              <Clock size={14} className="mr-1.5" />
-              Cập nhật giờ ước tính
-            </Button>
+            {trip.status !== "DRAFT" && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  setEstDep(trip.estimatedDepartureAt ?? "");
+                  setEstArr(trip.estimatedArrivalAt ?? "");
+                  setError(null);
+                  setEstimateDialog(true);
+                }}
+              >
+                <Clock size={14} className="mr-1.5" />
+                Cập nhật giờ ước tính
+              </Button>
+            )}
 
+            {["DRAFT", "SCHEDULED"].includes(trip.status) && trip.bookedSeats !== 0 && (
+              <p>
+                {trip.bookedSeats == null ? (
+                  <>
+                    Chưa xác minh được số ghế.{" "}
+                    <Button variant="outline" onClick={refresh}>
+                      Thử lại
+                    </Button>
+                  </>
+                ) : (
+                  "Chuyến đã có vé, không thể hủy."
+                )}
+              </p>
+            )}
             {canCancel && (
               <Button
                 variant="outline"
@@ -173,10 +194,11 @@ export function TripActions({ trip }: { trip: Trip }) {
                 onChange={(e) => setNewSaleStatus(e.target.value as Trip["saleStatus"])}
                 className="w-full"
               >
-                <NativeSelectOption value="NOT_OPEN">Chưa mở bán (NOT_OPEN)</NativeSelectOption>
-                <NativeSelectOption value="OPEN">Mở bán (OPEN)</NativeSelectOption>
-                <NativeSelectOption value="PAUSED">Tạm dừng bán (PAUSED)</NativeSelectOption>
-                <NativeSelectOption value="CLOSED">Đóng bán (CLOSED)</NativeSelectOption>
+                {choices.map((value) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {enumLabels[value]}
+                  </NativeSelectOption>
+                ))}
               </NativeSelect>
               {error && <p className="text-sm text-destructive">{error}</p>}
             </div>

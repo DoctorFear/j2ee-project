@@ -26,7 +26,7 @@ export function selectTripOverview(trips: readonly Trip[], localNow: string) {
     }))
     .filter((group) => group.value > 0);
   const futureTrips = trips
-    .filter((trip) => trip.departureAt > localNow && !["CANCELLED", "COMPLETED"].includes(trip.status))
+    .filter((trip) => trip.departureAt > localNow && trip.status === "SCHEDULED")
     .sort((a, b) => a.departureAt.localeCompare(b.departureAt))
     .slice(0, 5);
   return { statuses, futureTrips };

@@ -250,7 +250,7 @@ export default function DashboardPage() {
         <span>FUTA Transport · Hệ thống quản trị vận tải</span>
         <span>
           {queries.every((q) => q.isSuccess) && Number.isFinite(lastSync)
-            ? `Đồng bộ lúc ${new Date(lastSync).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
+            ? `Tải dữ liệu lúc ${new Date(lastSync).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
             : "Đang chờ dữ liệu từ máy chủ"}
         </span>
       </div>
