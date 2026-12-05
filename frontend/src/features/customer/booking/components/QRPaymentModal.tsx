@@ -18,7 +18,9 @@ type Props = {
   payment: PaymentSession | null;
   status: string;
   error: string;
+  busy?: boolean;
   onRetry: () => void;
+  onSimulate?: () => void;
   onClose: () => void;
 };
 
@@ -34,7 +36,9 @@ export default function QRPaymentModal({
                                          payment,
                                          status,
                                          error,
+                                         busy,
                                          onRetry,
+                                         onSimulate,
                                          onClose,
                                        }: Props) {
   return (
@@ -144,12 +148,21 @@ export default function QRPaymentModal({
                   </div>
                 </div>
                 <div className="modal-actions">
+                  {status === "HELD" && onSimulate && (
+                      <button
+                          className="btn-simulate-success"
+                          disabled={busy}
+                          onClick={onSimulate}
+                      >
+                        {busy ? "Đang xử lý..." : "Thanh toán thành công (Giả lập)"}
+                      </button>
+                  )}
                   {!payment && status === "HELD" && (
                       <button className="btn-simulate-success" onClick={onRetry}>
                         Thử tạo thanh toán lại
                       </button>
                   )}
-                  <button className="btn-cancel-pay" onClick={onClose}>
+                  <button className="btn-cancel-pay" disabled={busy} onClick={onClose}>
                     {status === "PAYMENT_REVIEW"
                         ? "Đóng"
                         : "Hủy thanh toán & Nhả ghế"}

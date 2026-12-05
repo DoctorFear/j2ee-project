@@ -216,8 +216,7 @@ public class DriverTripService {
             }
         }
 
-        // Fallback: Lấy tài xế đầu tiên trong danh sách Admin
-        return driverRepository.findAll().stream().findFirst().orElse(null);
+        return null;
     }
 
     private boolean matchesDate(LocalDateTime departureAt, LocalDate date) {

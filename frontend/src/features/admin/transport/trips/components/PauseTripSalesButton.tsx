@@ -6,23 +6,33 @@ import type { Trip } from "../types";
 
 export function PauseTripSalesButton({ trip }: { trip: Trip }) {
   const queryClient = useQueryClient();
-  const pause = useMutation({
-    mutationFn: () => tripsApi.changeSaleStatus(trip.id, "PAUSED"),
+  const isPaused = trip.saleStatus === "PAUSED";
+  const nextStatus = isPaused ? "OPEN" : "PAUSED";
+  const toggleSale = useMutation({
+    mutationFn: () => tripsApi.changeSaleStatus(trip.id, nextStatus),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: transportKeys.all });
     },
   });
 
-  if (trip.status !== "SCHEDULED" || trip.saleStatus !== "OPEN") return null;
+  if (trip.status !== "SCHEDULED" || (trip.saleStatus !== "OPEN" && trip.saleStatus !== "PAUSED")) {
+    return null;
+  }
 
   return (
     <>
-      <Button variant="outline" size="sm" disabled={pause.isPending} onClick={() => pause.mutate()}>
-        {pause.isPending ? "Đang tạm dừng…" : "Tạm dừng bán"}
+      <Button variant="outline" size="sm" disabled={toggleSale.isPending} onClick={() => toggleSale.mutate()}>
+        {toggleSale.isPending
+          ? isPaused
+            ? "Đang mở bán…"
+            : "Đang tạm dừng…"
+          : isPaused
+            ? "Mở bán lại"
+            : "Tạm dừng bán"}
       </Button>
-      {pause.error && (
+      {toggleSale.error && (
         <span role="alert" className="text-xs text-destructive">
-          {pause.error.message}
+          {toggleSale.error.message}
         </span>
       )}
     </>

@@ -69,7 +69,7 @@ export default function LoginPage() {
           <div className={styles.formGroup}>
             <label className={styles.label} htmlFor="login-username">
               <span>
-                Tên đăng nhập <span className={styles.required}>*</span>
+                Tên đăng nhập hoặc Email <span className={styles.required}>*</span>
               </span>
             </label>
             <div className={styles.inputWrapper}>
@@ -78,7 +78,7 @@ export default function LoginPage() {
                 id="login-username"
                 type="text"
                 className={styles.input}
-                placeholder="Nhập tên đăng nhập..."
+                placeholder="Nhập tên đăng nhập hoặc email..."
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"

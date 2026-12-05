@@ -55,6 +55,12 @@ public class BookingController {
             payment.getAmount()));
   }
 
+  // Giả lập thanh toán thành công để kiểm thử nhanh (cập nhật DB và phát hành vé)
+  @PostMapping("/{id}/simulate-pay")
+  public ApiResponse<?> simulatePay(@PathVariable String id, @AuthenticationPrincipal Jwt jwt) {
+    return toBookingApiResponse(payments.simulateSuccess(id, jwt.getSubject()));
+  }
+
   // Trả trạng thái đơn và dữ liệu để khôi phục phiên giữ ghế
   private ApiResponse<?> toBookingApiResponse(Booking booking) {
     return ApiResponse.of(

@@ -214,7 +214,9 @@ function BookingContent({
           payment={model.payment}
           status={model.order?.status || "HELD"}
           error={model.error}
+          busy={model.busy}
           onRetry={model.startPayment}
+          onSimulate={model.simulatePayment}
           onClose={model.cancelPayment}
         />
       )}

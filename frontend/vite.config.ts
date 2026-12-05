@@ -10,6 +10,12 @@ export default defineConfig(({ mode }) => {
 
   normalizeApiBaseUrl(process.env.VITE_API_BASE_URL ?? variables.VITE_API_BASE_URL);
 
+  const bypassHtml = (req: { headers: { accept?: string } }) => {
+    if (req.headers.accept?.includes("text/html")) {
+      return "/index.html";
+    }
+  };
+
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
@@ -21,22 +27,27 @@ export default defineConfig(({ mode }) => {
         "/auth": {
           target: "http://localhost:8080",
           changeOrigin: true,
+          bypass: bypassHtml,
         },
         "/user": {
           target: "http://localhost:8080",
           changeOrigin: true,
+          bypass: bypassHtml,
         },
         "/bookings": {
           target: "http://localhost:8080",
           changeOrigin: true,
+          bypass: bypassHtml,
         },
         "/tickets": {
           target: "http://localhost:8080",
           changeOrigin: true,
+          bypass: bypassHtml,
         },
         "/trips": {
           target: "http://localhost:8080",
           changeOrigin: true,
+          bypass: bypassHtml,
         },
         "/stations": {
           target: "http://localhost:8080",

@@ -36,10 +36,23 @@ public class DriverCheckInService {
     private final ObjectMapper objectMapper;
 
     /**
-     * Lấy danh sách toàn bộ hành khách đã thanh toán (PAID) của chuyến
+     * Lấy danh sách toàn bộ hành khách đã thanh toán (PAID) của chuyến (dùng nội bộ)
      */
     @Transactional(readOnly = true)
     public List<DriverPassengerResponse> getTripPassengers(String tripCode) {
+        return loadTripPassengers(tripCode);
+    }
+
+    /**
+     * Lấy danh sách toàn bộ hành khách đã thanh toán (PAID) của chuyến (có kiểm tra quyền tài xế)
+     */
+    @Transactional(readOnly = true)
+    public List<DriverPassengerResponse> getTripPassengers(String tripCode, String callerRole, String bearerToken) {
+        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+        return loadTripPassengers(tripCode);
+    }
+
+    private List<DriverPassengerResponse> loadTripPassengers(String tripCode) {
         List<Ticket> tickets = ticketRepository.findByTripCode(tripCode);
 
         // Preload danh sách booking của chuyến để tránh truy vấn N+1
@@ -57,8 +70,9 @@ public class DriverCheckInService {
      * Lấy tóm tắt tiến độ lên xe cùng danh sách hành khách
      */
     @Transactional(readOnly = true)
-    public DriverTripSummaryResponse getTripSummary(String tripCode) {
-        List<DriverPassengerResponse> passengers = getTripPassengers(tripCode);
+    public DriverTripSummaryResponse getTripSummary(String tripCode, String callerRole, String bearerToken) {
+        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+        List<DriverPassengerResponse> passengers = loadTripPassengers(tripCode);
         int total = passengers.size();
         int boarded = (int) passengers.stream().filter(DriverPassengerResponse::isBoarded).count();
 
@@ -83,6 +97,7 @@ public class DriverCheckInService {
             String bearerToken
     ) {
         verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+        verifyTripOpenForBoarding(tripCode);
         Ticket ticket = resolveTicket(tripCode, req);
 
         // 1. Kiểm tra vé có thuộc đúng chuyến không
@@ -140,7 +155,13 @@ public class DriverCheckInService {
      * Tra cứu thông tin vé để xem trước trên màn hình soát vé
      */
     @Transactional(readOnly = true)
-    public DriverPassengerResponse lookupTicket(String tripCode, String codeOrToken) {
+    public DriverPassengerResponse lookupTicket(
+            String tripCode,
+            String codeOrToken,
+            String callerRole,
+            String bearerToken
+    ) {
+        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
         Ticket ticket = ticketRepository.findByQrToken(codeOrToken)
                 .or(() -> ticketRepository.findById(codeOrToken))
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy thông tin vé: " + codeOrToken));
@@ -162,11 +183,15 @@ public class DriverCheckInService {
             String bearerToken
     ) {
         verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+        verifyTripOpenForBoarding(tripCode);
         Ticket ticket = ticketRepository.findById(ticketCode)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy vé: " + ticketCode));
 
         if (!ticket.getTripCode().equals(tripCode)) {
             throw new RuntimeException("Vé không thuộc chuyến này!");
+        }
+        if (!"PAID".equalsIgnoreCase(ticket.getStatus())) {
+            throw new RuntimeException("Vé không ở trạng thái hợp lệ để soát (Trạng thái: " + ticket.getStatus() + ")");
         }
 
         // Đảo ngược trạng thái boarded
@@ -178,6 +203,17 @@ public class DriverCheckInService {
 
         Booking booking = bookingRepository.findById(ticket.getBookingId()).orElse(null);
         return mapToPassengerResponse(ticket, booking);
+    }
+
+    private void verifyTripOpenForBoarding(String tripCode) {
+        String status = transportClient.findTripStatus(tripCode).orElse("");
+        if (!"SCHEDULED".equalsIgnoreCase(status) && !"RUNNING".equalsIgnoreCase(status)) {
+            throw new RuntimeException(
+                    status.isBlank()
+                            ? "Không xác minh được trạng thái chuyến xe " + tripCode + "."
+                            : "Chuyến xe đang ở trạng thái " + status + ", không thể soát vé!"
+            );
+        }
     }
 
     private void verifyDriverAssignedToTrip(

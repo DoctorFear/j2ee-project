@@ -69,6 +69,10 @@ export const bookingApi = {
     apiClient<PaymentSession>(`/bookings/${encodeURIComponent(id)}/pay`, {
       method: "POST",
     }),
+  simulatePay: (id: string) =>
+    apiClient<BookingOrder>(`/bookings/${encodeURIComponent(id)}/simulate-pay`, {
+      method: "POST",
+    }),
   tickets: async () =>
     (
       await apiClient<

@@ -207,6 +207,27 @@ export default function useBooking(
     }
   }
 
+  // Giả lập thanh toán thành công ngay để kiểm thử
+  async function simulatePayment() {
+    if (!order || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await bookingApi.simulatePay(order.id);
+      setOrder(updated);
+      sessionStorage.removeItem(key);
+      toast.success("Thanh toán thành công! Vé điện tử đã được phát hành.");
+    } catch (error) {
+      setError(
+          error instanceof Error
+              ? error.message
+              : "Không thể giả lập thanh toán.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // Hủy phiên thanh toán và cập nhật trạng thái ghế
   async function cancelPayment() {
     if (!order) return;
@@ -258,6 +279,7 @@ export default function useBooking(
       if (!order) setDestination(id);
     },
     startPayment,
+    simulatePayment,
     cancelPayment,
   };
 }

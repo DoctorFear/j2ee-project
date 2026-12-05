@@ -24,8 +24,13 @@ public class DriverCheckInController {
      * GET /api/driver/trips/{code}/passengers: Lấy danh sách hành khách theo chuyến
      */
     @GetMapping("/{code}/passengers")
-    public ResponseEntity<?> getPassengers(@PathVariable("code") String tripCode) {
-        List<DriverPassengerResponse> passengers = checkInService.getTripPassengers(tripCode);
+    public ResponseEntity<?> getPassengers(
+            @PathVariable("code") String tripCode,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        String role = jwt != null ? jwt.getClaimAsString("role") : null;
+        String tokenValue = jwt != null ? jwt.getTokenValue() : null;
+        List<DriverPassengerResponse> passengers = checkInService.getTripPassengers(tripCode, role, tokenValue);
         return ResponseEntity.ok(Map.of("success", true, "data", passengers));
     }
 
@@ -33,8 +38,13 @@ public class DriverCheckInController {
      * GET /api/driver/trips/{code}/summary: Lấy tiến độ lên xe và danh sách hành khách
      */
     @GetMapping("/{code}/summary")
-    public ResponseEntity<?> getTripSummary(@PathVariable("code") String tripCode) {
-        DriverTripSummaryResponse summary = checkInService.getTripSummary(tripCode);
+    public ResponseEntity<?> getTripSummary(
+            @PathVariable("code") String tripCode,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        String role = jwt != null ? jwt.getClaimAsString("role") : null;
+        String tokenValue = jwt != null ? jwt.getTokenValue() : null;
+        DriverTripSummaryResponse summary = checkInService.getTripSummary(tripCode, role, tokenValue);
         return ResponseEntity.ok(Map.of("success", true, "data", summary));
     }
 
@@ -44,11 +54,17 @@ public class DriverCheckInController {
     @GetMapping("/{code}/tickets/{ticketCode}")
     public ResponseEntity<?> lookupTicket(
             @PathVariable("code") String tripCode,
-            @PathVariable("ticketCode") String ticketCode
+            @PathVariable("ticketCode") String ticketCode,
+            @AuthenticationPrincipal Jwt jwt
     ) {
         try {
-            DriverPassengerResponse ticket = checkInService.lookupTicket(tripCode, ticketCode);
+            String role = jwt != null ? jwt.getClaimAsString("role") : null;
+            String tokenValue = jwt != null ? jwt.getTokenValue() : null;
+            DriverPassengerResponse ticket = checkInService.lookupTicket(tripCode, ticketCode, role, tokenValue);
             return ResponseEntity.ok(Map.of("success", true, "data", ticket));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Không có quyền thực hiện!"));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }

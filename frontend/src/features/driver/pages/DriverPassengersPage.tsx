@@ -56,9 +56,13 @@ export default function DriverPassengersPage() {
     loadData();
   }, [tripCode]);
 
-  // Xử lý đổi trạng thái 1 chạm (Toggle boarded)
+  // Xử lý đổi trạng thái 1 chạm (hỏi xác nhận nếu hoàn tác bỏ soát)
   const handleToggle = async (ticketCode: string) => {
     if (!tripCode) return;
+    const current = summary?.passengers.find((p) => p.ticketCode === ticketCode);
+    if (current?.boarded && !window.confirm(`Xác nhận hoàn tác trạng thái đã lên xe của vé ${ticketCode}?`)) {
+      return;
+    }
     try {
       const updated = await driverApi.toggleBoarded(tripCode, ticketCode);
       setSummary((prev) => {

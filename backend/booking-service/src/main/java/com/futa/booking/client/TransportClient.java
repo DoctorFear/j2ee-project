@@ -65,6 +65,18 @@ public class TransportClient {
     }
   }
 
+  // Lấy trạng thái hiện tại của chuyến từ Transport Service
+  public Optional<String> findTripStatus(String tripCode) {
+    if (tripCode == null || tripCode.isBlank()) return Optional.empty();
+    for (JsonNode trip : list("trips")) {
+      if (tripCode.equalsIgnoreCase(trip.path("code").asText())) {
+        String status = trip.path("status").asText("");
+        return status.isBlank() ? Optional.empty() : Optional.of(status);
+      }
+    }
+    return Optional.empty();
+  }
+
   // Kiểm tra tài xế (dùng chính JWT của tài xế) có được phân công phụ trách chuyến tripCode hay không
   public boolean isDriverAssignedToTrip(String tripCode, String bearerToken) {
     if (tripCode == null || tripCode.isBlank() || bearerToken == null || bearerToken.isBlank()) {

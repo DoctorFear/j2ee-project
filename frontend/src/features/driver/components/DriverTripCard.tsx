@@ -20,8 +20,9 @@ interface DriverTripCardProps {
 }
 
 export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops }: DriverTripCardProps) {
-  const isCompleted = trip.tripStatus === "COMPLETED";
+  const isScheduled = trip.tripStatus === "SCHEDULED";
   const isRunning = trip.tripStatus === "RUNNING";
+  const canCheckIn = isScheduled || isRunning;
 
   const depTime = trip.departureAt
     ? new Date(trip.departureAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
@@ -159,7 +160,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
 
         {/* Nút thao tác vận hành trạng thái */}
         <div className="flex items-center gap-2">
-          {!isRunning && !isCompleted && (
+          {isScheduled && (
             <button
               type="button"
               onClick={() => onStartTrip(trip.tripCode)}
@@ -195,7 +196,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
         </div>
 
         {/* Hai nút chuyển màn hình chính */}
-        <div className="grid grid-cols-2 gap-2.5 pt-1">
+        <div className={`grid ${canCheckIn ? "grid-cols-2" : "grid-cols-1"} gap-2.5 pt-1`}>
           <Link
             to={`/driver/trips/${encodeURIComponent(trip.tripCode)}/passengers`}
             className="py-2.5 px-3 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 font-extrabold text-xs flex items-center justify-center gap-1.5 border border-orange-200 transition-colors text-decoration-none"
@@ -203,12 +204,14 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
             <Users size={15} /> Danh sách đón/trả
           </Link>
 
-          <Link
-            to={`/driver/trips/${encodeURIComponent(trip.tripCode)}/scan`}
-            className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors text-decoration-none shadow-xs"
-          >
-            <QrCode size={15} /> Quét vé QR
-          </Link>
+          {canCheckIn && (
+            <Link
+              to={`/driver/trips/${encodeURIComponent(trip.tripCode)}/scan`}
+              className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors text-decoration-none shadow-xs"
+            >
+              <QrCode size={15} /> Quét vé QR
+            </Link>
+          )}
         </div>
       </div>
     </div>

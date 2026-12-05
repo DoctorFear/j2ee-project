@@ -111,13 +111,6 @@ export function AdminSidebar() {
         </NavLink>
       </nav>
       <div className="admin-sidebar-bottom">
-        <div className={`mb-4 rounded-lg bg-muted p-3 text-xs text-muted-foreground ${hidden}`}>
-          <div className="mb-1 flex items-center gap-2 font-semibold text-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-            Không gian điều hành
-          </div>
-          Quản lý mạng lưới và nguồn lực vận tải tại một nơi.
-        </div>
         <div className="admin-user">
           <span className="admin-avatar">{user?.fullName?.slice(0, 1).toUpperCase() || "A"}</span>
           <div className={`min-w-0 flex-1 ${hidden}`}>

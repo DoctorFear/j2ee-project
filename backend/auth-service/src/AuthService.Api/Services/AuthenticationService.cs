@@ -74,11 +74,14 @@ public class AuthenticationService : IAuthService
 
     public async Task<ApiResponse<LoginResponseDto>> LoginAsync(LoginRequestDto request)
     {
-        var user = await _userRepository.GetByUsernameAsync(request.Username);
+        var identifier = request.Username.Trim();
+        var user = identifier.Contains('@')
+            ? await _userRepository.GetByEmailAsync(identifier) ?? await _userRepository.GetByUsernameAsync(identifier)
+            : await _userRepository.GetByUsernameAsync(identifier) ?? await _userRepository.GetByEmailAsync(identifier);
 
         if (user == null || string.IsNullOrEmpty(user.PasswordHash) || !_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
         {
-            return ApiResponse<LoginResponseDto>.Fail("Tên đăng nhập hoặc mật khẩu không chính xác.");
+            return ApiResponse<LoginResponseDto>.Fail("Tên đăng nhập, email hoặc mật khẩu không chính xác.");
         }
 
         var refreshToken = _tokenService.GenerateRefreshToken();

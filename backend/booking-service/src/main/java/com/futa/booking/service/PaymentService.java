@@ -109,6 +109,19 @@ public class PaymentService {
     recordPayOSSuccess(before.getBookingId(), actualAmount.longValueExact(), providerTxnId);
   }
 
+  // Giả lập thanh toán thành công trong môi trường test mà không cần chuyển tiền thật
+  @Transactional
+  public Booking simulateSuccess(String bookingId, String userId) {
+    var owned = bookings
+        .findById(bookingId)
+        .filter(b -> b.getUserId().equals(userId))
+        .orElseThrow(() -> error("Không tìm thấy đơn đặt vé."));
+    var payment = payments.findByBookingId(owned.getId())
+            .orElseThrow(() -> error("Không tìm thấy giao dịch thanh toán cho đơn này."));
+    recordPayOSSuccess(owned.getId(), payment.getAmount().longValueExact(), "SIM-" + payment.getRequestId());
+    return bookings.findById(owned.getId()).orElseThrow();
+  }
+
   private void recordPayOSSuccess(String bookingId, long amountPaid, String providerTxnId) {
     var before = payments.findByBookingId(bookingId).orElseThrow(() -> error("Không tìm thấy giao dịch."));
     var oldBooking = bookings.findById(before.getBookingId()).orElseThrow();
