@@ -323,6 +323,73 @@ class TicketApiTests {
         assertThat(send("POST", tripPath + "/check-in", body, admin, null).statusCode()).isEqualTo(200);
     }
 
+    @Test
+    void rejectsMalformedPhoneSuffixWithoutBoarding() throws Exception {
+        String path = startPayment();
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
+        String admin = signedToken("test-admin", "Admin");
+
+        for (String suffix : List.of("0", "000", "", "00000", "00A0", "００００")) {
+            var result = checkIn(ticket.getTripCode(), Map.of("last4Phone", suffix), admin, 400);
+            assertThat(result.path("message").asText()).contains("đúng 4 chữ số");
+        }
+
+        assertThat(tickets.findById(ticket.getCode()).orElseThrow().isBoarded()).isFalse();
+    }
+
+    @Test
+    void requiresAnExplicitTicketWhenPhoneSuffixMatchesSeveralPaidTickets() throws Exception {
+        String path = startPayment(List.of("A01", "A02"));
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var orderTickets = tickets.findByBookingId(bookingId(path));
+        var first = orderTickets.getFirst();
+        var second = orderTickets.getLast();
+        String tripCode = first.getTripCode();
+        String admin = signedToken("test-admin", "Admin");
+        var suffix = Map.of("last4Phone", "0000");
+
+        var ambiguous = checkIn(tripCode, suffix, admin, 400);
+        assertThat(ambiguous.path("message").asText()).contains("mã vé đầy đủ hoặc quét QR");
+        assertThat(tickets.findByBookingId(bookingId(path)))
+            .allSatisfy(ticket -> assertThat(ticket.isBoarded()).isFalse());
+
+        checkIn(tripCode, Map.of("ticketCode", first.getCode()), admin, 200);
+        checkIn(tripCode, suffix, admin, 400);
+        assertThat(tickets.findById(second.getCode()).orElseThrow().isBoarded()).isFalse();
+
+        var explicit = checkIn(tripCode, Map.of("qrToken", second.getQrToken()), admin, 200);
+        assertThat(explicit.path("ticketCode").asText()).isEqualTo(second.getCode());
+    }
+
+    @Test
+    void boardsTheOnlyPaidTicketThatMatchesThePhoneSuffix() throws Exception {
+        String path = startPayment(List.of("A01", "A02"));
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var orderTickets = tickets.findByBookingId(bookingId(path));
+        var cancelled = orderTickets.getFirst();
+        var valid = orderTickets.getLast();
+        request("POST", "/api/tickets/" + cancelled.getCode() + "/cancel", "", true, 200);
+        refundService.process(cancelled.getCode());
+        String admin = signedToken("test-admin", "Admin");
+
+        checkIn(valid.getTripCode(), Map.of("last4Phone", "1234"), admin, 400);
+        var result = checkIn(valid.getTripCode(), Map.of("last4Phone", "0000"), admin, 200);
+
+        assertThat(result.path("ticketCode").asText()).isEqualTo(valid.getCode());
+        assertThat(tickets.findById(cancelled.getCode()).orElseThrow().isBoarded()).isFalse();
+        assertThat(tickets.findById(valid.getCode()).orElseThrow().isBoarded()).isTrue();
+        checkIn(valid.getTripCode(), Map.of("last4Phone", "0000"), admin, 400);
+    }
+
+    private JsonNode checkIn(String tripCode, Map<String, String> input, String bearerToken, int status)
+        throws Exception {
+        var reply = send("POST", "/api/driver/trips/" + tripCode + "/check-in",
+            mapper.writeValueAsString(input), bearerToken, null);
+        assertThat(reply.statusCode()).as("Check-in response (%s)", reply.body()).isEqualTo(status);
+        return mapper.readTree(reply.body());
+    }
+
     private void awaitBeforeAcquiringInventoryLock(int count) {
         String tripCode = catalog.all().getFirst().code();
         var beforeInventoryLock = new CyclicBarrier(count);

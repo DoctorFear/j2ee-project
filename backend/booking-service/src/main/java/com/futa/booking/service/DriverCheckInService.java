@@ -266,34 +266,44 @@ public class DriverCheckInService {
                     .orElseThrow(() -> new RuntimeException("Không tìm thấy mã vé: " + req.getTicketCode()));
         }
 
-        if (req.getLast4Phone() != null && !req.getLast4Phone().isBlank()) {
-            String last4 = req.getLast4Phone().trim();
-            List<Booking> tripBookings = bookingRepository.findByTripCode(tripCode);
-            List<String> matchingBookingIds = tripBookings.stream()
-                    .filter(b -> b.getContactPhone() != null && b.getContactPhone().endsWith(last4))
-                    .map(Booking::getId)
-                    .toList();
-
-            if (matchingBookingIds.isEmpty()) {
-                throw new RuntimeException("Không tìm thấy khách hàng nào có 4 số cuối điện thoại: " + last4);
-            }
-
-            List<Ticket> matchingTickets = ticketRepository.findByTripCode(tripCode).stream()
-                    .filter(t -> matchingBookingIds.contains(t.getBookingId()) && "PAID".equalsIgnoreCase(t.getStatus()))
-                    .toList();
-
-            if (matchingTickets.isEmpty()) {
-                throw new RuntimeException("Không tìm thấy vé hợp lệ nào với 4 số cuối điện thoại: " + last4);
-            }
-
-            // Ưu tiên vé chưa lên xe
-            return matchingTickets.stream()
-                    .filter(t -> !t.isBoarded())
-                    .findFirst()
-                    .orElse(matchingTickets.get(0));
+        if (req.getLast4Phone() != null) {
+            return resolveTicketByPhoneSuffix(tripCode, req.getLast4Phone().trim());
         }
 
         throw new RuntimeException("Vui lòng cung cấp mã QR, mã vé hoặc 4 số cuối số điện thoại để soát!");
+    }
+
+    private Ticket resolveTicketByPhoneSuffix(String tripCode, String suffix) {
+        if (!suffix.matches("[0-9]{4}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui lòng nhập đúng 4 chữ số cuối điện thoại.");
+        }
+
+        var matchingBookingIds = bookingRepository.findByTripCode(tripCode).stream()
+                .filter(booking -> booking.getContactPhone() != null && booking.getContactPhone().endsWith(suffix))
+                .map(Booking::getId)
+                .collect(Collectors.toSet());
+        if (matchingBookingIds.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Không tìm thấy khách hàng nào có 4 số cuối điện thoại: " + suffix
+            );
+        }
+
+        List<Ticket> matchingTickets = ticketRepository.findByTripCode(tripCode).stream()
+                .filter(ticket -> matchingBookingIds.contains(ticket.getBookingId())
+                        && "PAID".equalsIgnoreCase(ticket.getStatus()))
+                .limit(2)
+                .toList();
+        if (matchingTickets.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Không tìm thấy vé hợp lệ nào với 4 số cuối điện thoại: " + suffix
+            );
+        }
+        if (matchingTickets.size() > 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Có nhiều vé trùng 4 số cuối điện thoại. Hãy nhập mã vé đầy đủ hoặc quét QR."
+            );
+        }
+        return matchingTickets.getFirst();
     }
 
     private DriverPassengerResponse mapToPassengerResponse(Ticket t, Booking booking) {
