@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 @Component
 @RequiredArgsConstructor
@@ -23,7 +24,7 @@ public class InternalApiKeyFilter extends OncePerRequestFilter {
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    if (request.getRequestURI().startsWith("/internal/")) {
+    if (UrlPathHelper.defaultInstance.getPathWithinApplication(request).startsWith("/internal/")) {
       String expected = properties.getInternalKey(), supplied = request.getHeader("X-Internal-Key");
       if (expected == null
           || expected.isBlank()

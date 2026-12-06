@@ -19,6 +19,7 @@
     <description>Parent POM for FUTA backend Java services</description>
 
     <modules>
+        <module>futa-security-jwt</module>
         <module>gateway</module>
         <module>transport-service</module>
         <module>booking-service</module>

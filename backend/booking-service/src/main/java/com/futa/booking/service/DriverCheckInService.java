@@ -20,15 +20,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class DriverCheckInService {
-
-    private static final Pattern DRIVER_ACCOUNT_PATTERN = Pattern.compile("^driver(\\d+)(?:@.*)?$", Pattern.CASE_INSENSITIVE);
 
     private final TicketRepository ticketRepository;
     private final BookingRepository bookingRepository;
@@ -47,8 +43,8 @@ public class DriverCheckInService {
      * Lấy danh sách toàn bộ hành khách đã thanh toán (PAID) của chuyến (có kiểm tra quyền tài xế)
      */
     @Transactional(readOnly = true)
-    public List<DriverPassengerResponse> getTripPassengers(String tripCode, String callerRole, String bearerToken) {
-        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+    public List<DriverPassengerResponse> getTripPassengers(String tripCode, boolean admin, String bearerToken) {
+        verifyDriverAssignedToTrip(tripCode, admin, bearerToken);
         return loadTripPassengers(tripCode);
     }
 
@@ -70,8 +66,8 @@ public class DriverCheckInService {
      * Lấy tóm tắt tiến độ lên xe cùng danh sách hành khách
      */
     @Transactional(readOnly = true)
-    public DriverTripSummaryResponse getTripSummary(String tripCode, String callerRole, String bearerToken) {
-        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+    public DriverTripSummaryResponse getTripSummary(String tripCode, boolean admin, String bearerToken) {
+        verifyDriverAssignedToTrip(tripCode, admin, bearerToken);
         List<DriverPassengerResponse> passengers = loadTripPassengers(tripCode);
         int total = passengers.size();
         int boarded = (int) passengers.stream().filter(DriverPassengerResponse::isBoarded).count();
@@ -93,10 +89,10 @@ public class DriverCheckInService {
             String tripCode,
             CheckInRequest req,
             String driverId,
-            String callerRole,
+            boolean admin,
             String bearerToken
     ) {
-        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+        verifyDriverAssignedToTrip(tripCode, admin, bearerToken);
         verifyTripOpenForBoarding(tripCode);
         Ticket ticket = resolveTicket(tripCode, req);
 
@@ -158,13 +154,16 @@ public class DriverCheckInService {
     public DriverPassengerResponse lookupTicket(
             String tripCode,
             String codeOrToken,
-            String callerRole,
+            boolean admin,
             String bearerToken
     ) {
-        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+        verifyDriverAssignedToTrip(tripCode, admin, bearerToken);
         Ticket ticket = ticketRepository.findByQrToken(codeOrToken)
                 .or(() -> ticketRepository.findById(codeOrToken))
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy thông tin vé: " + codeOrToken));
+        if (!ticket.getTripCode().equals(tripCode)) {
+            throw new RuntimeException("Vé không thuộc chuyến này!");
+        }
 
         Booking booking = bookingRepository.findById(ticket.getBookingId()).orElse(null);
         return mapToPassengerResponse(ticket, booking);
@@ -179,10 +178,10 @@ public class DriverCheckInService {
             String tripCode,
             String ticketCode,
             String driverId,
-            String callerRole,
+            boolean admin,
             String bearerToken
     ) {
-        verifyDriverAssignedToTrip(tripCode, callerRole, bearerToken);
+        verifyDriverAssignedToTrip(tripCode, admin, bearerToken);
         verifyTripOpenForBoarding(tripCode);
         Ticket ticket = ticketRepository.findById(ticketCode)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy vé: " + ticketCode));
@@ -218,10 +217,10 @@ public class DriverCheckInService {
 
     private void verifyDriverAssignedToTrip(
             String tripCode,
-            String callerRole,
+            boolean admin,
             String bearerToken
     ) {
-        if ("Admin".equalsIgnoreCase(callerRole)) {
+        if (admin) {
             return;
         }
         if (bearerToken == null || !transportClient.isDriverAssignedToTrip(tripCode, bearerToken)) {

@@ -62,6 +62,19 @@ if not %ERRORLEVEL%==0 (
     net start MySQL84 >nul 2>nul
 )
 
+if not defined AUTH_JWT_SECRET (
+    echo [LOI] Can dat AUTH_JWT_SECRET chung cho Auth, Gateway, Transport va Booking.
+    exit /b 1
+)
+
+pushd "%ROOT_DIR%\backend"
+call mvn -pl futa-security-jwt -am install -DskipTests
+if errorlevel 1 (
+    popd
+    exit /b 1
+)
+popd
+
 :: 5. Chuan bi Frontend
 if not exist "%ROOT_DIR%\frontend\.env.development" (
     if exist "%ROOT_DIR%\frontend\.env.example" (

@@ -20,7 +20,7 @@ public class InternalPathBlockFilter implements WebFilter, Ordered {
 
     @Override
     public int getOrder() {
-        return -100;
+        return -101;
     }
 
     @Override

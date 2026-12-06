@@ -2,20 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using AuthService.Api.Entities;
+using AuthService.Api.Security;
 
 namespace AuthService.Api.Services;
 
 public class TokenService : ITokenService
 {
-    private readonly IConfiguration _configuration;
+    private readonly AccessTokenSettings _settings;
 
-    public TokenService(IConfiguration configuration)
+    public TokenService(AccessTokenSettings settings)
     {
-        _configuration = configuration;
+        _settings = settings;
     }
 
     public string GenerateAccessToken(User user)
@@ -35,17 +34,13 @@ public class TokenService : ITokenService
             claims.Add(new("phone", user.PhoneNumber));
         }
 
-        var jwtKey = _configuration["JwtSettings:Secret"] ?? "FutaBusSecureJwtSecretKeyAtLeast32BytesLength!";
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
             Expires = DateTime.UtcNow.AddMinutes(15),
-            SigningCredentials = creds,
-            Issuer = _configuration["JwtSettings:Issuer"] ?? "FutaBusAuthApi",
-            Audience = _configuration["JwtSettings:Audience"] ?? "FutaBusClient"
+            SigningCredentials = new SigningCredentials(_settings.SigningKey, SecurityAlgorithms.HmacSha256),
+            Issuer = _settings.Issuer,
+            Audience = _settings.Audience
         };
 
         var tokenHandler = new JwtSecurityTokenHandler();

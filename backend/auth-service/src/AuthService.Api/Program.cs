@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
@@ -8,14 +8,18 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using AuthService.Api.Data;
 using AuthService.Api.Data.Seed;
 using AuthService.Api.Repositories;
 using AuthService.Api.Services;
+using AuthService.Api.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+var accessTokenSettings = new AccessTokenSettings(builder.Configuration);
+builder.Services.AddSingleton(accessTokenSettings);
 
 // 1. Cấu hình DbContext kết nối MySQL (FutaBus_AuthDb)
 var connectionString = builder.Configuration
@@ -54,9 +58,6 @@ builder.Services.AddCors(options =>
 });
 
 // 4. Cấu hình JWT Bearer Authentication
-var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-var secretKey = Encoding.UTF8.GetBytes(jwtSettings["Secret"] ?? "FutaBusSuperSecretKeyWithAtLeast32BytesLengthForMicroservice!");
-
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -69,13 +70,27 @@ builder.Services.AddAuthentication(options =>
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(secretKey),
+        IssuerSigningKey = accessTokenSettings.SigningKey,
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
         ValidateIssuer = true,
-        ValidIssuer = jwtSettings["Issuer"] ?? "FutaBusAuthApi",
+        ValidIssuer = accessTokenSettings.Issuer,
         ValidateAudience = true,
-        ValidAudience = jwtSettings["Audience"] ?? "FutaBusClient",
+        ValidAudience = accessTokenSettings.Audience,
+        IgnoreTrailingSlashWhenValidatingAudience = false,
         ValidateLifetime = true,
+        RequireExpirationTime = true,
         ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = context =>
+        {
+            if (string.IsNullOrWhiteSpace((context.SecurityToken as JsonWebToken)?.Subject))
+            {
+                context.Fail("JWT phải có claim sub.");
+            }
+            return Task.CompletedTask;
+        }
     };
 });
 

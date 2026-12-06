@@ -2,10 +2,11 @@
 
 ## Chạy backend bằng Docker Compose
 
-Chạy các lệnh sau từ thư mục gốc repo. Máy cần Docker và Docker Compose. `.env.backend.local` chứa cấu hình cho máy local và đã được Git bỏ qua.
+Chạy từ thư mục gốc repo với Docker và Docker Compose. Tạo `.env.backend.local` từ mẫu rồi điền `AUTH_JWT_SECRET` bằng khóa ngẫu nhiên có ít nhất 32 byte UTF-8. Tệp local đã được Git bỏ qua. Compose chuyển cùng khóa, issuer và audience đến cả bốn thành phần.
 
 ```bash
 cp .env.backend.example .env.backend.local  # Chỉ tạo ở lần đầu
+# Điền AUTH_JWT_SECRET trước khi khởi động
 docker compose --env-file .env.backend.local -f compose.backend.yml up -d --build --wait --remove-orphans
 docker compose --env-file .env.backend.local -f compose.backend.yml ps
 ```
@@ -44,14 +45,13 @@ Khi `mysql-init` báo sẵn sàng, cấu hình Auth, Transport và Booking kết
 ## Build backend với Maven
 
 `pom.xml` là Maven Parent (`com.futabus:futabus-backend:0.0.1-SNAPSHOT`)
-cho ba module Java: `gateway`, `transport-service` và `booking-service`.
+cho ba ứng dụng Java `gateway`, `transport-service`, `booking-service` và thư viện `futa-security-jwt` dùng chung.
 
 Parent quản lý Java 21, Spring Boot 4.1.1, Spring Cloud 2025.1.3,
 Lombok 1.18.46, MapStruct 1.6.3, annotation processors và cấu hình đóng gói
 Spring Boot. Dependency riêng của từng service được khai báo trong POM của module.
 
-`auth-service` dùng .NET nên build riêng. `booking-service` kế thừa Maven Parent
-và được khai báo trong `<modules>`.
+`auth-service` dùng .NET và được build riêng.
 
 Yêu cầu JDK 21 trở lên và Maven 3.6.3 trở lên. Chạy các lệnh sau từ thư mục `backend`:
 
@@ -65,7 +65,15 @@ Build một module và các module phụ thuộc:
 mvn -pl transport-service -am clean verify
 ```
 
-Chạy từng service trong terminal riêng:
+Khi chạy trực tiếp, đặt `AUTH_JWT_SECRET` trong môi trường của cả bốn tiến trình. Nếu tùy chỉnh `AUTH_JWT_ISSUER` hoặc `AUTH_JWT_AUDIENCE`, dùng cùng giá trị ở cả bốn. Mặc định issuer là `FutaBusAuthApi` và audience là `FutaBusClient`. Auth cũng đọc `JwtSettings` từ cấu hình .NET khi biến `AUTH_JWT_*` tương ứng vắng mặt. Gateway đọc các biến dùng chung.
+
+Cài thư viện vào Maven local một lần trước khi chạy từng ứng dụng. `start-all.bat` thực hiện bước này tự động.
+
+```powershell
+mvn -pl futa-security-jwt -am install -DskipTests
+```
+
+Chạy từng ứng dụng trong terminal riêng.
 
 ```powershell
 mvn -pl gateway spring-boot:run
@@ -77,3 +85,14 @@ Transport Service dùng MySQL, database `futabus_transport_service` và Flyway.
 Xem cách kết nối trong [README của Transport](transport-service/README.md). Các bài kiểm thử API dùng H2 với profile `test`.
 Booking Service cần cấu hình MySQL trong `application-local.yml` để chạy với
 profile `local`.
+
+## Kiểm tra JWT qua HTTP
+
+Chạy [kịch bản JWT](scripts/test-jwt-security.py) trên stack thử riêng có seed Auth, Transport và Booking. Dùng ID của `member1` trong `BOOKING_SEED_USER_ID` để tạo vé mẫu. Đặt mật khẩu tài khoản thử trong `FUTA_TEST_ADMIN_PASSWORD`, `FUTA_TEST_MEMBER1_PASSWORD`, `FUTA_TEST_MEMBER2_PASSWORD`, `FUTA_TEST_DRIVER_PASSWORD` và đặt khóa nội bộ trong `BOOKING_INTERNAL_KEY`. Kịch bản đăng nhập, gia hạn, đăng xuất và soát rồi hoàn tác một vé mẫu.
+
+```bash
+python3 backend/scripts/test-jwt-security.py --gateway http://127.0.0.1:8080 \
+  --auth http://127.0.0.1:5001 --transport http://127.0.0.1:8081 --booking http://127.0.0.1:8082
+```
+
+Kịch bản cần cổng trực tiếp của Auth, Booking và Transport. Compose backend mặc định chỉ publish Gateway.

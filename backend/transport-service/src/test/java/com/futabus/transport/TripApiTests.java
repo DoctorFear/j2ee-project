@@ -199,6 +199,8 @@ class TripApiTests {
         String invalid = bearer("Admin", "another-test-secret-at-least-32-bytes");
 
         secured.perform(get("/trips")).andExpect(status().isOk());
+        secured.perform(get("/trips/management")).andExpect(status().isUnauthorized());
+        secured.perform(get("/stations/segments")).andExpect(status().isUnauthorized());
         secured.perform(post("/routes").header("X-User-Role", "Admin"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().exists("WWW-Authenticate"))
@@ -272,11 +274,11 @@ class TripApiTests {
         assertTrue(tripRepository.existsById(idFromLocation(location)));
     }
 
-    private String bearer(String role, String secret) throws JOSEException {
+    private String bearer(Object role, String secret) throws JOSEException {
         return bearer(role, secret, null);
     }
 
-    private String bearer(String role, String secret, String phone) throws JOSEException {
+    private String bearer(Object role, String secret, String phone) throws JOSEException {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject("test-user")
                 .issuer("FutaBusAuthApi")
@@ -374,15 +376,23 @@ class TripApiTests {
         mvc.perform(delete("/route-stops/{id}", routeStopRepository.findAll().getFirst().getId()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("TRANSPORT_ROUTE_PINNED"));
 
-        mvc.perform(get("/driver/trips").param("driverId", driver.getId().toString()).param("date",
-                departure.toLocalDate().toString())).andExpect(status().isOk())
+        MockMvc secured = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+        String driverToken = bearer(List.of("Driver"), JWT_SECRET, driver.getPhone());
+        secured.perform(get("/driver/trips").header("Authorization", driverToken)
+                        .param("date", departure.toLocalDate().toString()))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].tripCode").value("HCM-DL-001"));
-        mvc.perform(get("/driver/trips").param("driverId", driver.getId().toString()).param("date",
-                departure.toLocalDate().plusDays(1).toString())).andExpect(status().isOk())
+        secured.perform(get("/driver/trips").header("Authorization", driverToken)
+                        .param("date", departure.toLocalDate().plusDays(1).toString()))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
 
-        MockMvc secured = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
-        String driverToken = bearer("Driver", JWT_SECRET, driver.getPhone());
+        String unlinkedDriver = bearer("Driver", JWT_SECRET);
+        secured.perform(get("/driver/trips").header("Authorization", unlinkedDriver)
+                        .param("driverId", driver.getId().toString()).param("phone", driver.getPhone()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+
         LocalDateTime beforeDeparture = LocalDateTime.now(vietnam).minusSeconds(1);
         String driverStatus = "/driver/trips/{code}/status";
         secured.perform(put(driverStatus, TRIP_CODE).header("Authorization", driverToken).param("status", "RUNNING"))

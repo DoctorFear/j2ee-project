@@ -18,7 +18,7 @@ Tạo database `futabus_transport_service` trên MySQL và cấp quyền cho tà
 | `BOOKING_STATISTICS_SYNC_DELAY`   | `PT1M`                                                |
 | `FUTA_SEED_ENABLED` | `true` trong profile `local`                                 |
 
-Chạy `./mvnw spring-boot:run` từ thư mục `transport-service`. URL gốc khi gọi trực tiếp là `http://localhost:8081/api/transport-service`. Qua Gateway, gọi `http://localhost:8080` với đường dẫn tài nguyên tương ứng (ví dụ `/trips`, `/routes`). Seed local tạo các chuyến mẫu còn thiếu theo lịch tại lần tạo đầu tiên.
+Cài thư viện JWT theo [hướng dẫn chạy local của backend](../README.md#build-backend-với-maven), sau đó chạy `./mvnw spring-boot:run` từ thư mục `transport-service`. URL gốc khi gọi trực tiếp là `http://localhost:8081/api/transport-service`. Qua Gateway, gọi `http://localhost:8080` với đường dẫn tài nguyên tương ứng (ví dụ `/trips`, `/routes`). Seed local tạo các chuyến mẫu còn thiếu theo lịch tại lần tạo đầu tiên.
 
 ### Schema MySQL và dữ liệu cũ
 

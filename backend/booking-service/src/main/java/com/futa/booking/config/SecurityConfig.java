@@ -1,72 +1,56 @@
-// Xác minh JWT và quyền sử dụng API đặt vé
 package com.futa.booking.config;
 
-import java.nio.charset.StandardCharsets;
-import javax.crypto.spec.SecretKeySpec;
+import com.futabus.security.jwt.FutaJwt;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.core.*;
-import org.springframework.security.oauth2.jwt.*;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+
+import static org.springframework.http.HttpMethod.DELETE;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
 
 @Configuration
 public class SecurityConfig {
-  // Kiểm tra chữ ký và thông tin định danh do Auth cấp
-  @Bean
-  JwtDecoder decoder(BookingProperties properties) {
-    if (properties.getJwtSecret() == null
-            || properties.getJwtSecret().getBytes(StandardCharsets.UTF_8).length < 32)
-      throw new IllegalStateException("AUTH_JWT_SECRET phải khớp Auth và có ít nhất 32 byte");
-    var decoder =
-            NimbusJwtDecoder.withSecretKey(
-                            new SecretKeySpec(
-                                    properties.getJwtSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
-                    .build();
-    OAuth2TokenValidator<Jwt> audience =
-            token ->
-                    token.getAudience().contains(properties.getJwtAudience())
-                            ? OAuth2TokenValidatorResult.success()
-                            : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
-    decoder.setJwtValidator(
-            new DelegatingOAuth2TokenValidator<>(
-                    JwtValidators.createDefaultWithIssuer(properties.getJwtIssuer()), audience));
-    return decoder;
-  }
+    @Bean
+    JwtDecoder jwtDecoder(BookingProperties properties) {
+        return new FutaJwt(properties.getJwtSecret(), properties.getJwtIssuer(), properties.getJwtAudience())
+                .decoder();
+    }
 
-  // Chỉ công khai danh mục chuyến và callback xác minh của PayOS
-  @Bean
-  SecurityFilterChain security(HttpSecurity http) throws Exception {
-    var authorities = new JwtGrantedAuthoritiesConverter();
-    authorities.setAuthoritiesClaimName("role");
-    authorities.setAuthorityPrefix("ROLE_");
-    var converter = new JwtAuthenticationConverter();
-    converter.setJwtGrantedAuthoritiesConverter(authorities);
-    return http.csrf(csrf -> csrf.disable())
-            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(
-                    a ->
-                            a.requestMatchers(
-                                            "/api/health",
-                                            "/health",
-                                            "/api/bookings/catalog/**",
-                                            "/payos/webhook",
-                                            "/api/bookings/payments/payos/webhook",
-                                            "/api/bookings/payments/**")
-                                    .permitAll()
-                                    .requestMatchers("/internal/**")
-                                    .permitAll()
-                                    .requestMatchers("/api/driver/**")
-                                    .hasAnyRole("Driver", "Admin")
-                                    .requestMatchers(HttpMethod.GET, "/api/trips/{tripId}/manifest")
-                                    .hasRole("Admin")
-                                    .anyRequest()
-                                    .hasRole("Member"))
-            .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter)))
-            .build();
-  }
+    @Bean
+    SecurityFilterChain bookingSecurity(HttpSecurity http) throws Exception {
+        return http.csrf(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(access -> access
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(GET, "/api/health", "/api/bookings/catalog/stations",
+                                "/api/bookings/catalog/trips", "/api/bookings/catalog/trips/{code}").permitAll()
+                        .requestMatchers(POST, "/payos/webhook", "/api/bookings/payments/payos/webhook").permitAll()
+                        // InternalApiKeyFilter authenticates these requests with X-Internal-Key.
+                        .requestMatchers(POST, "/internal/bookings/booked-counts").permitAll()
+                        .requestMatchers(GET, "/internal/reports/trip-sales",
+                                "/internal/trips/{code}/stop-counts").permitAll()
+                        .requestMatchers(GET, "/api/trips/{tripId}/manifest").hasRole("Admin")
+                        .requestMatchers(GET, "/api/driver/trips/{code}/passengers",
+                                "/api/driver/trips/{code}/summary",
+                                "/api/driver/trips/{code}/tickets/{ticketCode}").hasAnyRole("Driver", "Admin")
+                        .requestMatchers(POST, "/api/driver/trips/{code}/check-in",
+                                "/api/driver/trips/{code}/passengers/{ticketCode}/toggle").hasAnyRole("Driver", "Admin")
+                        .requestMatchers(GET, "/api/trips/{code}/seats", "/api/bookings/{id}",
+                                "/api/tickets/my", "/api/tickets/{code}", "/api/tickets/{code}/qr",
+                                "/api/tickets/{code}/refund").hasRole("Member")
+                        .requestMatchers(POST, "/api/bookings/hold", "/api/bookings/{id}/pay",
+                                "/api/bookings/{id}/simulate-pay", "/api/tickets/{code}/cancel").hasRole("Member")
+                        .requestMatchers(DELETE, "/api/bookings/{id}/hold").hasRole("Member")
+                        .anyRequest().denyAll())
+                .oauth2ResourceServer(resource -> resource
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(FutaJwt.authenticationConverter())))
+                .build();
+    }
 }

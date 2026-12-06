@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class DriverTripService {
 
-    private static final Pattern DRIVER_ACCOUNT_PATTERN = Pattern.compile("^driver(\\d+)(?:@.*)?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DRIVER_ACCOUNT_PATTERN = Pattern.compile("^driver(\\d+)$", Pattern.CASE_INSENSITIVE);
 
     TripDriverRepository tripDriverRepository;
     TripRepository tripRepository;
@@ -83,7 +83,7 @@ public class DriverTripService {
     public List<DriverTripScheduleResponse> getDriverTrips(Long driverId, String phone, LocalDate date) {
         Driver driver = resolveDriver(driverId, phone);
         if (driver == null) {
-            log.warn("Không tìm thấy thông tin tài xế với driverId: {}, phone: {}", driverId, phone);
+            log.debug("Không tìm thấy hồ sơ tài xế cho yêu cầu tra cứu lịch.");
             return Collections.emptyList();
         }
 
@@ -109,10 +109,8 @@ public class DriverTripService {
     public DriverTripScheduleResponse updateTripStatus(
             String tripCode,
             String statusName,
-            String callerRole,
-            String jwtPhone,
-            String jwtUsername,
-            String jwtEmail
+            boolean admin,
+            String verifiedPhone
     ) {
         TripStatus target;
         try {
@@ -122,8 +120,8 @@ public class DriverTripService {
         }
 
         Driver verifiedDriver = null;
-        if (!"Admin".equalsIgnoreCase(callerRole)) {
-            verifiedDriver = resolveDriverStrict(jwtPhone, jwtUsername, jwtEmail);
+        if (!admin) {
+            verifiedDriver = resolveDriver(null, verifiedPhone);
             if (verifiedDriver == null) {
                 throw new ResponseStatusException(
                         HttpStatus.FORBIDDEN,
@@ -148,43 +146,19 @@ public class DriverTripService {
         return mapToTripScheduleResponse(updatedTrip, verifiedDriver, "PRIMARY");
     }
 
-    public String deriveSeedPhoneFromIdentity(String username, String email) {
-        for (String candidate : new String[]{username, email}) {
-            if (candidate == null || candidate.isBlank()) continue;
-            Matcher m = DRIVER_ACCOUNT_PATTERN.matcher(candidate.trim());
-            if (m.matches()) {
-                try {
-                    int idx = Integer.parseInt(m.group(1));
-                    return String.format("0909%06d", idx);
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        }
-        return null;
-    }
-
-    private Driver resolveDriverStrict(String jwtPhone, String jwtUsername, String jwtEmail) {
-        String effectivePhone = (jwtPhone != null && !jwtPhone.isBlank())
-                ? jwtPhone.trim()
-                : deriveSeedPhoneFromIdentity(jwtUsername, jwtEmail);
-
-        if (effectivePhone == null || effectivePhone.isBlank()) {
+    public String deriveSeedPhoneFromUsername(String username) {
+        if (username == null) {
             return null;
         }
-
-        Optional<Driver> driverOpt = driverRepository.findByPhone(effectivePhone);
-        if (driverOpt.isPresent()) {
-            return driverOpt.get();
+        Matcher match = DRIVER_ACCOUNT_PATTERN.matcher(username.trim());
+        if (!match.matches()) {
+            return null;
         }
-        if (effectivePhone.matches("09834567[0-9]{2}")) {
-            try {
-                int idx = Integer.parseInt(effectivePhone.substring(8));
-                String adminSeedPhone = String.format("0909%06d", idx);
-                return driverRepository.findByPhone(adminSeedPhone).orElse(null);
-            } catch (NumberFormatException ignored) {
-            }
+        try {
+            return String.format("0909%06d", Integer.parseInt(match.group(1)));
+        } catch (NumberFormatException ignored) {
+            return null;
         }
-        return null;
     }
 
     private Driver resolveDriver(Long driverId, String phone) {

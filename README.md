@@ -15,7 +15,7 @@ Tài liệu này giới thiệu kiến trúc, phân công công việc, tổ ch�
 | Booking Service   | Spring Boot, Spring Security, JPA, Flyway                      | Đơn đặt, giữ ghế, thanh toán, vé điện tử và soát vé                           | 8082                          |
 | Database          | MySQL 8.4                                                     | Ba database riêng cho Auth, Transport và Booking                            | 3306 (mặc định)              |
 
-Các backend/frontend chạy trên môi trường local. Database có thể cài trực tiếp hoặc chạy trong container, tùy môi trường từng thành viên; cấu hình kết nối phải khớp database đang sử dụng. Hệ thống không sử dụng RabbitMQ. Giao tiếp giữa các service qua HTTP. Frontend gọi API qua Gateway; Auth và Booking kiểm tra JWT và quyền truy cập tại backend.
+Các backend/frontend chạy trên môi trường local. Database có thể cài trực tiếp hoặc chạy trong container, tùy môi trường từng thành viên; cấu hình kết nối phải khớp database đang sử dụng. Hệ thống không sử dụng RabbitMQ. Giao tiếp giữa các service qua HTTP. Frontend gọi API qua Gateway. Gateway kiểm tra JWT và quyền theo API. Auth, Transport và Booking xác minh lại JWT và thực thi quyền trên dữ liệu ở từng service.
 
 Các thư viện giao diện gồm Lucide React cho icon và qrcode.react cho mã QR. Font chữ sử dụng Plus Jakarta Sans. Booking tích hợp PayOS và gửi email xác nhận vé/thông báo hoãn chuyến; Trip tổng hợp báo cáo và xuất Excel bằng Apache POI.
 
@@ -246,13 +246,17 @@ CREATE DATABASE IF NOT EXISTS booking_db CHARACTER SET utf8mb4;
 
 Cấp quyền trên từng database cho tài khoản kết nối tương ứng. Auth áp dụng migration qua `dotnet ef database update`. Transport và Booking chạy Flyway khi khởi động. Nếu dùng Docker Compose, tác vụ `mysql-init` tạo các database và cấp quyền trước khi các service chạy migration.
 
-Auth hiện ký JWT bằng HS256. Booking và Transport xác minh cùng secret trong `JwtSettings:Secret`, issuer `FutaBusAuthApi`, audience `FutaBusClient` và claim `role`. Giữ secret trong cấu hình backend local hoặc biến môi trường của backend.
+Auth ký JWT bằng HS256. Đặt chung `AUTH_JWT_SECRET` có ít nhất 32 byte UTF-8 cho Auth, Gateway, Booking và Transport. Issuer mặc định là `FutaBusAuthApi` và audience mặc định là `FutaBusClient`. Khi tùy chỉnh, đặt chung `AUTH_JWT_ISSUER` và `AUTH_JWT_AUDIENCE`. Giữ khóa trong cấu hình backend local hoặc biến môi trường.
 
 ## 8. Chạy toàn hệ thống
 
 Có thể chạy Gateway, Auth, Transport, Booking và database bằng [Docker Compose](backend/README.md#chạy-backend-bằng-docker-compose). Frontend chạy riêng trên máy.
 
-Khi chạy từng service trên máy, khởi động **MySQL → Auth → Transport → Booking → Gateway → Frontend**. Chạy các service ở terminal riêng. Các đường dẫn trong các lệnh này tính từ thư mục gốc repository.
+Khi chạy từng service trên máy, khởi động **MySQL → Auth → Transport → Booking → Gateway → Frontend**. Chạy các service ở terminal riêng. Các đường dẫn trong các lệnh này tính từ thư mục gốc repository. Cài thư viện JWT vào Maven local trước khi mở từng ứng dụng Java.
+
+```powershell
+mvn -f backend/pom.xml -pl futa-security-jwt -am install -DskipTests
+```
 
 ### Auth Service (.NET - Cổng 5001)
 
@@ -270,7 +274,7 @@ _(Chi tiết cấu trúc, danh sách DTOs, endpoint Google Auth, câu lệnh CLI
 
 ### Transport Service
 
-Khi chạy local, đặt `AUTH_JWT_SECRET` trùng với `JwtSettings:Secret` của Auth (ít nhất 32 byte) và `BOOKING_INTERNAL_KEY` trùng với `booking.internal-key` của Booking. Nếu dùng issuer hoặc audience riêng, đặt thêm `AUTH_JWT_ISSUER` và `AUTH_JWT_AUDIENCE`. Transport mặc định gọi Booking tại `http://localhost:8082`. Có thể đổi địa chỉ bằng `BOOKING_SERVICE_URL`. Docker Compose truyền các biến này từ tệp cấu hình backend.
+Transport dùng các biến JWT dùng chung ở mục 7. Đặt `BOOKING_INTERNAL_KEY` trùng với `booking.internal-key` của Booking. Transport mặc định gọi Booking tại `http://localhost:8082`. Có thể đổi địa chỉ bằng `BOOKING_SERVICE_URL`. Docker Compose truyền các biến này từ tệp cấu hình backend.
 
 ```powershell
 mvn -f backend/transport-service/pom.xml spring-boot:run "-Dspring-boot.run.profiles=local"
@@ -289,7 +293,7 @@ if (!(Test-Path backend/booking-service/src/main/resources/application-local.yml
 Điền cấu hình local trước khi chạy:
 
 - `spring.datasource`: tài khoản MySQL có quyền trên `booking_db`; Flyway tự tạo bảng khi khởi động, không cần chạy thủ công SQL bảng.
-- `booking.jwt-secret`: trùng `JwtSettings:Secret` của Auth, ít nhất 32 byte.
+- `booking.jwt-secret` lấy từ `AUTH_JWT_SECRET` trong cấu hình mẫu.
 - `booking.transport-url` mặc định là `http://localhost:8081/api/transport-service`. `booking.transport-zone` mặc định là `Asia/Ho_Chi_Minh` để Booking đọc đúng giờ chuyến do Transport trả về.
 - `booking.vehicle-seats`: khóa là ID xe thực tế, giá trị là danh sách mã ghế theo đúng thứ tự trên xe, ví dụ `"1": [A01, A02, B01, B02]` cho xe 4 chỗ. Với xe 34 chỗ, khai báo đủ các mã ghế thực tế. Để trống hoặc lệch sức chứa thì chuyến không mở bán.
 - `booking.PayOS`: tài khoản merchant, access key, secret key và IPN URL công khai `https://<host>/api/bookings/payments/PayOS/ipn`. Endpoint mặc định là PayOS sandbox; cấu hình endpoint tương ứng tài khoản sử dụng.

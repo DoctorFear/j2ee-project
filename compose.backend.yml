@@ -126,6 +126,9 @@ services:
       args:
         MODULE: gateway
     environment:
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in the Docker env file}
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-FutaBusAuthApi}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-FutaBusClient}
       AUTH_SERVICE_URL: http://auth-service:5001
       TRANSPORT_SERVICE_URL: http://transport-service:8081
       BOOKING_SERVICE_URL: http://booking-service:8082

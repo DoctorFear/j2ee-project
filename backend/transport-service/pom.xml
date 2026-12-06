@@ -31,8 +31,9 @@
         </dependency>
 
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+            <groupId>com.futabus</groupId>
+            <artifactId>futa-security-jwt</artifactId>
+            <version>${project.version}</version>
         </dependency>
 
 		<dependency>

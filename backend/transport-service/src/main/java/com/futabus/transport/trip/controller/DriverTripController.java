@@ -7,8 +7,9 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -26,10 +27,12 @@ public class DriverTripController {
     public ApiResponse<Map<String, Object>> getDriverProfile(
             @RequestParam(required = false) Long driverId,
             @RequestParam(required = false) String phone,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
-        String verifiedPhone = resolveVerifiedPhone(jwt, phone);
-        Map<String, Object> profile = driverTripService.getDriverProfile(driverId, verifiedPhone);
+        boolean admin = isAdmin(authentication);
+        Map<String, Object> profile = driverTripService.getDriverProfile(
+                admin ? driverId : null, admin && StringUtils.hasText(phone) ? phone : verifiedPhone(authentication)
+        );
 
         return ApiResponse.<Map<String, Object>>builder()
                 .success(true)
@@ -42,10 +45,12 @@ public class DriverTripController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) Long driverId,
             @RequestParam(required = false) String phone,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
-        String verifiedPhone = resolveVerifiedPhone(jwt, phone);
-        List<DriverTripScheduleResponse> trips = driverTripService.getDriverTrips(driverId, verifiedPhone, date);
+        boolean admin = isAdmin(authentication);
+        List<DriverTripScheduleResponse> trips = driverTripService.getDriverTrips(
+                admin ? driverId : null, admin && StringUtils.hasText(phone) ? phone : verifiedPhone(authentication), date
+        );
 
         return ApiResponse.<List<DriverTripScheduleResponse>>builder()
                 .success(true)
@@ -57,15 +62,10 @@ public class DriverTripController {
     public ApiResponse<DriverTripScheduleResponse> updateTripStatus(
             @PathVariable("code") String tripCode,
             @RequestParam String status,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
-        String role = jwt != null ? jwt.getClaimAsString("role") : null;
-        String jwtPhone = jwt != null ? jwt.getClaimAsString("phone") : null;
-        String username = jwt != null ? jwt.getClaimAsString("unique_name") : null;
-        String email = jwt != null ? jwt.getClaimAsString("email") : null;
-
         DriverTripScheduleResponse response = driverTripService.updateTripStatus(
-                tripCode, status, role, jwtPhone, username, email
+                tripCode, status, isAdmin(authentication), verifiedPhone(authentication)
         );
 
         return ApiResponse.<DriverTripScheduleResponse>builder()
@@ -74,23 +74,16 @@ public class DriverTripController {
                 .build();
     }
 
-    private String resolveVerifiedPhone(Jwt jwt, String requestPhone) {
-        if (jwt == null) {
-            return requestPhone;
-        }
-        String role = jwt.getClaimAsString("role");
-        // Admin có thể tra cứu theo tham số phone truyền vào
-        if ("Admin".equalsIgnoreCase(role) && requestPhone != null && !requestPhone.isBlank()) {
-            return requestPhone;
-        }
-        String jwtPhone = jwt.getClaimAsString("phone");
-        if (jwtPhone != null && !jwtPhone.isBlank()) {
-            return jwtPhone;
-        }
-        String derived = driverTripService.deriveSeedPhoneFromIdentity(
-                jwt.getClaimAsString("unique_name"),
-                jwt.getClaimAsString("email")
-        );
-        return derived != null ? derived : requestPhone;
+    private boolean isAdmin(JwtAuthenticationToken authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_Admin".equals(authority.getAuthority()));
+    }
+
+    private String verifiedPhone(JwtAuthenticationToken authentication) {
+        Jwt jwt = authentication.getToken();
+        String phone = jwt.getClaimAsString("phone");
+        return StringUtils.hasText(phone)
+                ? phone
+                : driverTripService.deriveSeedPhoneFromUsername(jwt.getClaimAsString("unique_name"));
     }
 }

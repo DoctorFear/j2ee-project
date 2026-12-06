@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using AuthService.Api.Dtos.Common;
 using AuthService.Api.Dtos.User;
+using AuthService.Api.Entities;
 using AuthService.Api.Repositories;
 
 namespace AuthService.Api.Services;
@@ -71,6 +72,13 @@ public class UserService : IUserService
         if (user == null)
         {
             return ApiResponse<UserProfileResponseDto>.Fail("Không tìm thấy người dùng.");
+        }
+
+        if (user.Role == UserRole.Driver &&
+            (user.PhoneNumber ?? string.Empty) != (request.PhoneNumber?.Trim() ?? string.Empty))
+        {
+            return ApiResponse<UserProfileResponseDto>.Fail(
+                "Số điện thoại liên kết hồ sơ tài xế phải được cập nhật bởi người điều hành.");
         }
 
         user.FullName = request.FullName.Trim();

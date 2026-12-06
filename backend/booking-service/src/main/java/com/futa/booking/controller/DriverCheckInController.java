@@ -5,8 +5,7 @@ import com.futa.booking.dto.driver.*;
 import com.futa.booking.service.DriverCheckInService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,11 +25,12 @@ public class DriverCheckInController {
     @GetMapping("/{code}/passengers")
     public ResponseEntity<?> getPassengers(
             @PathVariable("code") String tripCode,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
-        String role = jwt != null ? jwt.getClaimAsString("role") : null;
-        String tokenValue = jwt != null ? jwt.getTokenValue() : null;
-        List<DriverPassengerResponse> passengers = checkInService.getTripPassengers(tripCode, role, tokenValue);
+        String tokenValue = authentication.getToken().getTokenValue();
+        List<DriverPassengerResponse> passengers = checkInService.getTripPassengers(
+                tripCode, isAdmin(authentication), tokenValue
+        );
         return ResponseEntity.ok(Map.of("success", true, "data", passengers));
     }
 
@@ -40,11 +40,12 @@ public class DriverCheckInController {
     @GetMapping("/{code}/summary")
     public ResponseEntity<?> getTripSummary(
             @PathVariable("code") String tripCode,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
-        String role = jwt != null ? jwt.getClaimAsString("role") : null;
-        String tokenValue = jwt != null ? jwt.getTokenValue() : null;
-        DriverTripSummaryResponse summary = checkInService.getTripSummary(tripCode, role, tokenValue);
+        String tokenValue = authentication.getToken().getTokenValue();
+        DriverTripSummaryResponse summary = checkInService.getTripSummary(
+                tripCode, isAdmin(authentication), tokenValue
+        );
         return ResponseEntity.ok(Map.of("success", true, "data", summary));
     }
 
@@ -55,12 +56,13 @@ public class DriverCheckInController {
     public ResponseEntity<?> lookupTicket(
             @PathVariable("code") String tripCode,
             @PathVariable("ticketCode") String ticketCode,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
         try {
-            String role = jwt != null ? jwt.getClaimAsString("role") : null;
-            String tokenValue = jwt != null ? jwt.getTokenValue() : null;
-            DriverPassengerResponse ticket = checkInService.lookupTicket(tripCode, ticketCode, role, tokenValue);
+            String tokenValue = authentication.getToken().getTokenValue();
+            DriverPassengerResponse ticket = checkInService.lookupTicket(
+                    tripCode, ticketCode, isAdmin(authentication), tokenValue
+            );
             return ResponseEntity.ok(Map.of("success", true, "data", ticket));
         } catch (ResponseStatusException e) {
             return ResponseEntity.status(e.getStatusCode())
@@ -77,15 +79,14 @@ public class DriverCheckInController {
     public ResponseEntity<?> checkIn(
             @PathVariable("code") String tripCode,
             @RequestBody CheckInRequest request,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
         try {
-            String driverId = jwt != null && jwt.getSubject() != null ? jwt.getSubject() : "driver-system";
-            String role = jwt != null ? jwt.getClaimAsString("role") : null;
-            String tokenValue = jwt != null ? jwt.getTokenValue() : null;
+            String driverId = authentication.getName();
+            String tokenValue = authentication.getToken().getTokenValue();
 
             CheckInResponse response = checkInService.checkIn(
-                    tripCode, request, driverId, role, tokenValue
+                    tripCode, request, driverId, isAdmin(authentication), tokenValue
             );
             return ResponseEntity.ok(response);
         } catch (ResponseStatusException e) {
@@ -103,15 +104,14 @@ public class DriverCheckInController {
     public ResponseEntity<?> toggleBoarded(
             @PathVariable("code") String tripCode,
             @PathVariable("ticketCode") String ticketCode,
-            @AuthenticationPrincipal Jwt jwt
+            JwtAuthenticationToken authentication
     ) {
         try {
-            String driverId = jwt != null && jwt.getSubject() != null ? jwt.getSubject() : "driver-system";
-            String role = jwt != null ? jwt.getClaimAsString("role") : null;
-            String tokenValue = jwt != null ? jwt.getTokenValue() : null;
+            String driverId = authentication.getName();
+            String tokenValue = authentication.getToken().getTokenValue();
 
             DriverPassengerResponse res = checkInService.toggleBoarded(
-                    tripCode, ticketCode, driverId, role, tokenValue
+                    tripCode, ticketCode, driverId, isAdmin(authentication), tokenValue
             );
             return ResponseEntity.ok(Map.of("success", true, "data", res));
         } catch (ResponseStatusException e) {
@@ -120,5 +120,10 @@ public class DriverCheckInController {
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
+    }
+
+    private boolean isAdmin(JwtAuthenticationToken authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_Admin".equals(authority.getAuthority()));
     }
 }

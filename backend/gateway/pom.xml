@@ -26,6 +26,11 @@
 	</scm>
 	<dependencies>
         <dependency>
+            <groupId>com.futabus</groupId>
+            <artifactId>futa-security-jwt</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
         </dependency>

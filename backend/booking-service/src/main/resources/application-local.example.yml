@@ -11,9 +11,9 @@ booking:
   seed:
     enabled: true
     user-id: ""
-  jwt-secret: SAME_SECRET_AS_AUTH
-  jwt-issuer: FutaBusAuthApi
-  jwt-audience: FutaBusClient
+  jwt-secret: ${AUTH_JWT_SECRET:}
+  jwt-issuer: ${AUTH_JWT_ISSUER:FutaBusAuthApi}
+  jwt-audience: ${AUTH_JWT_AUDIENCE:FutaBusClient}
   email-from: YOUR_EMAIL
   internal-key: YOUR_SHARED_INTERNAL_KEY
   sales-enabled: true
