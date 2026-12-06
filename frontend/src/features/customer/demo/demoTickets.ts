@@ -21,5 +21,9 @@ export const tickets: Ticket[] = [0, -2].map((day, i) => ({
   fee: 0,
   paymentMethod: "SEED",
   status: i ? "COMPLETED" : "PAID",
+  paymentStatus: "SUCCESS",
+  tripStatus: i ? "COMPLETED" : "SCHEDULED",
+  tripStatusObservedAt: null,
+  tripStatusVerified: true,
   qrToken: `demo-ticket-${i + 1}`,
 }));

@@ -12,5 +12,9 @@ export type Ticket = {
   fee: number;
   paymentMethod: "PAYOS" | "MOMO" | "SIMULATED" | "SEED" | "UNKNOWN";
   status: "PAID" | "COMPLETED" | "CANCELLED";
+  paymentStatus: string;
+  tripStatus: string;
+  tripStatusObservedAt: string | null;
+  tripStatusVerified: boolean;
   qrToken: string;
 };

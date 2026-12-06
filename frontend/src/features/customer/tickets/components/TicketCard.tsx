@@ -1,39 +1,29 @@
 // Thẻ vé của khách hàng
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  BusFront,
-  CheckCheck,
-  CircleCheck,
-  FileText,
-  QrCode,
-  RotateCcw,
-  TicketCheck,
-} from "lucide-react";
+import { ArrowRight, BusFront, CheckCheck, CircleCheck, FileText, QrCode, RotateCcw, TicketCheck } from "lucide-react";
 import type { CustomerTicket } from "@/features/customer/api/bookingApi";
+import { ticketJourneyLabel, tripStatusNotice } from "@/features/customer/model/ticket";
 import type { Trip } from "@/features/customer/types/trip";
 import { localDate } from "@/lib/localDate";
-import {
-  atStop,
-  station,
-  vehicle,
-} from "@/features/customer/model/trip";
+import { atStop, station, vehicle } from "@/features/customer/model/trip";
 import { dateTime, money } from "@/lib/format";
 // Gom các vé cùng đơn nhưng vẫn giữ thao tác riêng cho từng QR
 export default function TicketCard({
   bookingId,
   tickets,
+  upcoming,
   onDetail,
   onQr,
 }: {
   bookingId: string;
   tickets: CustomerTicket[];
+  upcoming: boolean;
   onDetail: (ticket: CustomerTicket) => void;
   onQr: (ticket: CustomerTicket) => void;
 }) {
   const ticket = tickets[0];
   const trip: Trip = ticket.trip;
-  const completed = ticket.status !== "PAID";
+  const statusNotice = tripStatusNotice(ticket);
   const total = tickets.reduce((sum, item) => sum + item.fare + item.fee, 0);
   const seatCodes = tickets.map((item) => item.seatCode).join(", ");
   return (
@@ -43,13 +33,8 @@ export default function TicketCard({
           <span>Mã đơn đặt vé:</span>
           <span className="ticket-code">{bookingId}</span>
         </div>
-        <div className={`status-badge ${completed ? "completed" : "success"}`}>
-          {completed ? <CheckCheck size={14} /> : <CircleCheck size={14} />}{" "}
-          {ticket.status === "CANCELLED"
-            ? "Đã hủy và hoàn tiền"
-            : completed
-              ? "Đã hoàn thành"
-              : "Đã thanh toán"}
+        <div className={`status-badge ${upcoming ? "success" : "completed"}`}>
+          {upcoming ? <CircleCheck size={14} /> : <CheckCheck size={14} />} {ticketJourneyLabel(ticket)}
         </div>
       </div>
       <div className="ticket-card-body">
@@ -58,14 +43,11 @@ export default function TicketCard({
             <ArrowRight size={14} />
             Thông tin hành trình
           </div>
+          {statusNotice && <p>{statusNotice}</p>}
           <div className="route-points">
-            <span className="route-point">
-              {station(ticket.originId, trip).name}
-            </span>
+            <span className="route-point">{station(ticket.originId, trip).name}</span>
             <span className="route-arrow">→</span>
-            <span className="route-point">
-              {station(ticket.destinationId, trip).name}
-            </span>
+            <span className="route-point">{station(ticket.destinationId, trip).name}</span>
           </div>
           <div className="ticket-meta-grid">
             <div className="meta-item">
@@ -78,28 +60,22 @@ export default function TicketCard({
             </div>
             <div className="meta-item">
               <span className="meta-label">Giờ xuất bến</span>
-              <span className="meta-val">
-                {dateTime(atStop(trip, ticket.originId))}
-              </span>
+              <span className="meta-val">{dateTime(atStop(trip, ticket.originId))}</span>
             </div>
             <div className="meta-item">
               <span className="meta-label">Điểm lên xe</span>
-              <span className="meta-val">
-                {station(ticket.originId, trip).name}
-              </span>
+              <span className="meta-val">{station(ticket.originId, trip).name}</span>
             </div>
             <div className="meta-item">
               <span className="meta-label">Tổng tiền đơn</span>
-              <span className="meta-val ticket-total">
-                {money(total)}
-              </span>
+              <span className="meta-val ticket-total">{money(total)}</span>
             </div>
           </div>
         </div>
         <div className="ticket-booking-count">
           <TicketCheck size={28} />
           <b>{tickets.length} vé cùng đơn</b>
-          <span>Xem QR riêng cho từng ghế phía dưới</span>
+          {upcoming && <span>Xem QR riêng cho từng ghế phía dưới</span>}
         </div>
       </div>
       <div className="booking-ticket-list">
@@ -117,10 +93,8 @@ export default function TicketCard({
               <button className="btn-action highlight" onClick={() => onDetail(item)}>
                 <FileText size={14} /> Chi tiết
               </button>
-              {completed ? (
-                <span className="ticket-row-status">
-                  {item.status === "CANCELLED" ? "Đã hủy" : "Đã sử dụng"}
-                </span>
+              {!upcoming ? (
+                <span className="ticket-row-status">{ticketJourneyLabel(item)}</span>
               ) : (
                 <button className="btn-action" onClick={() => onQr(item)}>
                   <QrCode size={14} /> QR lên xe
@@ -136,7 +110,7 @@ export default function TicketCard({
           {vehicle(trip).name}
         </div>
         <div className="action-btn-group">
-          {completed ? (
+          {!upcoming ? (
             <Link
               className="btn-action"
               to={`/?origin=${ticket.originId}&destination=${ticket.destinationId}&date=${localDate(1)}`}

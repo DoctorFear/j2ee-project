@@ -1,12 +1,15 @@
 // Phát hành và tra cứu vé thuộc tài khoản khách hàng
 package com.futa.booking.service;
 
+import com.futa.booking.client.TransportClient;
 import com.futa.booking.dto.*;
 import com.futa.booking.entity.*;
 import com.futa.booking.exception.BusinessException;
 import com.futa.booking.repository.*;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,11 +23,11 @@ public class TicketService {
   private final MailOutboxRepository outbox;
   private final BookingRepository bookings;
   private final PaymentRepository payments;
-  private final CatalogService catalog;
+  private final TransportClient transport;
+  private final TicketTripStatusRepository tripStatuses;
   private final tools.jackson.databind.ObjectMapper mapper;
 
   // Ghép vé đã mua với trạng thái chuyến và giữ dữ liệu vé khi Transport gián đoạn
-  @Transactional(readOnly = true)
   public List<TicketView> views(String userId) {
     var ownedTickets = mine(userId);
     if (ownedTickets.isEmpty()) {
@@ -32,38 +35,57 @@ public class TicketService {
     }
 
     var bookingIds = ownedTickets.stream().map(Ticket::getBookingId).distinct().toList();
-    var methods = payments.findByBookingIdIn(bookingIds).stream()
-        .collect(Collectors.toMap(Payment::getBookingId, Payment::getPaymentMethod));
-    var latest = new HashMap<String, String>();
-    try {
-      for (var trip : catalog.all()) latest.put(trip.code(), trip.status());
-    } catch (BusinessException unavailable) {
-    }
+    var bookingPayments = payments.findByBookingIdIn(bookingIds).stream()
+        .collect(Collectors.toMap(Payment::getBookingId, Function.identity()));
+    var tripCodes = ownedTickets.stream().map(Ticket::getTripCode).collect(Collectors.toSet());
+    var latest = latestTripStatuses(tripCodes);
     return ownedTickets.stream()
         .map(ticket -> view(
             ticket,
             latest.get(ticket.getTripCode()),
-            methods.getOrDefault(ticket.getBookingId(), PaymentMethod.UNKNOWN)))
+            bookingPayments.get(ticket.getBookingId())))
         .toList();
   }
 
   // Trả thông tin vé của đúng chủ sở hữu
-  @Transactional(readOnly = true)
   public TicketView detail(String code, String userId) {
     var ticket = owned(code, userId);
-    String status = null;
+    var latest = latestTripStatuses(Set.of(ticket.getTripCode()));
+    var payment = payments.findByBookingId(ticket.getBookingId()).orElse(null);
+    return view(ticket, latest.get(ticket.getTripCode()), payment);
+  }
+
+  private Map<String, TripStatus> latestTripStatuses(Set<String> tripCodes) {
+    var observedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    var observed = new HashMap<String, String>();
     try {
-      status = catalog.get(ticket.getTripCode()).status();
-    } catch (BusinessException unavailable) {
+      for (var trip : transport.list("trips")) {
+        String code = trip.path("code").asText("");
+        String status = trip.path("status").asText("");
+        if (tripCodes.contains(code) && !status.isBlank()) {
+          observed.put(code, status);
+        }
+      }
+    } catch (BusinessException error) {
+      // Vé vẫn dùng được dữ liệu đã xác minh trước đó khi Transport không trả danh sách.
     }
-    var method = payments.findByBookingId(ticket.getBookingId())
-        .map(Payment::getPaymentMethod)
-        .orElse(PaymentMethod.UNKNOWN);
-    return view(ticket, status, method);
+    if (!observed.isEmpty()) {
+      tripStatuses.saveObservations(observed, observedAt);
+    }
+    var saved = tripStatuses.findByTripCodes(tripCodes);
+    var latest = new HashMap<String, TripStatus>();
+    for (String code : tripCodes) {
+      var observation = saved.get(code);
+      latest.put(code, observation == null
+          ? new TripStatus("UNKNOWN", null, false)
+          : new TripStatus(
+              observation.status(), observation.observedAt(), observation.status().equals(observed.get(code))));
+    }
+    return latest;
   }
 
   // Đọc hành trình và giá vé đã chốt khi khách đặt chỗ
-  private TicketView view(Ticket ticket, String tripStatus, PaymentMethod method) {
+  private TicketView view(Ticket ticket, TripStatus tripStatus, Payment payment) {
     var booking = bookings.findById(ticket.getBookingId()).orElseThrow();
     var trip = mapper.readValue(booking.getTripSnapshot(), Journey.class);
     return new TicketView(
@@ -77,10 +99,14 @@ public class TicketService {
             booking.getContactName(), booking.getContactPhone(), booking.getContactEmail()),
         ticket.getFare(),
         java.math.BigDecimal.ZERO,
-        method,
-        "PAID".equals(ticket.getStatus()) && "COMPLETED".equals(tripStatus)
+        payment == null ? PaymentMethod.UNKNOWN : payment.getPaymentMethod(),
+        "PAID".equals(ticket.getStatus()) && "COMPLETED".equals(tripStatus.status())
             ? "COMPLETED"
             : ticket.getStatus(),
+        payment == null ? "UNKNOWN" : payment.getStatus(),
+        tripStatus.status(),
+        tripStatus.observedAt(),
+        tripStatus.verified(),
         ticket.getQrToken(),
         trip,
         booking.getPickupAt(),
@@ -90,7 +116,7 @@ public class TicketService {
   // Chỉ cấp mã xuất trình cho vé còn hiệu lực lên xe
   public Map<String, String> qr(String code, String userId) {
     var ticket = detail(code, userId);
-    if (!ticket.status().equals("PAID"))
+    if (!ticket.status().equals("PAID") || "CANCELLED".equals(ticket.tripStatus()))
       throw new BusinessException(
           HttpStatus.CONFLICT, "TICKET_NOT_VALID", "Vé không còn hiệu lực lên xe.");
     return Map.of("code", ticket.code(), "qrToken", ticket.qrToken());
@@ -134,4 +160,10 @@ public class TicketService {
                 new BusinessException(
                     HttpStatus.NOT_FOUND, "TICKET_NOT_FOUND", "Không tìm thấy vé của bạn."));
   }
+
+  private record TripStatus(
+      String status,
+      Instant observedAt,
+      boolean verified
+  ) {}
 }

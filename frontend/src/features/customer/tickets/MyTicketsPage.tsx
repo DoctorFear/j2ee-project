@@ -10,6 +10,7 @@ import TicketDetailModal from "./components/TicketDetailModal";
 import TicketQrModal from "./components/TicketQrModal";
 import { bookingApi, type CustomerTicket } from "@/features/customer/api/bookingApi";
 import type { Ticket } from "@/features/customer/types/ticket";
+import { isUpcomingTicket } from "@/features/customer/model/ticket";
 import "@/features/customer/tickets/tickets.css";
 
 // Ghép danh sách vé và các hộp thoại chi tiết, QR
@@ -17,6 +18,7 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
   const [tickets, setTickets] = useState<CustomerTicket[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(Date.now);
   const load = useCallback(
     () =>
       bookingApi
@@ -26,8 +28,11 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
           setError("");
         })
         .catch((error) => setError(error.message))
-        .finally(() => setLoading(false)),
-      [],
+        .finally(() => {
+          setLoading(false);
+          setNow(Date.now());
+        }),
+    []
   );
   useEffect(() => {
     load();
@@ -35,22 +40,22 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
     return () => clearInterval(timer);
   }, [load]);
   const [tab, setTab] = useState<"PAID" | "COMPLETED">("PAID");
-  const [modal, setModal] = useState<{ ticket: Ticket; qr: boolean } | null>(
-    null,
-  );
-  const currentTicket = tickets.find(
-    (ticket) => ticket.code === modal?.ticket.code,
-  );
-  const visibleTickets = tickets.filter((ticket) =>
-    tab === "PAID" ? ticket.status === "PAID" : ticket.status !== "PAID",
-  );
+  const [modal, setModal] = useState<{ ticket: Ticket; qr: boolean } | null>(null);
+  const currentTicket = tickets.find((ticket) => ticket.code === modal?.ticket.code);
+  const upcomingTickets: CustomerTicket[] = [];
+  const historyTickets: CustomerTicket[] = [];
+  for (const ticket of tickets) {
+    (isUpcomingTicket(ticket, now) ? upcomingTickets : historyTickets).push(ticket);
+  }
+  const visibleTickets = tab === "PAID" ? upcomingTickets : historyTickets;
   const bookingGroups = Array.from(
     visibleTickets
       .reduce((groups, ticket) => {
         const key = ticket.bookingId || ticket.code;
         groups.set(key, [...(groups.get(key) ?? []), ticket]);
-          return groups;}, new Map<string, CustomerTicket[]>)
-      .entries(),
+        return groups;
+      }, new Map<string, CustomerTicket[]>())
+      .entries()
   );
   return (
     <div className="tickets-page">
@@ -60,15 +65,10 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
         title="Danh sách vé của tôi"
         subtitle="Xem, quản lý và hiển thị mã QR lên xe cho các chuyến đã đặt."
       >
-        <span className="hero-chip">{tickets.filter((t) => t.status === "PAID").length} vé sắp đi</span>
+        <span className="hero-chip">{upcomingTickets.length} vé sắp đi</span>
       </PageHero>
       <div className="ticket-history-wrapper">
-        <TicketTabs
-          tab={tab}
-          onChange={setTab}
-          upcoming={tickets.filter((t) => t.status === "PAID").length}
-          history={tickets.filter((t) => t.status !== "PAID").length}
-        />
+        <TicketTabs tab={tab} onChange={setTab} upcoming={upcomingTickets.length} history={historyTickets.length} />
         {loading && <p role="status">Đang tải vé...</p>}
         {error && <p role="alert">{error}</p>}
         {!loading && !error && bookingGroups.length === 0 && (
@@ -76,24 +76,27 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
             <TicketIcon size={42} />
             <strong>{tab === "PAID" ? "Bạn chưa có vé sắp đi" : "Chưa có vé trong lịch sử"}</strong>
             <p>Tìm chuyến xe phù hợp và đặt vé chỉ trong vài bước.</p>
-            <Link to="/" className="ticket-empty-btn">Tìm chuyến xe</Link>
+            <Link to="/" className="ticket-empty-btn">
+              Tìm chuyến xe
+            </Link>
           </div>
         )}
         <div className="ticket-list">
           {bookingGroups.map(([bookingId, bookingTickets]) => (
-              <TicketCard
-                key={bookingId}
-                bookingId={bookingId}
-                tickets={bookingTickets}
-                onDetail={(ticket) => setModal({ ticket, qr: false })}
-                onQr={(ticket) => setModal({ ticket, qr: true })}
-              />
+            <TicketCard
+              key={bookingId}
+              bookingId={bookingId}
+              tickets={bookingTickets}
+              upcoming={tab === "PAID"}
+              onDetail={(ticket) => setModal({ ticket, qr: false })}
+              onQr={(ticket) => setModal({ ticket, qr: true })}
+            />
           ))}
         </div>
       </div>
       {modal &&
         currentTicket &&
-        (modal.qr && currentTicket.status === "PAID" ? (
+        (modal.qr && isUpcomingTicket(currentTicket, now) ? (
           <TicketQrModal
             ticket={currentTicket}
             onClose={() => {
@@ -105,6 +108,7 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
           <TicketDetailModal
             ticket={currentTicket}
             trip={currentTicket.trip}
+            now={now}
             onClose={() => {
               setModal(null);
               load();

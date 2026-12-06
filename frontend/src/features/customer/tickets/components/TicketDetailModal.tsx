@@ -1,15 +1,5 @@
 // Hộp thoại thông tin vé điện tử
-import {
-  Banknote,
-  BusFront,
-  Info,
-  LocateFixed,
-  MapPin,
-  Receipt,
-  TriangleAlert,
-  UserRound,
-  X,
-} from "lucide-react";
+import { Banknote, BusFront, Info, LocateFixed, MapPin, Receipt, TriangleAlert, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { bookingApi } from "@/features/customer/api/bookingApi";
 import type { RefundStatus } from "@/features/customer/types/order";
@@ -17,15 +7,28 @@ import Modal from "@/features/customer/components/Modal";
 import type { Ticket } from "@/features/customer/types/ticket";
 import type { Trip } from "@/features/customer/types/trip";
 import { atStop, station } from "@/features/customer/model/trip";
+import { ticketJourneyLabel, tripStatusNotice } from "@/features/customer/model/ticket";
 import { dateTime, money } from "@/lib/format";
+
+const paymentStatusLabels: Record<string, string> = {
+  SUCCESS: "Đã thanh toán",
+  PENDING: "Chờ thanh toán",
+  FAILED: "Thanh toán thất bại",
+  REVIEW_REQUIRED: "Cần đối soát",
+  CANCELLED: "Đã hủy thanh toán",
+  EXPIRED: "Đã hết hạn thanh toán",
+};
+
 // Hiển thị hành khách, điểm đón trả và các khoản thanh toán
 export default function TicketDetailModal({
   ticket,
   trip,
+  now,
   onClose,
 }: {
   ticket: Ticket;
   trip: Trip;
+  now: number;
   onClose: () => void;
 }) {
   const [refund, setRefund] = useState<RefundStatus | null>(null);
@@ -51,32 +54,20 @@ export default function TicketDetailModal({
   }, [ticket.code]);
   // Gửi yêu cầu hủy vé khi còn đủ năm tiếng trước giờ xe chạy
   async function cancel() {
-    if (
-      !window.confirm(
-        "Hủy vé này và hoàn toàn bộ tiền về phương thức thanh toán ban đầu?",
-      )
-    )
-      return;
+    if (!window.confirm("Hủy vé này và hoàn toàn bộ tiền về phương thức thanh toán ban đầu?")) return;
     setBusy(true);
     setRefundError("");
     try {
       setRefund(await bookingApi.cancel(ticket.code));
     } catch (error) {
-      setRefundError(
-        error instanceof Error ? error.message : "Không hủy được vé.",
-      );
+      setRefundError(error instanceof Error ? error.message : "Không hủy được vé.");
     } finally {
       setBusy(false);
     }
   }
-  const canCancel =
-    ticket.status === "PAID" &&
-    new Date(trip.departureAt).getTime() - Date.now() >= 5 * 3600000;
-  const pickupTime = dateTime(
-    new Date(
-      new Date(atStop(trip, ticket.originId)).getTime() - 900000,
-    ).toISOString(),
-  );
+  const canCancel = Date.parse(trip.departureAt) - now >= 5 * 3600000;
+  const statusNotice = tripStatusNotice(ticket);
+  const pickupTime = dateTime(new Date(new Date(atStop(trip, ticket.originId)).getTime() - 900000).toISOString());
   return (
     <Modal
       title="Thông tin chi tiết vé"
@@ -88,11 +79,7 @@ export default function TicketDetailModal({
             <Info size={19} />
             Thông tin chi tiết vé
           </h3>
-          <button
-            className="btn-close-modal"
-            aria-label="Đóng"
-            onClick={onClose}
-          >
+          <button className="btn-close-modal" aria-label="Đóng" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
@@ -104,13 +91,7 @@ export default function TicketDetailModal({
             <span className="ticket-code-label">MÃ VÉ</span>
             <span className="tb-code">{ticket.code}</span>
           </div>
-          <span className="tb-status">
-            {ticket.status === "CANCELLED"
-              ? "Đã hủy và hoàn tiền"
-              : ticket.status === "COMPLETED"
-                ? "Đã hoàn thành"
-                : "Mua vé thành công"}
-          </span>
+          <span className="tb-status">{ticketJourneyLabel(ticket)}</span>
         </div>
         <div className="detail-card-block">
           <div className="block-header-title">
@@ -133,8 +114,7 @@ export default function TicketDetailModal({
           </div>
           <div className="spam-notice-box">
             <TriangleAlert size={15} />
-            Quý khách vui lòng kiểm tra thêm thư rác/Spam trong trường hợp chưa
-            thấy email thông tin Vé ở Hộp thư đến.
+            Quý khách vui lòng kiểm tra thêm thư rác/Spam trong trường hợp chưa thấy email thông tin Vé ở Hộp thư đến.
           </div>
         </div>
         <div className="detail-card-block">
@@ -142,6 +122,7 @@ export default function TicketDetailModal({
             <BusFront size={17} />
             Thông tin lượt đi
           </div>
+          {statusNotice && <p>{statusNotice}</p>}
           <div className="info-grid-2">
             <div className="info-cell">
               <span className="c-label">Tuyến xe</span>
@@ -149,9 +130,7 @@ export default function TicketDetailModal({
             </div>
             <div className="info-cell">
               <span className="c-label">Thời gian khởi hành</span>
-              <span className="c-val">
-                {dateTime(atStop(trip, ticket.originId))}
-              </span>
+              <span className="c-val">{dateTime(atStop(trip, ticket.originId))}</span>
             </div>
             <div className="info-cell">
               <span className="c-label">Số lượng vé</span>
@@ -165,20 +144,13 @@ export default function TicketDetailModal({
           {[true, false].map((pickup) => (
             <div className="stop-point-row" key={String(pickup)}>
               <div className="stop-point-tag">
-                {pickup ? <MapPin size={15} /> : <LocateFixed size={15} />}{" "}
-                {pickup ? "Điểm lên xe" : "Điểm xuống xe"}
+                {pickup ? <MapPin size={15} /> : <LocateFixed size={15} />} {pickup ? "Điểm lên xe" : "Điểm xuống xe"}
               </div>
               <div className="stop-station-name">
-                {
-                  station(pickup ? ticket.originId : ticket.destinationId, trip)
-                    .name
-                }
+                {station(pickup ? ticket.originId : ticket.destinationId, trip).name}
               </div>
               <div className="stop-station-addr">
-                {
-                  station(pickup ? ticket.originId : ticket.destinationId, trip)
-                    .address
-                }
+                {station(pickup ? ticket.originId : ticket.destinationId, trip).address}
               </div>
               {pickup && (
                 <>
@@ -186,8 +158,7 @@ export default function TicketDetailModal({
                     Thời gian có mặt: <b>{pickupTime}</b>
                   </div>
                   <div className="stop-alert-box">
-                    Quý khách vui lòng có mặt tại Bến xe/VP{" "}
-                    {station(ticket.originId, trip).name} trước{" "}
+                    Quý khách vui lòng có mặt tại Bến xe/VP {station(ticket.originId, trip).name} trước{" "}
                     <b>{pickupTime}</b> để kiểm tra thông tin trước khi lên xe!
                   </div>
                 </>
@@ -215,7 +186,11 @@ export default function TicketDetailModal({
               MoMo
             </span>
           </div>
-          {ticket.status === "PAID" && (
+          <div className="price-calc-row">
+            <span>Trạng thái thanh toán</span>
+            <span className="p-val">{paymentStatusLabels[ticket.paymentStatus] ?? "Chưa xác định"}</span>
+          </div>
+          {(refund || (ticket.status === "PAID" && ticket.tripStatusVerified && ticket.tripStatus === "SCHEDULED")) && (
             <div className="price-calc-row">
               <span>Hủy và hoàn vé</span>
               {refund ? (
@@ -227,11 +202,7 @@ export default function TicketDetailModal({
                       : "Đang xử lý hoàn tiền"}
                 </span>
               ) : (
-                <button
-                  className="btn-action"
-                  disabled={!canCancel || busy}
-                  onClick={cancel}
-                >
+                <button className="btn-action" disabled={!canCancel || busy} onClick={cancel}>
                   {canCancel ? "Hủy vé và hoàn tiền" : "Đã quá hạn hủy vé"}
                 </button>
               )}
@@ -240,9 +211,7 @@ export default function TicketDetailModal({
           {refundError && <p role="alert">{refundError}</p>}
           <div className="price-calc-row">
             <b>Tổng tiền</b>
-            <span className="p-val final">
-              {money(ticket.fare + ticket.fee)}
-            </span>
+            <span className="p-val final">{money(ticket.fare + ticket.fee)}</span>
           </div>
         </div>
       </div>
