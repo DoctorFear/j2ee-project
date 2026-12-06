@@ -5,6 +5,7 @@ import com.futa.booking.client.TransportClient;
 import com.futa.booking.dto.Journey;
 import com.futa.booking.entity.PaymentMethod;
 import com.futa.booking.exception.BusinessException;
+import com.futa.booking.repository.MailOutboxRepository;
 import com.futa.booking.repository.PaymentRepository;
 import com.futa.booking.repository.SeatReservationRepository;
 import com.futa.booking.repository.TicketTripStatusRepository;
@@ -19,11 +20,18 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -50,9 +59,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "spring.datasource.url=jdbc:h2:mem:ticket_methods;MODE=MySQL;DB_CLOSE_DELAY=-1",
-    "spring.datasource.username=sa",
-    "spring.datasource.password=",
+    "spring.datasource.url=${FUTA_BOOKING_TEST_DB_URL:jdbc:h2:mem:ticket_methods;MODE=MySQL;DB_CLOSE_DELAY=-1}",
+    "spring.datasource.username=${FUTA_BOOKING_TEST_DB_USER:sa}",
+    "spring.datasource.password=${FUTA_BOOKING_TEST_DB_PASSWORD:}",
     "booking.seed.enabled=false",
     "booking.payos.client-id=test-client",
     "booking.payos.api-key=test-api",
@@ -73,6 +82,9 @@ class TicketApiTests {
 
     @Autowired
     private PaymentRepository payments;
+
+    @Autowired
+    private MailOutboxRepository outbox;
 
     @Autowired
     private SeatReservationRepository reservations;
@@ -97,6 +109,9 @@ class TicketApiTests {
 
     @MockitoSpyBean
     private TransportClient transport;
+
+    @MockitoSpyBean
+    private InventoryService inventory;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private String token;
@@ -187,6 +202,92 @@ class TicketApiTests {
         String paid = startPayment();
         request("POST", paid + "/simulate-pay", "", true, 200);
         assertThat(request("POST", path, "", false, 200, "booking-test-key").booleanValue()).isTrue();
+    }
+
+    @Test
+    void onlyOneConcurrentRequestCanHoldTheSameSeat() throws Exception {
+        var replies = concurrentRequests(6, index -> "/api/bookings/hold", index -> holdBody(List.of("A01")));
+
+        assertThat(replies).extracting(HttpResponse::statusCode)
+            .containsExactlyInAnyOrder(200, 409, 409, 409, 409, 409);
+        for (var reply : replies) {
+            if (reply.statusCode() == 409) {
+                assertThat(mapper.readTree(reply.body()).path("code").asText()).isEqualTo("SEAT_UNAVAILABLE");
+            }
+        }
+        assertThat(reservations.findByTripCode(catalog.all().getFirst().code())).hasSize(1);
+    }
+
+    @Test
+    void concurrentRequestsForDifferentSeatsBothSucceed() throws Exception {
+        var replies = concurrentRequests(2, index -> "/api/bookings/hold",
+            index -> holdBody(List.of(index == 0 ? "A01" : "A02")));
+
+        assertThat(replies).extracting(HttpResponse::statusCode).containsOnly(200);
+        assertThat(reservations.findByTripCode(catalog.all().getFirst().code()))
+            .extracting(seat -> seat.getSeatCode())
+            .containsExactlyInAnyOrder("A01", "A02");
+    }
+
+    @Test
+    void concurrentCheckoutRequestsReturnTheSamePaymentLink() throws Exception {
+        String path = holdSeats(List.of("A01"));
+        awaitBeforeAcquiringInventoryLock(3);
+
+        var replies = concurrentRequests(3, index -> path + "/pay", index -> "");
+
+        assertThat(replies).extracting(HttpResponse::statusCode).containsOnly(200);
+        assertThat(replies).extracting(HttpResponse::body).containsOnly(replies.getFirst().body());
+        verify(payOS).create(any(), anyLong());
+    }
+
+    @Test
+    void concurrentConfirmationsIssueOneTicketPerSeat() throws Exception {
+        String path = startPayment(List.of("A01", "A02"));
+        awaitBeforeAcquiringInventoryLock(3);
+
+        var replies = concurrentRequests(3, index -> path + "/simulate-pay", index -> "");
+
+        assertThat(replies).extracting(HttpResponse::statusCode).containsOnly(200);
+        for (var reply : replies) {
+            assertThat(mapper.readTree(reply.body()).path("data").path("status").asText()).isEqualTo("PAID");
+        }
+        assertThat(request("GET", "/api/tickets/my", "", true, 200)).hasSize(2);
+        assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("SUCCESS");
+        assertThat(reservations.findByBookingId(bookingId(path))).hasSize(2)
+            .allSatisfy(seat -> assertThat(seat.getStatus()).isEqualTo("SOLD"));
+        assertThat(outbox.existsById(bookingId(path))).isTrue();
+    }
+
+    private void awaitBeforeAcquiringInventoryLock(int count) {
+        String tripCode = catalog.all().getFirst().code();
+        var beforeInventoryLock = new CyclicBarrier(count);
+        doAnswer(invocation -> {
+            beforeInventoryLock.await(10, TimeUnit.SECONDS);
+            return invocation.callRealMethod();
+        }).when(inventory).lock(tripCode);
+    }
+
+    private List<HttpResponse<String>> concurrentRequests(
+        int count, IntFunction<String> path, IntFunction<String> body
+    ) throws Exception {
+        var ready = new CyclicBarrier(count);
+        try (var executor = Executors.newFixedThreadPool(count)) {
+            var pending = new ArrayList<Future<HttpResponse<String>>>();
+            for (int i = 0; i < count; i++) {
+                String requestPath = path.apply(i);
+                String requestBody = body.apply(i);
+                pending.add(executor.submit(() -> {
+                    ready.await(10, TimeUnit.SECONDS);
+                    return send("POST", requestPath, requestBody, true, null);
+                }));
+            }
+            var replies = new ArrayList<HttpResponse<String>>();
+            for (var future : pending) {
+                replies.add(future.get(30, TimeUnit.SECONDS));
+            }
+            return replies;
+        }
     }
 
     private void confirmPayOS(String bookingId) throws Exception {
@@ -372,17 +473,27 @@ class TicketApiTests {
     }
 
     private String startPayment(List<String> seatCodes) throws Exception {
+        String bookingPath = holdSeats(seatCodes);
+        request("POST", bookingPath + "/pay", "", true, 200);
+        assertThat(payments.findByBookingId(bookingId(bookingPath)).orElseThrow().getPaymentMethod())
+            .isEqualTo(PaymentMethod.PAYOS);
+        return bookingPath;
+    }
+
+    private String holdSeats(List<String> seatCodes) throws Exception {
+        String bookingId = request("POST", "/api/bookings/hold", holdBody(seatCodes), true, 200)
+            .path("id").asText();
+        return "/api/bookings/" + bookingId;
+    }
+
+    private String holdBody(List<String> seatCodes) {
         var hold = mapper.createObjectNode()
             .put("tripCode", catalog.all().getFirst().code())
             .put("originId", "ORIGIN").put("destinationId", "DESTINATION")
             .put("name", "Test Passenger").put("phone", "0900000000").put("email", "passenger@example.test");
         var seats = hold.putArray("seatCodes");
         seatCodes.forEach(seats::add);
-        String bookingId = request("POST", "/api/bookings/hold", hold.toString(), true, 200).path("id").asText();
-        String bookingPath = "/api/bookings/" + bookingId;
-        request("POST", bookingPath + "/pay", "", true, 200);
-        assertThat(payments.findByBookingId(bookingId).orElseThrow().getPaymentMethod()).isEqualTo(PaymentMethod.PAYOS);
-        return bookingPath;
+        return hold.toString();
     }
 
     private String bookingId(String path) {
@@ -415,7 +526,16 @@ class TicketApiTests {
     private JsonNode request(
         String method, String path, String body, boolean member, int status, String internalKey
     ) throws Exception {
+        var reply = send(method, path, body, member, internalKey);
+        assertThat(reply.statusCode()).as("%s %s (%s)", method, path, reply.body()).isEqualTo(status);
+        return reply.body().isEmpty() ? mapper.missingNode() : mapper.readTree(reply.body()).path("data");
+    }
+
+    private HttpResponse<String> send(
+        String method, String path, String body, boolean member, String internalKey
+    ) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .timeout(Duration.ofSeconds(20))
             .header("Content-Type", "application/json")
             .method(method, HttpRequest.BodyPublishers.ofString(body));
         if (member) {
@@ -424,8 +544,6 @@ class TicketApiTests {
         if (internalKey != null) {
             builder.header("X-Internal-Key", internalKey);
         }
-        var reply = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(reply.statusCode()).as("%s %s (%s)", method, path, reply.body()).isEqualTo(status);
-        return reply.body().isEmpty() ? mapper.missingNode() : mapper.readTree(reply.body()).path("data");
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 }

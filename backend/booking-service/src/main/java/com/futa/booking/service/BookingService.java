@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -107,7 +108,7 @@ public class BookingService {
   }
 
   // Chỉ nhả ghế chưa thanh toán của chính người đặt và đồng bộ hủy link thanh toán PayOS
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public void release(String id, String userId) {
     var before = owned(id, userId);
     inventory.lock(before.getTripCode());
@@ -132,7 +133,7 @@ public class BookingService {
   }
 
   // Cập nhật trạng thái đơn và nhả ghế theo thời gian máy chủ khi phiên hết hạn
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public void expire(String id) {
     var before = bookings.findById(id).orElseThrow();
     inventory.lock(before.getTripCode());

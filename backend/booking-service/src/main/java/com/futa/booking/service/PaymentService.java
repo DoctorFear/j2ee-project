@@ -12,12 +12,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
+// Các lượt chờ khóa kho phải đọc được giao dịch vừa hoàn tất.
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class PaymentService {
   private final BookingRepository bookings;
   private final PaymentRepository payments;
@@ -29,7 +32,7 @@ public class PaymentService {
   private final jakarta.persistence.EntityManager entityManager;
 
   // Khởi tạo phiên thanh toán PayOS VietQR
-  @Transactional(noRollbackFor = BusinessException.class)
+  @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BusinessException.class)
   public Payment start(String bookingId, String userId) {
     Booking before =
             bookings
@@ -83,7 +86,6 @@ public class PaymentService {
   }
 
   // Đối chiếu trực tiếp với PayOS khi Webhook chưa về
-  @Transactional
   public void reconcile(String id) {
     var payment = payments.findById(id).orElseThrow();
     if (!payment.getStatus().equals("PENDING")) return;
@@ -116,7 +118,6 @@ public class PaymentService {
   }
 
   // Giả lập thanh toán thành công trong môi trường test mà không cần chuyển tiền thật
-  @Transactional
   public Booking simulateSuccess(String bookingId, String userId) {
     var owned = bookings
         .findById(bookingId)
@@ -178,7 +179,6 @@ public class PaymentService {
   }
 
   // Tiếp nhận và xử lý Webhook từ PayOS
-  @Transactional
   public void notifyPayOS(JsonNode body) {
     if (body == null) {
       return;

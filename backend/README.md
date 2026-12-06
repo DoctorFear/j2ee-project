@@ -86,6 +86,14 @@ Xem cách kết nối trong [README của Transport](transport-service/README.md
 Booking Service cần cấu hình MySQL trong `application-local.yml` để chạy với
 profile `local`.
 
+### Kiểm thử đồng thời của Booking trên MySQL
+
+`TicketApiTests` mặc định dùng H2. Để kiểm tra hành vi khóa của MySQL, đặt `FUTA_BOOKING_TEST_DB_URL`, `FUTA_BOOKING_TEST_DB_USER` và `FUTA_BOOKING_TEST_DB_PASSWORD` trỏ tới một schema MySQL thử nghiệm riêng. Flyway tạo schema và bộ test ghi đơn, ghế và vé thử. Chạy từ thư mục `backend`.
+
+```shell
+mvn -pl booking-service -am -Dtest=TicketApiTests -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
 ## Kiểm tra JWT qua HTTP
 
 Chạy [kịch bản JWT](scripts/test-jwt-security.py) trên stack thử riêng có seed Auth, Transport và Booking. Dùng ID của `member1` trong `BOOKING_SEED_USER_ID` để tạo vé mẫu. Đặt mật khẩu tài khoản thử trong `FUTA_TEST_ADMIN_PASSWORD`, `FUTA_TEST_MEMBER1_PASSWORD`, `FUTA_TEST_MEMBER2_PASSWORD`, `FUTA_TEST_DRIVER_PASSWORD` và đặt khóa nội bộ trong `BOOKING_INTERNAL_KEY`. Kịch bản đăng nhập, gia hạn, đăng xuất và soát rồi hoàn tác một vé mẫu.
