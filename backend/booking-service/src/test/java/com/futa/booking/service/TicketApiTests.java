@@ -6,6 +6,7 @@ import com.futa.booking.dto.Journey;
 import com.futa.booking.entity.PaymentMethod;
 import com.futa.booking.exception.BusinessException;
 import com.futa.booking.repository.PaymentRepository;
+import com.futa.booking.repository.SeatReservationRepository;
 import com.futa.booking.repository.TicketTripStatusRepository;
 import com.futa.booking.scheduler.BookingJobs;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -41,8 +42,11 @@ import vn.payos.model.webhooks.WebhookData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -70,10 +74,16 @@ class TicketApiTests {
     private PaymentRepository payments;
 
     @Autowired
+    private SeatReservationRepository reservations;
+
+    @Autowired
     private TicketTripStatusRepository tripStatuses;
 
     @Autowired
     private PaymentService paymentService;
+
+    @Autowired
+    private RefundService refundService;
 
     @MockitoBean
     private CatalogService catalog;
@@ -108,12 +118,14 @@ class TicketApiTests {
 
         String tripCode = "TRIP-" + userId;
         var trip = new Journey(
-            tripCode, "Tuyến kiểm thử", Instant.now().plusSeconds(3600), Instant.now().plusSeconds(7200),
+            tripCode, "Tuyến kiểm thử", Instant.now().plusSeconds(21600), Instant.now().plusSeconds(25200),
             "SCHEDULED", "OPEN", BigDecimal.valueOf(AMOUNT),
             List.of(
                 new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false),
                 new Journey.Stop("DESTINATION", 2, BigDecimal.TEN, 60, true, false, true)),
-            List.of(), new Journey.Vehicle("BUS", "Xe kiểm thử", List.of(new Journey.Seat("A01", "A", 1, "front"))),
+            List.of(), new Journey.Vehicle("BUS", "Xe kiểm thử", List.of(
+                new Journey.Seat("A01", "A", 1, "front"),
+                new Journey.Seat("A02", "A", 1, "front"))),
             List.of(), List.of(), true);
         when(catalog.get(tripCode)).thenReturn(trip);
         when(catalog.all()).thenReturn(List.of(trip));
@@ -125,7 +137,12 @@ class TicketApiTests {
     @Test
     void returnsPayOSAfterSignedCallbackAndPreservesItOnRetry() throws Exception {
         String bookingPath = startPayment();
-        String bookingId = bookingPath.substring(bookingPath.lastIndexOf('/') + 1);
+        confirmPayOS(bookingId(bookingPath));
+        request("POST", bookingPath + "/simulate-pay", "", true, 200);
+        assertPaidTicket(bookingPath, PaymentMethod.PAYOS);
+    }
+
+    private void confirmPayOS(String bookingId) throws Exception {
         long orderCode = Long.parseLong(payments.findByBookingId(bookingId).orElseThrow().getRequestId());
         var data = mapper.createObjectNode()
             .put("orderCode", orderCode).put("amount", AMOUNT).put("description", "Test booking")
@@ -138,8 +155,6 @@ class TicketApiTests {
         callback.set("data", data);
 
         request("POST", "/api/bookings/payments/payos/webhook", callback.toString(), false, 204);
-        request("POST", bookingPath + "/simulate-pay", "", true, 200);
-        assertPaidTicket(bookingPath, PaymentMethod.PAYOS);
     }
 
     @Test
@@ -158,6 +173,77 @@ class TicketApiTests {
 
         payments.deleteById("PAY-" + bookingPath.substring(bookingPath.lastIndexOf('/') + 1));
         assertPaidTicket(bookingPath, PaymentMethod.UNKNOWN);
+    }
+
+    @Test
+    void keepsPayOSTicketAndSoldSeatWhenRefundNeedsReview() throws Exception {
+        String bookingPath = startPayment();
+        String bookingId = bookingId(bookingPath);
+        confirmPayOS(bookingId);
+
+        var ticket = request("GET", "/api/tickets/my", "", true, 200).get(0);
+        assertThat(ticket.path("paymentMethod").asText()).isEqualTo("PAYOS");
+        String code = ticket.path("code").asText();
+        String path = "/api/tickets/" + code;
+        assertThat(request("POST", path + "/cancel", "", true, 200).path("status").asText())
+            .isEqualTo("PENDING");
+        refundService.process(code);
+
+        var refund = request("GET", path + "/refund", "", true, 200);
+        assertThat(refund.path("status").asText()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(refund.path("providerTxnId").isNull()).isTrue();
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAID");
+        assertThat(reservations.findByBookingIdAndSeatCodeAndStatus(bookingId, "A01", "SOLD")).isPresent();
+        assertThat(payments.findByBookingId(bookingId).orElseThrow().getStatus()).isEqualTo("SUCCESS");
+        request("GET", path + "/qr", "", true, 200);
+        verify(payOS, never()).cancelPaymentLink(anyLong(), anyString());
+    }
+
+    @Test
+    void simulatedRefundCancelsOnlyItsTicketAndReleasesOnlyItsSeat() throws Exception {
+        String bookingPath = startPayment(List.of("A01", "A02"));
+        String bookingId = bookingId(bookingPath);
+        request("POST", bookingPath + "/simulate-pay", "", true, 200);
+        var tickets = request("GET", "/api/tickets/my", "", true, 200);
+        String code = ticketCode(tickets, "A01");
+        String otherCode = ticketCode(tickets, "A02");
+        String path = "/api/tickets/" + code;
+        assertThat(request("POST", path + "/cancel", "", true, 200).path("status").asText())
+            .isEqualTo("PENDING");
+        assertThat(reservations.findByBookingId(bookingId)).hasSize(2);
+
+        refundService.process(code);
+        refundService.process(code);
+        var refund = request("GET", path + "/refund", "", true, 200);
+        assertThat(refund.path("status").asText()).isEqualTo("SUCCESS");
+        assertThat(refund.path("providerTxnId").isNull()).isTrue();
+        assertThat(refund.path("attempts").asInt()).isEqualTo(1);
+        assertThat(request("POST", path + "/cancel", "", true, 200)).isEqualTo(refund);
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("CANCELLED");
+        request("GET", path + "/qr", "", true, 409);
+        request("GET", "/api/tickets/" + otherCode + "/qr", "", true, 200);
+        assertThat(reservations.findByBookingId(bookingId))
+            .singleElement()
+            .satisfies(seat -> {
+                assertThat(seat.getSeatCode()).isEqualTo("A02");
+                assertThat(seat.getStatus()).isEqualTo("SOLD");
+            });
+        verify(payOS, never()).cancelPaymentLink(anyLong(), anyString());
+    }
+
+    @Test
+    void doesNotCompleteSimulatedRefundWithoutItsSoldSeat() throws Exception {
+        String bookingPath = startPayment();
+        request("POST", bookingPath + "/simulate-pay", "", true, 200);
+        String code = request("GET", "/api/tickets/my", "", true, 200).get(0).path("code").asText();
+        String path = "/api/tickets/" + code;
+        request("POST", path + "/cancel", "", true, 200);
+        reservations.deleteAll(reservations.findByBookingId(bookingId(bookingPath)));
+
+        refundService.process(code);
+        assertThat(request("GET", path + "/refund", "", true, 200).path("status").asText())
+            .isEqualTo("REVIEW_REQUIRED");
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAID");
     }
 
     @Test
@@ -231,16 +317,34 @@ class TicketApiTests {
     }
 
     private String startPayment() throws Exception {
+        return startPayment(List.of("A01"));
+    }
+
+    private String startPayment(List<String> seatCodes) throws Exception {
         var hold = mapper.createObjectNode()
             .put("tripCode", catalog.all().getFirst().code())
             .put("originId", "ORIGIN").put("destinationId", "DESTINATION")
             .put("name", "Test Passenger").put("phone", "0900000000").put("email", "passenger@example.test");
-        hold.putArray("seatCodes").add("A01");
+        var seats = hold.putArray("seatCodes");
+        seatCodes.forEach(seats::add);
         String bookingId = request("POST", "/api/bookings/hold", hold.toString(), true, 200).path("id").asText();
         String bookingPath = "/api/bookings/" + bookingId;
         request("POST", bookingPath + "/pay", "", true, 200);
         assertThat(payments.findByBookingId(bookingId).orElseThrow().getPaymentMethod()).isEqualTo(PaymentMethod.PAYOS);
         return bookingPath;
+    }
+
+    private String bookingId(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    private String ticketCode(JsonNode tickets, String seatCode) {
+        for (var ticket : tickets) {
+            if (ticket.path("seatCode").asText().equals(seatCode)) {
+                return ticket.path("code").asText();
+            }
+        }
+        throw new AssertionError("Missing ticket for " + seatCode);
     }
 
     private void assertPaidTicket(String bookingPath, PaymentMethod method) throws Exception {

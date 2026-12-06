@@ -18,6 +18,13 @@ const paymentStatusLabels: Record<string, string> = {
   CANCELLED: "Đã hủy thanh toán",
   EXPIRED: "Đã hết hạn thanh toán",
 };
+const paymentMethodLabels: Record<Ticket["paymentMethod"], string> = {
+  PAYOS: "VietQR / PayOS",
+  MOMO: "MoMo",
+  SIMULATED: "Thanh toán giả lập",
+  SEED: "Dữ liệu mẫu",
+  UNKNOWN: "Chưa xác định",
+};
 
 // Hiển thị hành khách, điểm đón trả và các khoản thanh toán
 export default function TicketDetailModal({
@@ -34,6 +41,7 @@ export default function TicketDetailModal({
   const [refund, setRefund] = useState<RefundStatus | null>(null);
   const [refundError, setRefundError] = useState("");
   const [busy, setBusy] = useState(false);
+  const simulatedPayment = ticket.paymentMethod === "SIMULATED";
   useEffect(() => {
     let active = true;
     const load = () =>
@@ -54,7 +62,8 @@ export default function TicketDetailModal({
   }, [ticket.code]);
   // Gửi yêu cầu hủy vé khi còn đủ năm tiếng trước giờ xe chạy
   async function cancel() {
-    if (!window.confirm("Hủy vé này và hoàn toàn bộ tiền về phương thức thanh toán ban đầu?")) return;
+    const message = simulatedPayment ? "Hủy vé và hoàn tiền mô phỏng?" : "Gửi yêu cầu hủy vé và hoàn tiền để đối soát?";
+    if (!window.confirm(message)) return;
     setBusy(true);
     setRefundError("");
     try {
@@ -183,7 +192,7 @@ export default function TicketDetailModal({
             <span>Thanh toán với</span>
             <span className="p-val">
               <Banknote size={14} />
-              MoMo
+              {paymentMethodLabels[ticket.paymentMethod]}
             </span>
           </div>
           <div className="price-calc-row">
@@ -196,9 +205,11 @@ export default function TicketDetailModal({
               {refund ? (
                 <span className="p-val">
                   {refund.status === "SUCCESS"
-                    ? "Đã hoàn tiền"
+                    ? simulatedPayment
+                      ? "Đã hoàn tiền mô phỏng"
+                      : "Đã hoàn tiền"
                     : refund.status === "REVIEW_REQUIRED"
-                      ? "Cần đối soát hoàn tiền"
+                      ? "Cần đối soát hoàn tiền. Vé chưa bị hủy."
                       : "Đang xử lý hoàn tiền"}
                 </span>
               ) : (

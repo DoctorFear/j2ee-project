@@ -1,18 +1,16 @@
 // Xử lý hủy vé trước giờ xuất bến năm tiếng và hoàn tiền
 package com.futa.booking.service;
 
-import com.futa.booking.client.PayOSClient;
+import com.futa.booking.entity.PaymentMethod;
 import com.futa.booking.entity.Refund;
 import com.futa.booking.exception.BusinessException;
 import com.futa.booking.repository.*;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RefundService {
@@ -22,8 +20,6 @@ public class RefundService {
   private final PaymentRepository payments;
   private final SeatReservationRepository seats;
   private final InventoryService inventory;
-  // Thay thế MomoClient bằng PayOSClient
-  private final PayOSClient payOSClient;
   private final CatalogService catalog;
   private final jakarta.persistence.EntityManager entityManager;
 
@@ -33,7 +29,10 @@ public class RefundService {
     var ticket = ticketService.owned(code, userId);
     inventory.lock(ticket.getTripCode());
     entityManager.refresh(ticket, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-    if (refunds.existsById(code)) return refunds.findById(code).orElseThrow();
+    var existing = refunds.findById(code);
+    if (existing.isPresent()) {
+      return existing.get();
+    }
     var trip = catalog.get(ticket.getTripCode());
     if (!ticket.getStatus().equals("PAID")
             || !trip.status().equals("SCHEDULED")
@@ -43,14 +42,16 @@ public class RefundService {
               "CANCELLATION_CLOSED",
               "Chỉ được hủy và hoàn vé khi còn ít nhất 5 tiếng trước giờ xe khởi hành.");
     // Vé khởi tạo không có giao dịch PayOS thực tế để yêu cầu hoàn tiền
-    var originalPayment = payments.findByBookingId(ticket.getBookingId()).orElseThrow();
-    if (originalPayment.getProviderTxnId() != null
-            && originalPayment.getProviderTxnId().startsWith("SEED-"))
+    boolean seedPayment = payments.findByBookingId(ticket.getBookingId())
+        .map(payment -> payment.getPaymentMethod() == PaymentMethod.SEED
+            || (payment.getProviderTxnId() != null && payment.getProviderTxnId().startsWith("SEED-")))
+        .orElse(false);
+    if (seedPayment) {
       throw new BusinessException(
-              HttpStatus.CONFLICT,
-              "SEED_PAYMENT",
-              "Vé khởi tạo không có giao dịch PayOS thực tế để hoàn tiền. Vui lòng đặt và thanh toán vé"
-                      + " mới để kiểm tra hoàn tiền.");
+          HttpStatus.CONFLICT,
+          "SEED_PAYMENT",
+          "Vé mẫu không hỗ trợ hoàn tiền. Hãy đặt vé mới và thanh toán giả lập để kiểm tra.");
+    }
     var refund = new Refund();
     refund.setTicketCode(code);
     refund.setStatus("PENDING");
@@ -65,7 +66,7 @@ public class RefundService {
     return refunds.findById(code).orElse(null);
   }
 
-  // Chỉ trả lại ghế khi cổng thanh toán xác nhận hoàn tiền / hủy liên kết thành công
+  // Hoàn vé mô phỏng trong cùng giao dịch với việc hủy vé và trả ghế
   @Transactional
   public void process(String code) {
     var ticket = tickets.findById(code).orElseThrow();
@@ -73,30 +74,29 @@ public class RefundService {
     var refund = refunds.findById(code).orElseThrow();
     entityManager.refresh(ticket, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     entityManager.refresh(refund, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-    if (!refund.getStatus().equals("PENDING")) return;
-    var payment = payments.findByBookingId(ticket.getBookingId()).orElseThrow();
-    try {
-      // Lấy orderCode dạng số đã dùng khi tạo link thanh toán PayOS (lưu trong requestId)
-      long orderCode = Long.parseLong(payment.getRequestId());
-
-      // Gọi hủy link thanh toán hoặc xác nhận hủy qua PayOS
-      boolean cancelled = payOSClient.cancelPaymentLink(orderCode, "Khach hang yeu cau huy ve: " + code);
-      if (cancelled) {
-        refund.setStatus("SUCCESS");
-        refund.setProviderTxnId("PAYOS-REF-" + code);
-        ticket.setStatus("CANCELLED");
-        var reservation =
-                seats.findByBookingId(ticket.getBookingId()).stream()
-                        .filter(s -> s.getSeatCode().equals(ticket.getSeatCode()))
-                        .toList();
-        seats.deleteAll(reservation);
-        return;
-      }
-    } catch (Exception e) {
-      log.warn("Xử lý hoàn tiền thất bại, ticket={}: {}", code, e.getMessage());
+    if (!refund.getStatus().equals("PENDING")) {
+      return;
     }
     refund.setAttempts(refund.getAttempts() + 1);
-    refund.setNextAttemptAt(Instant.now().plusSeconds(60));
-    if (refund.getAttempts() >= 10) refund.setStatus("REVIEW_REQUIRED");
+
+    boolean simulatedPayment = payments.findByBookingId(ticket.getBookingId())
+        .filter(payment -> "SUCCESS".equals(payment.getStatus()))
+        .map(payment -> payment.getPaymentMethod() == PaymentMethod.SIMULATED)
+        .orElse(false);
+    if (!simulatedPayment || !"PAID".equals(ticket.getStatus())) {
+      refund.setStatus("REVIEW_REQUIRED");
+      return;
+    }
+
+    var reservation = seats.findByBookingIdAndSeatCodeAndStatus(
+        ticket.getBookingId(), ticket.getSeatCode(), "SOLD");
+    if (reservation.isEmpty()) {
+      refund.setStatus("REVIEW_REQUIRED");
+      return;
+    }
+
+    seats.delete(reservation.get());
+    ticket.setStatus("CANCELLED");
+    refund.setStatus("SUCCESS");
   }
 }

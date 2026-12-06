@@ -15,6 +15,7 @@ import tools.jackson.databind.JsonNode;
 import vn.payos.PayOS;
 import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
 import vn.payos.model.v2.paymentRequests.PaymentLinkItem;
+import vn.payos.model.v2.paymentRequests.PaymentLinkStatus;
 
 @Slf4j
 @Component
@@ -118,15 +119,18 @@ public class PayOSClient {
     }
   }
 
-  // Hủy, Hoàn tiền
+  // Hủy link dùng cho đơn chưa thanh toán
   public boolean cancelPaymentLink(long orderCode, String reason) {
-    if (payOS == null) return true;
+    if (payOS == null) {
+      return false;
+    }
     try {
-      payOS.paymentRequests().cancel(orderCode, reason);
-      return true;
+      var link = payOS.paymentRequests().cancel(orderCode, reason);
+      return link != null && link.getStatus() == PaymentLinkStatus.CANCELLED;
     } catch (Exception e) {
-      log.warn("PayOS hủy link thanh toán không thành công, orderCode={}: {}", orderCode, e.getMessage());
-      return true; // Chấp nhận hủy thành công đối với môi trường sandbox/hoàn tiền thủ công
+      log.warn("PayOS hủy link thanh toán không thành công, orderCode={}: {}",
+          orderCode, e.getClass().getSimpleName());
+      return false;
     }
   }
 

@@ -66,7 +66,7 @@ public class PaymentService {
       payment.setQrCodeUrl(result.qrCode());
     } catch (Exception e) {
       // Nếu bị trùng mã đơn cũ trên PayOS hoặc lỗi chữ ký lượt trước, sinh orderCode mới và thử lại
-      // Hủy link của mã cũ (nếu đã lỡ được tạo) để không còn link mồ côi mà khách vẫn thanh toán được
+      // Thử hủy link của mã cũ trước khi tạo lại
       payOSClient.cancelPaymentLink(orderCode, "Tạo lại mã thanh toán");
       long newOrderCode = System.currentTimeMillis();
       payment.setRequestId(String.valueOf(newOrderCode));

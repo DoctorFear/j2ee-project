@@ -73,7 +73,7 @@ Công nghệ và kiến trúc tuân theo tài liệu `cau_truc_thu_muc_FUTA.docx
 - Chọn ghế theo cấu hình xe, tối đa 5 ghế mỗi đơn; nhập thông tin liên hệ và điểm đón/trả.
 - Giữ chỗ 10 phút, thanh toán PayOS, nhận vé điện tử và email xác nhận.
 - Quản lý vé sắp khởi hành/lịch sử, xem chi tiết, xuất trình QR và đặt lại tuyến.
-- Hủy và hoàn toàn bộ tiền vé qua PayOS khi còn ít nhất 5 tiếng trước giờ xe khởi hành tại bến đầu tuyến. Chỉ hủy vé và trả lại ghế sau khi PayOS xác nhận hoàn tiền thành công.
+- Chủ vé có thể gửi yêu cầu hoàn toàn bộ tiền vé khi còn ít nhất 5 tiếng trước giờ xe khởi hành tại bến đầu tuyến. Với giao dịch PayOS, Booking giữ vé và ghế trong lúc chờ đối soát. Luồng demo hoàn tiền cho vé đã thanh toán giả lập.
 - Khứ hồi tìm theo hai chiều và đặt vé từng lượt. Đón/trả tại các trạm hợp lệ của Transport; trung chuyển được bổ sung khi có danh mục khu vực phục vụ.
 
 ### Quản trị và điều phối
@@ -315,6 +315,7 @@ Có thể dùng Maven Wrapper trong từng service nếu không cài Maven riên
 | `POST /bookings/hold` | Member giữ tối đa 5 ghế trong tối đa 600 giây và không vượt giờ đón |
 | `GET /bookings/{id}`, `DELETE /bookings/{id}/hold` | Chủ đơn tra cứu hoặc nhả ghế chưa thanh toán |
 | `POST /bookings/{id}/pay` | Chủ đơn tạo hoặc lấy lại phiên PayOS |
+| `POST /bookings/{id}/simulate-pay` | Chủ đơn xác nhận thanh toán giả lập để kiểm thử và demo |
 | `POST /bookings/payments/payos/webhook` | Callback PayOS, Booking xác minh chữ ký và số tiền |
 | `GET /tickets/my`, `GET /tickets/{code}`, `GET /tickets/{code}/qr` | Chủ vé xem danh sách, thông tin và mã QR |
 | `POST /tickets/{code}/cancel`, `GET /tickets/{code}/refund` | Chủ vé yêu cầu hủy hoặc tra cứu kết quả hoàn tiền |
@@ -356,7 +357,7 @@ Các trang khách hàng gọi `src/features/customer/api/bookingApi.ts` qua HTTP
 - Transport dùng lại mã chuyến cố định `SEED-01` đến `SEED-20` và cập nhật ngày/giờ theo ngày Việt Nam mỗi lần khởi động; không tích lũy một bộ chuyến mới theo ngày. Booking xóa và tạo lại riêng các booking/vé/payment/refund seed có mã `SEED-...` khi khởi tạo; dữ liệu booking thật không thuộc các mã này.
 - Lịch kiểm tra chính: TP. Hồ Chí Minh → Bình Định hôm nay có chuyến sau khoảng 2 và 7 tiếng tính từ lần seed đầu; ngày mai có 6 chuyến mở bán theo chiều đi và 2 chuyến chiều về. Các tuyến Nha Trang, Đà Lạt, Đà Nẵng nằm ở hai ngày tới. Ngày/giờ đã lưu không tự kéo dài khi khởi động lại.
 - `member1` / `Member@123` có 8 vé sắp đi, 3 vé chuyến hoàn thành và 2 vé đã hủy/hoàn ngay sau lần seed đầu. Mỗi ghế là một vé, một booking có thể chứa nhiều vé.
-- Vé seed không gửi email, không gọi PayOS và không tạo giao dịch thật; payment/refund của chúng chỉ là bản ghi giả trạng thái thành công. Dùng booking mới để kiểm tra thanh toán/hoàn tiền PayOS; không yêu cầu hoàn tiền cho vé seed.
+- Vé seed không gửi email và không gọi PayOS. Giao dịch thanh toán và hoàn tiền của vé seed là dữ liệu mẫu. Để kiểm tra hoàn vé demo, tạo đơn mới và dùng nút thanh toán giả lập. [Luồng mô phỏng thanh toán và hoàn vé](backend/README.md#kiểm-tra-thanh-toán-và-hoàn-vé-local)
 - Seeder Java chỉ chạy ở profile `local`. Tắt bằng `futa.seed.enabled=false` ở Transport và `booking.seed.enabled=false` ở Booking. Khi tắt seeder Booking, cấu hình sơ đồ các xe cần mở bán trong `booking.vehicle-seats`.
 
 ## 9. Build và kiểm tra

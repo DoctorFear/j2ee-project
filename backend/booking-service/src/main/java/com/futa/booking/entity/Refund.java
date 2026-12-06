@@ -1,4 +1,4 @@
-// Yêu cầu hoàn tiền vé và trạng thái xử lý với MoMo
+// Yêu cầu hoàn tiền vé và trạng thái xử lý
 package com.futa.booking.entity;
 
 import jakarta.persistence.*;

@@ -3,12 +3,16 @@ package com.futa.booking.repository;
 
 import com.futa.booking.entity.SeatReservation;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SeatReservationRepository extends JpaRepository<SeatReservation, Long> {
   List<SeatReservation> findByTripCode(String tripCode);
 
   List<SeatReservation> findByBookingId(String bookingId);
+
+  Optional<SeatReservation> findByBookingIdAndSeatCodeAndStatus(
+      String bookingId, String seatCode, String status);
 
   void deleteByBookingIdAndStatus(String bookingId, String status);
 

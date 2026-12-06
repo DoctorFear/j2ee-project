@@ -116,3 +116,11 @@ newman run backend/postman/FUTA-Gateway-Trip-Service.postman_collection.json \
 Collection đăng nhập Admin trước khi ghi dữ liệu Transport. Mỗi lần chạy tạo một Member dành riêng cho các bước Auth và User. Các bước CRUD lấy ID từ phản hồi tạo tài nguyên rồi xóa điểm dừng, tuyến và trạm theo thứ tự. Ca quên mật khẩu dùng email chưa đăng ký, ca đặt lại mật khẩu và Google kiểm tra kết quả từ chối, còn ca PayOS kiểm tra định tuyến webhook bằng payload thử.
 
 Để chạy [mẫu tài xế](test-driver.http) bằng REST Client trong VS Code, dùng stack local mới có seed Transport và Booking, đồng thời đặt `FUTA_TEST_DRIVER_PASSWORD` trong môi trường của VS Code. Chạy lần lượt từ bước đăng nhập. Tệp lấy Bearer token từ phản hồi đăng nhập và mã vé từ danh sách hành khách.
+
+## Kiểm tra thanh toán và hoàn vé local
+
+1. Giữ ghế trên chuyến đang mở bán còn ít nhất 5 giờ trước giờ xuất bến. Mở phiên thanh toán để Booking tạo bản ghi giao dịch. Khi PayOS chưa có cấu hình, hộp thoại thanh toán báo lỗi tạo link và vẫn có nút giả lập.
+2. Chọn **Thanh toán thành công (Giả lập)** trong cửa sổ thanh toán hoặc gọi `POST /bookings/{id}/simulate-pay` bằng Bearer token của chủ đơn. Vé mới có phương thức `SIMULATED`.
+3. Gửi yêu cầu hủy vé từ màn chi tiết hoặc gọi `POST /tickets/{code}/cancel`. Dùng `GET /tickets/{code}/refund` để xem kết quả. Tác vụ xử lý định kỳ hoàn tiền mô phỏng, hủy vé và trả đúng ghế của vé đó trong cùng một giao dịch.
+
+Yêu cầu hoàn vé của giao dịch PayOS chuyển sang `REVIEW_REQUIRED`. Vé vẫn hợp lệ theo trạng thái hành trình và ghế vẫn ở trạng thái đã bán. PayOS cung cấp thao tác hủy link và lệnh chi riêng. Đồ án dùng luồng mô phỏng cho bước hoàn tiền và ghi nhận yêu cầu đối soát cho giao dịch PayOS. [Tài liệu API PayOS](https://payos.vn/docs/api/)
