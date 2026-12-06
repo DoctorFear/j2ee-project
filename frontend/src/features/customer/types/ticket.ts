@@ -10,7 +10,7 @@ export type Ticket = {
   passenger: Contact;
   fare: number;
   fee: number;
-  paymentMethod: "MOMO";
+  paymentMethod: "PAYOS" | "MOMO" | "SIMULATED" | "SEED" | "UNKNOWN";
   status: "PAID" | "COMPLETED" | "CANCELLED";
   qrToken: string;
 };

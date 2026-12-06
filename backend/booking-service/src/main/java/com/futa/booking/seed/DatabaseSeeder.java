@@ -234,6 +234,7 @@ public class DatabaseSeeder {
     payment.setRequestId("SEED-REQ-" + id);
     payment.setAmount(order.getAmount());
     payment.setStatus("SUCCESS");
+    payment.setPaymentMethod(PaymentMethod.SEED);
     payment.setProviderTxnId("SEED-TXN-" + id);
     payment.setCompletedAt(created.plusSeconds(60));
     payments.save(payment);

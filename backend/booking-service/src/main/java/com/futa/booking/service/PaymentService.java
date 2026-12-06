@@ -53,6 +53,7 @@ public class PaymentService {
                               p.setRequestId(String.valueOf(orderCode));
                               p.setAmount(booking.getAmount());
                               p.setStatus("PENDING");
+                              p.setPaymentMethod(PaymentMethod.PAYOS);
                               return p;
                             });
     if (payment.getPayUrl() != null) return payment;
@@ -87,7 +88,7 @@ public class PaymentService {
       long orderCode = Long.parseLong(payment.getRequestId());
       var info = payOSClient.getPaymentLinkInformation(orderCode);
       if ("PAID".equals(info.status())) {
-        recordPayOSSuccess(payment.getBookingId(), info.amount(), String.valueOf(orderCode));
+        recordSuccess(payment.getBookingId(), info.amount(), String.valueOf(orderCode), PaymentMethod.PAYOS);
       }
     } catch (NumberFormatException e) {
       // Bỏ qua các bản ghi có requestId không phải dạng số (ví dụ mã REQ-... cũ)
@@ -106,7 +107,7 @@ public class PaymentService {
             .filter(p -> orderCodeStr.equals(p.getRequestId()))
             .findFirst()
             .orElseThrow(() -> error("Không tìm thấy giao dịch với mã orderCode: " + orderCodeStr));
-    recordPayOSSuccess(before.getBookingId(), actualAmount.longValueExact(), providerTxnId);
+    recordSuccess(before.getBookingId(), actualAmount.longValueExact(), providerTxnId, PaymentMethod.PAYOS);
   }
 
   // Giả lập thanh toán thành công trong môi trường test mà không cần chuyển tiền thật
@@ -118,11 +119,16 @@ public class PaymentService {
         .orElseThrow(() -> error("Không tìm thấy đơn đặt vé."));
     var payment = payments.findByBookingId(owned.getId())
             .orElseThrow(() -> error("Không tìm thấy giao dịch thanh toán cho đơn này."));
-    recordPayOSSuccess(owned.getId(), payment.getAmount().longValueExact(), "SIM-" + payment.getRequestId());
+    recordSuccess(
+        owned.getId(),
+        payment.getAmount().longValueExact(),
+        "SIM-" + payment.getRequestId(),
+        PaymentMethod.SIMULATED);
     return bookings.findById(owned.getId()).orElseThrow();
   }
 
-  private void recordPayOSSuccess(String bookingId, long amountPaid, String providerTxnId) {
+  private void recordSuccess(
+      String bookingId, long amountPaid, String providerTxnId, PaymentMethod method) {
     var before = payments.findByBookingId(bookingId).orElseThrow(() -> error("Không tìm thấy giao dịch."));
     var oldBooking = bookings.findById(before.getBookingId()).orElseThrow();
     inventory.lock(oldBooking.getTripCode());
@@ -139,6 +145,7 @@ public class PaymentService {
       throw error("Số tiền giao dịch không khớp.");
     }
 
+    payment.setPaymentMethod(method);
     payment.setProviderTxnId(providerTxnId != null ? providerTxnId : payment.getRequestId());
     payment.setCompletedAt(Instant.now());
     var held = seats.findByBookingId(booking.getId());

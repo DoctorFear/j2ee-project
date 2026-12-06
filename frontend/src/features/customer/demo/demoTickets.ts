@@ -12,16 +12,14 @@ export const demoContact = {
 export const tickets: Ticket[] = [0, -2].map((day, i) => ({
   code: `FUTA-DEMO-${i + 1}`,
   bookingId: `FUTA-DEMO-BOOKING-${i + 1}`,
-  tripCode: trips.find(
-    (t) => t.departureAt.startsWith(localDate(day)) && t.code.endsWith("D3"),
-  )!.code,
+  tripCode: trips.find((t) => t.departureAt.startsWith(localDate(day)) && t.code.endsWith("D3"))!.code,
   seatCode: "B03",
   originId: "AN-NHON",
   destinationId: "MIEN-TAY",
   passenger: demoContact,
   fare: 390000,
   fee: 0,
-  paymentMethod: "MOMO",
+  paymentMethod: "SEED",
   status: i ? "COMPLETED" : "PAID",
   qrToken: `demo-ticket-${i + 1}`,
 }));

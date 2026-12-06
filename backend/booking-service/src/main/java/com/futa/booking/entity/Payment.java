@@ -1,4 +1,4 @@
-// Phiên thanh toán và kết quả đối soát từ MoMo
+// Phiên thanh toán và kết quả đối soát
 package com.futa.booking.entity;
 
 import jakarta.persistence.*;
@@ -25,6 +25,10 @@ public class Payment {
 
   @Column(nullable = false)
   private String status;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 16)
+  private PaymentMethod paymentMethod;
 
   @Column(unique = true)
   private String providerTxnId;
