@@ -108,8 +108,8 @@ auth-service/
 
 ## 4. Cơ Chế Google OAuth 2.0 & Bảo Mật Dữ Liệu
 
-### a. Luồng xác thực Google Sign-In (`POST /api/auth/google-login`)
-1. Frontend nhận Google ID Token từ thư viện `@react-oauth/google` và gửi lên `POST /api/auth/google-login`.
+### a. Luồng xác thực Google Sign-In
+1. Frontend nhận Google ID Token từ thư viện `@react-oauth/google` và gửi tới `POST /auth/google-login` qua Gateway. Khi gọi Auth trực tiếp, dùng `POST /api/auth/google-login`.
 2. Backend sử dụng `HttpClient` gọi endpoint Google `https://oauth2.googleapis.com/tokeninfo?id_token={token}` để xác minh token thật, lấy `sub` (GoogleId), `email`, `name`, `email_verified`.
 3. **Phân nhánh xử lý:**
    - **Đã tồn tại GoogleId**: Đăng nhập ngay, cấp Access Token & Refresh Token.
@@ -130,7 +130,7 @@ auth-service/
 
 ### c. Xử lý Tạo / Đổi Mật Khẩu linh hoạt (`ChangePasswordAsync`)
 - Khi người dùng đăng ký qua Google, `HasPassword = false`.
-- API `/api/user/change-password` tự động kiểm tra:
+- API `POST /user/change-password` qua Gateway (`POST /api/user/change-password` khi gọi Auth trực tiếp) kiểm tra mật khẩu theo trạng thái tài khoản.
   - Nếu `user.HasPassword == false`: Cho phép người dùng tạo mật khẩu mới trực tiếp (bỏ qua kiểm tra mật khẩu hiện tại), sau đó cập nhật `HasPassword = true`.
   - Nếu `user.HasPassword == true`: Bắt buộc nhập đúng mật khẩu hiện tại (kiểm tra qua BCrypt) trước khi đổi sang mật khẩu mới.
 

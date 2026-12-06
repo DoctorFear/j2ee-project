@@ -34,6 +34,7 @@ Schema và API dùng giờ Việt Nam (`Asia/Ho_Chi_Minh`). Ngày giờ có đ�
 
 - **Qua API Gateway (cổng 8080):** Gateway tự động áp dụng filter `PrefixPath=/api/transport-service`, client gọi theo đường dẫn tài nguyên không có tiền tố `/api`. Ví dụ: `http://localhost:8080/trips`, `http://localhost:8080/routes`, `http://localhost:8080/driver/trips`.
 - **Gọi trực tiếp Transport Service (cổng 8081):** Servlet context-path là `/api/transport-service`. Ví dụ: `http://localhost:8081/api/transport-service/trips`.
+- Các thao tác ghi tài nguyên vận tải yêu cầu Bearer token Admin qua cả hai địa chỉ. API lịch và trạng thái chuyến dùng token Driver hoặc Admin.
 
 | Tài nguyên     | Endpoint qua Gateway (:8080)   | Endpoint trực tiếp (:8081)                         | Thao tác                                                                                                                    |
 | -------------- | ------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -47,8 +48,8 @@ Schema và API dùng giờ Việt Nam (`Asia/Ho_Chi_Minh`). Ngày giờ có đ�
 | Chuyến         | `/trips`                       | `/api/transport-service/trips`                     | POST và GET chuyến. GET hỗ trợ phân trang (`page`, `size`) kèm headers (`X-Total-Count`, `X-Total-Pages`, `X-Page-Number`, `X-Page-Size`) và bộ lọc động (`routeId`, `status`, `saleStatus`, `departureDate`, `fromDepartureAt`, `toDepartureAt`). GET, PUT và DELETE `/trips/{id}`. PUT và DELETE áp dụng cho bản nháp (DRAFT). |
 | Phân công      | `/trip-drivers`                | `/api/transport-service/trip-drivers`              | POST, GET, DELETE phân công tài xế. POST nhận `tripId`, `driverId` và `role` (PRIMARY, RELIEF).                             |
 | Thống kê vé    | `/trip-statistics`             | `/api/transport-service/trip-statistics`           | POST nhận ingest thống kê vé. GET danh sách hoặc GET theo chuyến tại `/trip-statistics/{tripId}`.                           |
-| Hồ sơ tài xế   | `/driver/trips/profile`        | `/api/transport-service/driver/trips/profile`      | GET: Lấy hồ sơ tài xế đồng bộ từ Admin (hỗ trợ params `driverId`, `phone`, header `X-User-Id`).                             |
-| Lịch ca trực   | `/driver/trips`                | `/api/transport-service/driver/trips`              | GET: Lịch trình ca trực tài xế (hỗ trợ lọc `date`, params `driverId`, `phone`, header `X-User-Id`).                        |
+| Hồ sơ tài xế   | `/driver/trips/profile`        | `/api/transport-service/driver/trips/profile`      | GET lấy hồ sơ dựa trên JWT. Admin có thể tra hộ theo `driverId` hoặc `phone`. |
+| Lịch ca trực   | `/driver/trips`                | `/api/transport-service/driver/trips`              | GET lấy lịch theo JWT, hỗ trợ lọc `date`. Admin có thể tra hộ theo `driverId` hoặc `phone`. |
 | Trạng thái xe  | `/driver/trips/{code}/status`  | `/api/transport-service/driver/trips/{code}/status`| PUT: Tài xế cập nhật trạng thái chuyến (`?status=RUNNING` hoặc `COMPLETED`).                                                |
 
 ### Lập tuyến và công bố chuyến

@@ -54,7 +54,7 @@ Công nghệ và kiến trúc tuân theo tài liệu `cau_truc_thu_muc_FUTA.docx
 - Phân hệ gồm 3 vai trò: `Member` (Khách hàng), `Admin` (Quản trị viên) và `Driver` (Tài xế / Soát vé).
 - Đăng ký khách hàng: Máy chủ tự gán vai trò `Member`, không nhận role từ biểu mẫu đăng ký, validate chuẩn định dạng SĐT (10 số VN) và kiểm tra email duy nhất (`IX_users_Email`).
 - Đăng nhập hệ thống: Cấp Access Token JWT (15 phút) và Refresh Token (3 ngày). Tự động điều hướng theo quyền (`Admin` vào `/admin/routes`, `Driver` vào `/driver/trips`, `Member` về trang chủ `/`).
-- Đăng nhập Google OAuth 2.0: Tích hợp `@react-oauth/google` và endpoint backend `POST /api/auth/google-login` xác minh token với Google API; tự động liên kết tài khoản qua email và sinh username tự động không trùng lặp (`GenerateUniqueUsernameAsync`).
+- Luồng đăng nhập Google OAuth 2.0 dùng `@react-oauth/google` và gọi `POST /auth/google-login` qua Gateway. Auth xác minh token với Google API, liên kết tài khoản qua email và sinh username tự động không trùng lặp (`GenerateUniqueUsernameAsync`).
 - Chính sách bảo mật đăng nhập Google: Chỉ áp dụng cho vai trò `Member`. Tài khoản `Admin` và `Driver` bắt buộc phải đăng nhập bằng thông tin tài khoản nội bộ để đảm bảo an ninh vận hành.
 - Cơ chế Silent Refresh Token tự động tại Frontend: Tự động gia hạn ngầm khi access token hết hạn mà không làm gián đoạn người dùng.
 - Quên mật khẩu & Đặt lại mật khẩu: Gửi liên kết xác thực qua Email có thời hạn 15 phút.
@@ -296,7 +296,7 @@ if (!(Test-Path backend/booking-service/src/main/resources/application-local.yml
 - `booking.jwt-secret` lấy từ `AUTH_JWT_SECRET` trong cấu hình mẫu.
 - `booking.transport-url` mặc định là `http://localhost:8081/api/transport-service`. `booking.transport-zone` mặc định là `Asia/Ho_Chi_Minh` để Booking đọc đúng giờ chuyến do Transport trả về.
 - `booking.vehicle-seats`: khóa là ID xe thực tế, giá trị là danh sách mã ghế theo đúng thứ tự trên xe, ví dụ `"1": [A01, A02, B01, B02]` cho xe 4 chỗ. Với xe 34 chỗ, khai báo đủ các mã ghế thực tế. Để trống hoặc lệch sức chứa thì chuyến không mở bán.
-- `booking.PayOS`: tài khoản merchant, access key, secret key và IPN URL công khai `https://<host>/api/bookings/payments/PayOS/ipn`. Endpoint mặc định là PayOS sandbox; cấu hình endpoint tương ứng tài khoản sử dụng.
+- `booking.payos` chứa `client-id`, `api-key` và `checksum-key`. Đăng ký URL webhook công khai `https://<host>/bookings/payments/payos/webhook` khi chuyển tiếp qua Gateway.
 - `spring.mail` và `booking.email-from`: tài khoản SMTP gửi vé; Gmail dùng mật khẩu ứng dụng. Email có mã vé, thông tin đón và ảnh QR đính kèm; gửi lỗi sẽ được thử lại.
 - `booking.internal-key`: khóa riêng dùng giữa các backend; không đưa khóa này vào biến `VITE_*`.
 
@@ -308,15 +308,16 @@ mvn -f backend/booking-service/pom.xml spring-boot:run "-Dspring-boot.run.profil
 
 Có thể dùng Maven Wrapper trong từng service nếu không cài Maven riêng. Booking chạy tại `http://localhost:8082`. Frontend dùng `VITE_API_BASE_URL=http://localhost:8080` để gọi qua Gateway. Tiền và trạng thái thành công lấy từ backend; frontend không tự xác nhận thanh toán. Giao dịch về sau khi hết hạn/nhả ghế chuyển sang `PAYMENT_REVIEW` để đối soát và không phát vé trùng ghế.
 
-| API Booking qua Gateway                                                                                           | Quyền và chức năng                                              |
-| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `GET /api/bookings/catalog/stations`, `GET /api/bookings/catalog/trips`, `GET /api/bookings/catalog/trips/{code}` | Công khai, danh mục trạm/chuyến từ Transport                    |
-| `POST /api/bookings/hold`                                                                                         | Member, giữ tối đa 5 ghế, tối đa 600 giây và không vượt giờ đón |
-| `GET /api/bookings/{id}`, `DELETE /api/bookings/{id}/hold`                                                        | Chủ đơn tra cứu/nhả ghế chưa thanh toán                         |
-| `POST /api/bookings/{id}/pay`                                                                                     | Chủ đơn tạo hoặc lấy lại phiên PayOS                            |
-| `POST /api/bookings/payments/PayOS/ipn`                                                                           | PayOS callback, bắt buộc xác minh chữ ký và số tiền             |
-| `GET /api/tickets/my`, `GET /api/tickets/{code}`, `GET /api/tickets/{code}/qr`                                    | Chủ vé xem danh sách, thông tin và mã QR                        |
-| `POST /api/tickets/{code}/cancel`, `GET /api/tickets/{code}/refund`                                               | Chủ vé yêu cầu hủy/tra cứu kết quả hoàn tiền                    |
+| API Booking qua Gateway | Quyền và chức năng |
+| --- | --- |
+| `GET /bookings/catalog/stations`, `GET /bookings/catalog/trips`, `GET /bookings/catalog/trips/{code}` | Công khai, danh mục trạm/chuyến từ Transport |
+| `GET /trips/{code}/seats` | Member xem sơ đồ và trạng thái ghế |
+| `POST /bookings/hold` | Member giữ tối đa 5 ghế trong tối đa 600 giây và không vượt giờ đón |
+| `GET /bookings/{id}`, `DELETE /bookings/{id}/hold` | Chủ đơn tra cứu hoặc nhả ghế chưa thanh toán |
+| `POST /bookings/{id}/pay` | Chủ đơn tạo hoặc lấy lại phiên PayOS |
+| `POST /bookings/payments/payos/webhook` | Callback PayOS, Booking xác minh chữ ký và số tiền |
+| `GET /tickets/my`, `GET /tickets/{code}`, `GET /tickets/{code}/qr` | Chủ vé xem danh sách, thông tin và mã QR |
+| `POST /tickets/{code}/cancel`, `GET /tickets/{code}/refund` | Chủ vé yêu cầu hủy hoặc tra cứu kết quả hoàn tiền |
 
 Các đơn và vé được kiểm tra chủ sở hữu bằng `sub` trong JWT; mã người dùng, giá và trạng thái thanh toán không lấy từ dữ liệu khách gửi.
 
@@ -332,8 +333,8 @@ Gateway tích hợp:
 
 - Bộ lọc `InternalPathBlockFilter` tự động chặn mọi truy cập từ bên ngoài vào `/internal/**` với mã `403 Forbidden`.
 - Bộ lọc CORS deduplication `DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST` ngăn trùng lặp header CORS giữa Gateway và microservices.
-- Định tuyến `/bookings/**`, `/tickets/**`, `/trips/{code}/seats` và `/driver/trips/{code}/**` (qua filter `PrefixPath=/api`) tới Booking Service; `/auth/**`, `/user/**` (qua filter `PrefixPath=/api`) tới Auth Service; các API vận tải (`/trips/**`, `/routes/**`, `/stations/**`, `/vehicles/**`, `/drivers/**`, `/driver/trips`, v.v.) qua filter `PrefixPath=/api/transport-service` tới Transport Service. Gateway đồng bộ chuẩn hóa bỏ pattern `/api` ở predicates và chuyển tiếp bằng bộ lọc `PrefixPath` tương ứng.
-  _(Chi tiết cấu hình Gateway: `backend/gateway/src/main/resources/application.yaml`)._
+- Gateway nhận đường dẫn tài nguyên, ví dụ `POST /auth/login` và `GET /routes`. Khi chuyển tiếp, Gateway thêm `/api` cho Auth và Booking, hoặc `/api/transport-service` cho Transport.
+- Lịch và trạng thái chuyến của tài xế đi tới Transport. Danh sách khách, tra vé và soát vé đi tới Booking. Các thao tác ghi tài nguyên Transport như `POST /routes` yêu cầu Bearer token của Admin. [Cấu hình Gateway](backend/gateway/src/main/resources/application.yaml)
 
 ### Frontend
 
@@ -391,7 +392,7 @@ mvn -f backend/booking-service/pom.xml verify
 mvn -f backend/gateway/pom.xml verify
 ```
 
-Bổ sung project test cho Auth và chạy `dotnet test` với đường dẫn solution/project test thực tế. Kiểm tra cả quyền truy cập và các tình huống nghiệp vụ: giữ trùng ghế, hết hạn giữ chỗ, callback trùng/lệch số tiền, delay chuyến có khách và soát vé sai chuyến.
+Bổ sung project test cho Auth và chạy `dotnet test` với đường dẫn solution/project test thực tế. Kiểm tra cả quyền truy cập và các tình huống nghiệp vụ như giữ trùng ghế, hết hạn giữ chỗ, callback trùng hoặc lệch số tiền, hoãn chuyến có khách và soát vé sai chuyến. [Hướng dẫn chạy collection và mẫu tài xế](backend/README.md#kiểm-tra-api-bằng-postman-hoặc-newman)
 
 ## 10. Giao tiếp giữa các service
 
@@ -469,14 +470,15 @@ booking:
 
 PayOS bắt buộc một đường dẫn HTTPS công khai trên Internet để gửi thông báo biến động số dư (Webhook) về Backend khi nhận được tiền.
 
-1. Mở cửa sổ Terminal / PowerShell mới và chạy ngrok trỏ về cổng Backend Booking Service (`8082`):
+1. Trong Terminal hoặc PowerShell, chạy ngrok trỏ về Gateway ở cổng `8080`.
    ```powershell
-   ngrok http 8082
+   ngrok http 8080
    ```
 2. Sao chép đường dẫn HTTPS ở dòng `Forwarding` (Ví dụ: `https://xxxx-xx-xx.ngrok-free.app`).
 3. Truy cập [Dashboard PayOS Sandbox](https://payos.vn) -> Mục **Cấu hình Webhook** -> Dán URL tiếp nhận:
-   `https://xxxx-xx-xx.ngrok-free.app/payos/webhook`
-   (Hoặc `/api/bookings/payments/payos/webhook`).
+   `https://xxxx-xx-xx.ngrok-free.app/bookings/payments/payos/webhook`.
+
+Khi thử trực tiếp trên Booking tại cổng `8082`, hai đường dẫn callback là `/payos/webhook` và `/api/bookings/payments/payos/webhook`.
 
 ### 13.4. Khởi động Backend và Frontend
 

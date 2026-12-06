@@ -96,3 +96,23 @@ python3 backend/scripts/test-jwt-security.py --gateway http://127.0.0.1:8080 \
 ```
 
 Kịch bản cần cổng trực tiếp của Auth, Booking và Transport. Compose backend mặc định chỉ publish Gateway.
+
+## Kiểm tra API bằng Postman hoặc Newman
+
+Chạy toàn bộ collection theo thứ tự trên stack thử nghiệm. Khai báo các biến trong bảng ở environment cục bộ. Lệnh Newman chạy từ thư mục gốc repository. [Collection Gateway và Transport](postman/FUTA-Gateway-Trip-Service.postman_collection.json)
+
+| Biến | Giá trị mặc định hoặc cách cấu hình |
+| --- | --- |
+| `gatewayBaseUrl` | `http://localhost:8080`. Gọi `/auth/login`, `/routes` và `/bookings/payments/payos/webhook` từ địa chỉ này. |
+| `tripBaseUrl` | `http://localhost:8081/api/transport-service`. Phần gọi trực tiếp cần cổng Transport mở trên máy chạy Newman. |
+| `adminUsername` | `admin`. |
+| `adminPassword` | Điền mật khẩu Admin của stack thử nghiệm. Lưu environment bên ngoài repository. |
+
+```bash
+newman run backend/postman/FUTA-Gateway-Trip-Service.postman_collection.json \
+  --environment /path/to/futa-local.postman_environment.json
+```
+
+Collection đăng nhập Admin trước khi ghi dữ liệu Transport. Mỗi lần chạy tạo một Member dành riêng cho các bước Auth và User. Các bước CRUD lấy ID từ phản hồi tạo tài nguyên rồi xóa điểm dừng, tuyến và trạm theo thứ tự. Ca quên mật khẩu dùng email chưa đăng ký, ca đặt lại mật khẩu và Google kiểm tra kết quả từ chối, còn ca PayOS kiểm tra định tuyến webhook bằng payload thử.
+
+Để chạy [mẫu tài xế](test-driver.http) bằng REST Client trong VS Code, dùng stack local mới có seed Transport và Booking, đồng thời đặt `FUTA_TEST_DRIVER_PASSWORD` trong môi trường của VS Code. Chạy lần lượt từ bước đăng nhập. Tệp lấy Bearer token từ phản hồi đăng nhập và mã vé từ danh sách hành khách.

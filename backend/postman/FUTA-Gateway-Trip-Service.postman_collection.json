@@ -2,7 +2,7 @@
   "info": {
     "name": "FUTA - Gateway & Transport Service",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Collection cho endpoint hiện có trong mã nguồn. Gateway chạy tại localhost:8080 và chuyển tiếp Auth (/api/auth/**, /api/user/**) tới Auth Service, Station (/api/stations/**) tới Transport Service. Transport Service chạy trực tiếp tại localhost:8081/transport-service. Gateway còn cấu hình /api/trips/**, /api/admin/**, /api/driver/** và route Booking (/api/bookings/**, /api/tickets/**, /api/trips/{code}/seats/**), nhưng hiện không có controller tương ứng trong repo nên chưa tạo request giả. Các biến accessToken/refreshToken chỉ là giá trị rỗng ban đầu; không lưu token thật vào Git.\nRoute and RouteStop CRUD are available directly and through Gateway. See transport-service/README.md for required fields and errors. Create parent records before stops; delete stops before their parents."
+    "description": "Chạy toàn bộ collection theo thứ tự trên stack thử nghiệm. gatewayBaseUrl chỉ gồm scheme, host và cổng. tripBaseUrl trỏ trực tiếp đến Transport với hậu tố /api/transport-service. Cấp adminPassword qua Postman environment cục bộ. Collection đăng nhập Admin cho thao tác ghi Transport, tạo Member dùng một lần để kiểm tra Auth/User, rồi tạo và xóa dữ liệu CRUD riêng cho từng base URL. Phần Google và đặt lại mật khẩu kiểm tra tình huống bị từ chối. Callback chỉ kiểm tra định tuyến."
   },
   "item": [
     {
@@ -11,8 +11,68 @@
       "item": [
         {
           "name": "Gateway / Auth Service",
-          "description": "Các endpoint Auth đã có controller; Gateway chuyển tiếp nguyên đường dẫn tới localhost:5001.",
+          "description": "Đăng nhập Admin và kiểm tra luồng Auth của Member riêng qua Gateway.",
           "item": [
+            {
+              "name": "Đăng nhập Admin",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{gatewayBaseUrl}}/auth/login",
+                "description": "Lưu token Admin để gọi các API ghi Transport qua Gateway và trực tiếp.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.unset('adminAccessToken');",
+                      "if (!pm.variables.get('adminPassword')) throw new Error('Cần cấu hình adminPassword trong environment thử nghiệm.');",
+                      "const credentials = { username: pm.variables.get('adminUsername'), password: pm.variables.get('adminPassword') };",
+                      "pm.request.body.update(JSON.stringify(credentials));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Vai trò và token đúng', () => {",
+                      "  pm.expect(response.data.role).to.eql('Admin');",
+                      "  pm.expect(response.data.accessToken).to.be.a('string').and.not.empty;",
+                      "  pm.expect(response.data.refreshToken).to.be.a('string').and.not.empty;",
+                      "});",
+                      "if (pm.response.code === 200 && response.success && response.data?.role === 'Admin') {",
+                      "  pm.collectionVariables.set('adminAccessToken', response.data.accessToken);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
             {
               "name": "Đăng ký",
               "request": {
@@ -23,22 +83,57 @@
                     "value": "application/json"
                   }
                 ],
-                "url": "{{gatewayBaseUrl}}/api/auth/register",
-                "description": "Tạo tài khoản Member. username 3-50 ký tự, password ít nhất 6 ký tự; phoneNumber không bắt buộc.",
+                "url": "{{gatewayBaseUrl}}/auth/register",
+                "description": "Tạo một Member thử nghiệm riêng cho mỗi lần chạy.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"username\": \"example_user\",\n  \"email\": \"example@example.com\",\n  \"fullName\": \"Nguyễn Văn A\",\n  \"phoneNumber\": \"0901234567\",\n  \"password\": \"Example@123\",\n  \"confirmPassword\": \"Example@123\"\n}",
+                  "raw": "{\n  \"username\": \"{{memberUsername}}\",\n  \"email\": \"{{memberEmail}}\",\n  \"fullName\": \"FUTA Postman\",\n  \"password\": \"{{memberPassword}}\",\n  \"confirmPassword\": \"{{memberPassword}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "noauth"
                 }
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const runId = pm.variables.replaceIn('{{$guid}}').replace(/-/g, '');",
+                      "pm.collectionVariables.set('memberUsername', 'pm_' + runId);",
+                      "pm.collectionVariables.set('memberEmail', 'member-' + runId + '@example.test');",
+                      "pm.collectionVariables.set('memberPassword', 'FutaPm!' + runId);",
+                      "pm.collectionVariables.set('newMemberPassword', 'FutaPmUpdated!' + runId);",
+                      "pm.collectionVariables.unset('memberAccessToken');",
+                      "pm.collectionVariables.unset('memberRefreshToken');"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Tạo đúng tài khoản Member', () => {",
+                      "  pm.expect(response.data.role).to.eql('Member');",
+                      "  pm.expect(response.data.username).to.eql(pm.collectionVariables.get('memberUsername'));",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             },
             {
-              "name": "Đăng nhập",
+              "name": "Đăng nhập Member vừa tạo",
               "request": {
                 "method": "POST",
                 "header": [
@@ -47,16 +142,19 @@
                     "value": "application/json"
                   }
                 ],
-                "url": "{{gatewayBaseUrl}}/api/auth/login",
-                "description": "Dùng username/password của tài khoản có sẵn. Khi thành công lưu accessToken và refreshToken vào collection variables.",
+                "url": "{{gatewayBaseUrl}}/auth/login",
+                "description": "Lưu cặp token Member để kiểm tra Auth/User.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+                  "raw": "{\n  \"username\": \"{{memberUsername}}\",\n  \"password\": \"{{memberPassword}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "noauth"
                 }
               },
               "response": [],
@@ -66,12 +164,17 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "if (pm.response.code === 200) {",
-                      "  const response = pm.response.json();",
-                      "  if (response.success && response.data) {",
-                      "    if (response.data.accessToken) pm.collectionVariables.set('accessToken', response.data.accessToken);",
-                      "    if (response.data.refreshToken) pm.collectionVariables.set('refreshToken', response.data.refreshToken);",
-                      "  }",
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Vai trò và token đúng', () => {",
+                      "  pm.expect(response.data.role).to.eql('Member');",
+                      "  pm.expect(response.data.accessToken).to.be.a('string').and.not.empty;",
+                      "  pm.expect(response.data.refreshToken).to.be.a('string').and.not.empty;",
+                      "});",
+                      "if (pm.response.code === 200 && response.success && response.data?.role === 'Member') {",
+                      "  pm.collectionVariables.set('memberAccessToken', response.data.accessToken);",
+                      "  pm.collectionVariables.set('memberRefreshToken', response.data.refreshToken);",
                       "}"
                     ]
                   }
@@ -88,16 +191,19 @@
                     "value": "application/json"
                   }
                 ],
-                "url": "{{gatewayBaseUrl}}/api/auth/refresh-token",
-                "description": "Dùng refreshToken đã nhận khi đăng nhập; cập nhật token nếu phản hồi có token mới.",
+                "url": "{{gatewayBaseUrl}}/auth/refresh-token",
+                "description": "Làm mới phiên của Member và dùng cặp token mới cho các bước tiếp theo.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+                  "raw": "{\n  \"refreshToken\": \"{{memberRefreshToken}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "noauth"
                 }
               },
               "response": [],
@@ -107,12 +213,17 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "if (pm.response.code === 200) {",
-                      "  const response = pm.response.json();",
-                      "  if (response.success && response.data) {",
-                      "    if (response.data.accessToken) pm.collectionVariables.set('accessToken', response.data.accessToken);",
-                      "    if (response.data.refreshToken) pm.collectionVariables.set('refreshToken', response.data.refreshToken);",
-                      "  }",
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Vai trò và token đúng', () => {",
+                      "  pm.expect(response.data.role).to.eql('Member');",
+                      "  pm.expect(response.data.accessToken).to.be.a('string').and.not.empty;",
+                      "  pm.expect(response.data.refreshToken).to.be.a('string').and.not.empty;",
+                      "});",
+                      "if (pm.response.code === 200 && response.success && response.data?.role === 'Member') {",
+                      "  pm.collectionVariables.set('memberAccessToken', response.data.accessToken);",
+                      "  pm.collectionVariables.set('memberRefreshToken', response.data.refreshToken);",
                       "}"
                     ]
                   }
@@ -129,113 +240,158 @@
                     "value": "application/json"
                   }
                 ],
-                "url": "{{gatewayBaseUrl}}/api/auth/forgot-password",
-                "description": "Gửi username và email của tài khoản.",
+                "url": "{{gatewayBaseUrl}}/auth/forgot-password",
+                "description": "Kiểm tra phản hồi chung cho email chưa đăng ký. Kịch bản không cần SMTP.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{email}}\"\n}",
+                  "raw": "{\n  \"email\": \"missing-{{memberUsername}}@example.test\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Đặt lại mật khẩu",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": "{{gatewayBaseUrl}}/api/auth/reset-password",
-                "description": "Dùng mã xác nhận nhận qua email. newPassword ít nhất 6 ký tự.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"NewPassword@123\",\n  \"confirmPassword\": \"NewPassword@123\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Đăng nhập Google",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": "{{gatewayBaseUrl}}/api/auth/google-login",
-                "description": "Cần Google ID token thật.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"idToken\": \"{{googleIdToken}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Đăng xuất",
-              "request": {
-                "method": "POST",
-                "header": [],
-                "url": "{{gatewayBaseUrl}}/api/auth/logout",
-                "description": "Yêu cầu Bearer accessToken.",
+                },
                 "auth": {
-                  "type": "bearer",
-                  "bearer": [
-                    {
-                      "key": "token",
-                      "value": "{{accessToken}}",
-                      "type": "string"
-                    }
-                  ]
+                  "type": "noauth"
                 }
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Phản hồi chung', () => pm.expect(response.data).to.eql(true));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Từ chối mã đặt lại mật khẩu không hợp lệ",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{gatewayBaseUrl}}/auth/reset-password",
+                "description": "Kiểm tra endpoint trả lỗi nghiệp vụ khi mã xác nhận không tồn tại.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"invalid-reset-{{memberUsername}}\",\n  \"newPassword\": \"{{newMemberPassword}}\",\n  \"confirmPassword\": \"{{newMemberPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(false));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Từ chối đăng nhập Google thiếu ID token",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{gatewayBaseUrl}}/auth/google-login",
+                "description": "Kiểm tra lỗi khi thiếu ID token mà không cần gọi Google.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idToken\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(false));"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
         {
           "name": "Gateway / User Service",
-          "description": "Các endpoint /api/user/** của Auth Service yêu cầu Bearer accessToken.",
+          "description": "Dùng token Member mới nhất để đọc, cập nhật hồ sơ, đổi mật khẩu và đăng xuất.",
           "item": [
             {
               "name": "Xem hồ sơ",
               "request": {
                 "method": "GET",
                 "header": [],
-                "url": "{{gatewayBaseUrl}}/api/user/profile",
+                "url": "{{gatewayBaseUrl}}/user/profile",
                 "description": "Thông tin tài khoản đang đăng nhập.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
                     {
                       "key": "token",
-                      "value": "{{accessToken}}",
+                      "value": "{{memberAccessToken}}",
                       "type": "string"
                     }
                   ]
                 }
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Hồ sơ của Member vừa tạo', () => {",
+                      "  pm.expect(response.data.username).to.eql(pm.collectionVariables.get('memberUsername'));",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Cập nhật hồ sơ",
@@ -247,11 +403,11 @@
                     "value": "application/json"
                   }
                 ],
-                "url": "{{gatewayBaseUrl}}/api/user/profile",
+                "url": "{{gatewayBaseUrl}}/user/profile",
                 "description": "fullName và email bắt buộc; phoneNumber không bắt buộc.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"fullName\": \"Nguyễn Văn A\",\n  \"email\": \"{{email}}\",\n  \"phoneNumber\": \"0901234567\"\n}",
+                  "raw": "{\n  \"fullName\": \"FUTA Postman Updated\",\n  \"email\": \"{{memberEmail}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -263,13 +419,27 @@
                   "bearer": [
                     {
                       "key": "token",
-                      "value": "{{accessToken}}",
+                      "value": "{{memberAccessToken}}",
                       "type": "string"
                     }
                   ]
                 }
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Cập nhật đúng tên', () => pm.expect(response.data.fullName).to.eql('FUTA Postman Updated'));"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Đổi mật khẩu",
@@ -281,11 +451,11 @@
                     "value": "application/json"
                   }
                 ],
-                "url": "{{gatewayBaseUrl}}/api/user/change-password",
+                "url": "{{gatewayBaseUrl}}/user/change-password",
                 "description": "Cần mật khẩu hiện tại; mật khẩu mới ít nhất 6 ký tự.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"NewPassword@123\",\n  \"confirmNewPassword\": \"NewPassword@123\"\n}",
+                  "raw": "{\n  \"currentPassword\": \"{{memberPassword}}\",\n  \"newPassword\": \"{{newMemberPassword}}\",\n  \"confirmNewPassword\": \"{{newMemberPassword}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -297,19 +467,71 @@
                   "bearer": [
                     {
                       "key": "token",
-                      "value": "{{accessToken}}",
+                      "value": "{{memberAccessToken}}",
                       "type": "string"
                     }
                   ]
                 }
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đổi mật khẩu thành công', () => pm.expect(response.data).to.eql(true));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Đăng xuất",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{gatewayBaseUrl}}/auth/logout",
+                "description": "Thu hồi phiên gia hạn của Member, dùng Bearer token của Member.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{memberAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đăng xuất thành công', () => pm.expect(response.data).to.eql(true));",
+                      "if (pm.response.code === 200 && response.success) {",
+                      "  pm.collectionVariables.unset('memberAccessToken');",
+                      "  pm.collectionVariables.unset('memberRefreshToken');",
+                      "}"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
         {
           "name": "Gateway / Transport Service - Stations",
-          "description": "Các endpoint Station của Transport Service gọi qua Gateway.",
+          "description": "Tạo trạm và lưu ID trả về để dùng khi tạo điểm dừng.",
           "item": [
             {
               "name": "Tạo trạm",
@@ -325,26 +547,46 @@
                 "description": "Body yêu cầu name, address, type. type: TERMINAL | OFFICE | ROAD_STOP | REST_STOP. Trả 201 với Location và data.status=INACTIVE. Tự lưu id mới vào stationId.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Bến xe Miền Đông\",\n  \"address\": \"TP. Hồ Chí Minh\",\n  \"type\": \"TERMINAL\"\n}",
+                  "raw": "{\n  \"name\": \"Trạm thử nghiệm Postman\",\n  \"address\": \"TP. Hồ Chí Minh\",\n  \"type\": \"TERMINAL\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
               "event": [
                 {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.unset('stationId');"
+                    ]
+                  }
+                },
+                {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "if (pm.response.code === 201) {",
-                      "  const response = pm.response.json();",
-                      "  if (response.success && response.data && response.data.id) {",
-                      "    pm.collectionVariables.set('stationId', String(response.data.id));",
-                      "  }",
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Nhận stationId mới', () => pm.expect(response.data.id).to.be.a('number').and.above(0));",
+                      "if (pm.response.code === 201 && response.success && response.data?.id > 0) {",
+                      "  pm.collectionVariables.set('stationId', response.data.id);",
                       "}"
                     ]
                   }
@@ -357,9 +599,26 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/stations",
-                "description": "Trả 200, data là mảng trạm."
+                "description": "Trả 200, data là mảng trạm.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có stationId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('stationId'))));"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Chi tiết trạm",
@@ -367,9 +626,26 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/stations/{{stationId}}",
-                "description": "Trả 200; id không tồn tại trả 404."
+                "description": "Trả 200; id không tồn tại trả 404.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng stationId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('stationId'))));"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Cập nhật trạm",
@@ -385,31 +661,45 @@
                 "description": "Yêu cầu đủ name, address, type, status. status: ACTIVE | INACTIVE. Trả 200.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Văn phòng Miền Đông\",\n  \"address\": \"Bình Thạnh, TP. Hồ Chí Minh\",\n  \"type\": \"OFFICE\",\n  \"status\": \"ACTIVE\"\n}",
+                  "raw": "{\n  \"name\": \"Văn phòng thử nghiệm Postman\",\n  \"address\": \"TP. Hồ Chí Minh\",\n  \"type\": \"OFFICE\",\n  \"status\": \"ACTIVE\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
-              "response": []
-            },
-            {
-              "name": "Xóa trạm",
-              "request": {
-                "method": "DELETE",
-                "header": [],
-                "url": "{{gatewayBaseUrl}}/stations/{{stationId}}",
-                "description": "Trả 204 không có body; id không tồn tại trả 404."
-              },
-              "response": []
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng stationId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('stationId'))));"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
         {
           "name": "Routes",
-          "description": "CRUD matching Station. Create defaults to INACTIVE. PUT replaces all fields and requires status. Duplicate code/version or deleting a route with stops returns 409; invalid payload 400; missing ID 404.",
+          "description": "Tạo tuyến có mã riêng cho lần chạy, lưu ID trả về.",
           "item": [
             {
               "name": "Create route",
@@ -425,29 +715,47 @@
                 "description": "Required: code, positive versionNo, name, nonnegative integer basePrice (15 digits), effectiveFromAt. Optional effectiveToAt must be after effectiveFromAt. Captures routeId; returns INACTIVE and Location.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Ho Chi Minh - Da Lat\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null\n}",
+                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Tuyến thử nghiệm Postman\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.unset('routeId');",
+                      "pm.collectionVariables.set('routeCode', 'PM-' + pm.variables.replaceIn('{{$guid}}').slice(0, 18));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});",
-                      "if (pm.response.code === 201) {",
-                      "  pm.collectionVariables.set('routeId', String(pm.response.json().data.id));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Nhận routeId mới', () => pm.expect(response.data.id).to.be.a('number').and.above(0));",
+                      "if (pm.response.code === 201 && response.success && response.data?.id > 0) {",
+                      "  pm.collectionVariables.set('routeId', response.data.id);",
                       "}"
                     ]
                   }
@@ -460,7 +768,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/routes",
-                "description": "Returns an unpaginated array."
+                "description": "Returns an unpaginated array.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -470,11 +781,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có routeId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('routeId'))));"
                     ]
                   }
                 }
@@ -486,7 +795,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/routes/{{routeId}}",
-                "description": "Missing ID returns 404."
+                "description": "Missing ID returns 404.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -496,11 +808,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeId'))));"
                     ]
                   }
                 }
@@ -520,12 +830,22 @@
                 "description": "All creation fields plus status ACTIVE or INACTIVE. Null effectiveToAt clears its previous value.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Ho Chi Minh - Da Lat\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null,\n  \"status\": \"ACTIVE\"\n}",
+                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Tuyến Postman đã cập nhật\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null,\n  \"status\": \"ACTIVE\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
@@ -536,32 +856,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "Delete route",
-              "request": {
-                "method": "DELETE",
-                "header": [],
-                "url": "{{gatewayBaseUrl}}/routes/{{routeId}}",
-                "description": "Delete route stops first. Returns 409 while stops reference this route. Missing ID returns 404."
-              },
-              "response": [],
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeId'))));"
                     ]
                   }
                 }
@@ -571,7 +868,7 @@
         },
         {
           "name": "Route stops",
-          "description": "Create a route and station first. POST and PUT require every field, including booleans. Parent IDs must exist (404). Duplicate routeId/stopOrder returns 409. Distance and offset are cumulative; this CRUD does not enforce monotonicity or renumber stops.",
+          "description": "Tạo điểm dừng bằng ID trạm và tuyến vừa tạo.",
           "item": [
             {
               "name": "Create route stop",
@@ -584,32 +881,49 @@
                   }
                 ],
                 "url": "{{gatewayBaseUrl}}/route-stops",
-                "description": "Positive existing routeId/stationId; nonnegative stopOrder, distanceKm (8 integer and 2 fractional digits), offsetMinutes; required allowPickup/allowDropOff. Captures routeStopId. Returns Location and scalar IDs.",
+                "description": "Tạo điểm dừng với ID tuyến và trạm vừa nhận, stopOrder bắt đầu từ 1.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 0,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": false\n}",
+                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 1,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": false\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.unset('routeStopId');"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});",
-                      "if (pm.response.code === 201) {",
-                      "  pm.collectionVariables.set('routeStopId', String(pm.response.json().data.id));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Nhận routeStopId mới', () => pm.expect(response.data.id).to.be.a('number').and.above(0));",
+                      "if (pm.response.code === 201 && response.success && response.data?.id > 0) {",
+                      "  pm.collectionVariables.set('routeStopId', response.data.id);",
                       "}"
                     ]
                   }
@@ -622,7 +936,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/route-stops",
-                "description": "Sorted by routeId then stopOrder, without pagination."
+                "description": "Sorted by routeId then stopOrder, without pagination.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -632,11 +949,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có routeStopId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
@@ -648,7 +963,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/route-stops?routeId={{routeId}}",
-                "description": "Sorted by stopOrder. Empty array for an existing route with no stops; 404 for a missing route."
+                "description": "Sorted by stopOrder. Empty array for an existing route with no stops; 404 for a missing route.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -658,11 +976,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có routeStopId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
@@ -674,7 +990,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/route-stops/{{routeStopId}}",
-                "description": "Missing ID returns 404."
+                "description": "Missing ID returns 404.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -684,11 +1003,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeStopId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
@@ -708,12 +1025,22 @@
                 "description": "All fields required. May change routeId or stationId. The same stop can retain its own order.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 0,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": false\n}",
+                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 1,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
@@ -724,23 +1051,171 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeStopId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
               ]
-            },
+            }
+          ]
+        },
+        {
+          "name": "Dọn dữ liệu Transport",
+          "item": [
             {
               "name": "Delete route stop",
               "request": {
                 "method": "DELETE",
                 "header": [],
                 "url": "{{gatewayBaseUrl}}/route-stops/{{routeStopId}}",
-                "description": "Preserves the route and station. Delete stops before deleting a referenced route or station."
+                "description": "Preserves the route and station. Delete stops before deleting a referenced route or station.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                      "if (pm.response.code === 204) pm.collectionVariables.unset('routeStopId');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Delete route",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{gatewayBaseUrl}}/routes/{{routeId}}",
+                "description": "Delete route stops first. Returns 409 while stops reference this route. Missing ID returns 404.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                      "if (pm.response.code === 204) pm.collectionVariables.unset('routeId');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Xóa trạm",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{gatewayBaseUrl}}/stations/{{stationId}}",
+                "description": "Trả 204 không có body; id không tồn tại trả 404.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                      "if (pm.response.code === 204) pm.collectionVariables.unset('stationId');"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Gateway / Booking Service",
+          "item": [
+            {
+              "name": "Danh mục trạm Booking",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{gatewayBaseUrl}}/bookings/catalog/stations",
+                "description": "Kiểm tra danh mục công khai qua Gateway.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh mục là danh sách', () => pm.expect(response.data).to.be.an('array'));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Định tuyến webhook PayOS",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{gatewayBaseUrl}}/bookings/payments/payos/webhook",
+                "description": "Payload thử không chứa giao dịch. HTTP 204 xác nhận route đến Booking.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -761,105 +1236,179 @@
     },
     {
       "name": "Transport Service trực tiếp (localhost:8081)",
-      "description": "Station, Route and RouteStop endpoints called directly on Transport Service.",
+      "description": "Dùng cùng token Admin đã nhận qua Gateway. tripBaseUrl gồm context path /api/transport-service.",
       "item": [
         {
-          "name": "Tạo trạm",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{tripBaseUrl}}/stations",
-            "description": "Body yêu cầu name, address, type. type: TERMINAL | OFFICE | ROAD_STOP | REST_STOP. Trả 201 với Location và data.status=INACTIVE. Tự lưu id mới vào stationId.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Bến xe Miền Đông\",\n  \"address\": \"TP. Hồ Chí Minh\",\n  \"type\": \"TERMINAL\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [],
-          "event": [
+          "name": "Stations",
+          "item": [
             {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 201) {",
-                  "  const response = pm.response.json();",
-                  "  if (response.success && response.data && response.data.id) {",
-                  "    pm.collectionVariables.set('stationId', String(response.data.id));",
-                  "  }",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Danh sách trạm",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{tripBaseUrl}}/stations",
-            "description": "Trả 200, data là mảng trạm."
-          },
-          "response": []
-        },
-        {
-          "name": "Chi tiết trạm",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{tripBaseUrl}}/stations/{{stationId}}",
-            "description": "Trả 200; id không tồn tại trả 404."
-          },
-          "response": []
-        },
-        {
-          "name": "Cập nhật trạm",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{tripBaseUrl}}/stations/{{stationId}}",
-            "description": "Yêu cầu đủ name, address, type, status. status: ACTIVE | INACTIVE. Trả 200.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Văn phòng Miền Đông\",\n  \"address\": \"Bình Thạnh, TP. Hồ Chí Minh\",\n  \"type\": \"OFFICE\",\n  \"status\": \"ACTIVE\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "name": "Tạo trạm",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{tripBaseUrl}}/stations",
+                "description": "Body yêu cầu name, address, type. type: TERMINAL | OFFICE | ROAD_STOP | REST_STOP. Trả 201 với Location và data.status=INACTIVE. Tự lưu id mới vào stationId.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Trạm thử nghiệm Postman\",\n  \"address\": \"TP. Hồ Chí Minh\",\n  \"type\": \"TERMINAL\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
-              }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.unset('stationId');"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Nhận stationId mới', () => pm.expect(response.data.id).to.be.a('number').and.above(0));",
+                      "if (pm.response.code === 201 && response.success && response.data?.id > 0) {",
+                      "  pm.collectionVariables.set('stationId', response.data.id);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Danh sách trạm",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{tripBaseUrl}}/stations",
+                "description": "Trả 200, data là mảng trạm.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có stationId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('stationId'))));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Chi tiết trạm",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{tripBaseUrl}}/stations/{{stationId}}",
+                "description": "Trả 200; id không tồn tại trả 404.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng stationId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('stationId'))));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cập nhật trạm",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{tripBaseUrl}}/stations/{{stationId}}",
+                "description": "Yêu cầu đủ name, address, type, status. status: ACTIVE | INACTIVE. Trả 200.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Văn phòng thử nghiệm Postman\",\n  \"address\": \"TP. Hồ Chí Minh\",\n  \"type\": \"OFFICE\",\n  \"status\": \"ACTIVE\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng stationId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('stationId'))));"
+                    ]
+                  }
+                }
+              ]
             }
-          },
-          "response": []
-        },
-        {
-          "name": "Xóa trạm",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{tripBaseUrl}}/stations/{{stationId}}",
-            "description": "Trả 204 không có body; id không tồn tại trả 404."
-          },
-          "response": []
+          ],
+          "description": "Tạo trạm và lưu ID trả về để dùng khi tạo điểm dừng."
         },
         {
           "name": "Routes",
-          "description": "CRUD matching Station. Create defaults to INACTIVE. PUT replaces all fields and requires status. Duplicate code/version or deleting a route with stops returns 409; invalid payload 400; missing ID 404.",
+          "description": "Tạo tuyến có mã riêng cho lần chạy, lưu ID trả về.",
           "item": [
             {
               "name": "Create route",
@@ -875,29 +1424,47 @@
                 "description": "Required: code, positive versionNo, name, nonnegative integer basePrice (15 digits), effectiveFromAt. Optional effectiveToAt must be after effectiveFromAt. Captures routeId; returns INACTIVE and Location.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Ho Chi Minh - Da Lat\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null\n}",
+                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Tuyến thử nghiệm Postman\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.unset('routeId');",
+                      "pm.collectionVariables.set('routeCode', 'PM-' + pm.variables.replaceIn('{{$guid}}').slice(0, 18));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});",
-                      "if (pm.response.code === 201) {",
-                      "  pm.collectionVariables.set('routeId', String(pm.response.json().data.id));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Nhận routeId mới', () => pm.expect(response.data.id).to.be.a('number').and.above(0));",
+                      "if (pm.response.code === 201 && response.success && response.data?.id > 0) {",
+                      "  pm.collectionVariables.set('routeId', response.data.id);",
                       "}"
                     ]
                   }
@@ -910,7 +1477,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{tripBaseUrl}}/routes",
-                "description": "Returns an unpaginated array."
+                "description": "Returns an unpaginated array.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -920,11 +1490,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có routeId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('routeId'))));"
                     ]
                   }
                 }
@@ -936,7 +1504,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{tripBaseUrl}}/routes/{{routeId}}",
-                "description": "Missing ID returns 404."
+                "description": "Missing ID returns 404.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -946,11 +1517,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeId'))));"
                     ]
                   }
                 }
@@ -970,12 +1539,22 @@
                 "description": "All creation fields plus status ACTIVE or INACTIVE. Null effectiveToAt clears its previous value.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Ho Chi Minh - Da Lat\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null,\n  \"status\": \"ACTIVE\"\n}",
+                  "raw": "{\n  \"code\": \"{{routeCode}}\",\n  \"versionNo\": 1,\n  \"name\": \"Tuyến Postman đã cập nhật\",\n  \"basePrice\": 250000,\n  \"effectiveFromAt\": \"2026-10-21T08:00:00\",\n  \"effectiveToAt\": null,\n  \"status\": \"ACTIVE\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
@@ -986,32 +1565,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "Delete route",
-              "request": {
-                "method": "DELETE",
-                "header": [],
-                "url": "{{tripBaseUrl}}/routes/{{routeId}}",
-                "description": "Delete route stops first. Returns 409 while stops reference this route. Missing ID returns 404."
-              },
-              "response": [],
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeId'))));"
                     ]
                   }
                 }
@@ -1021,7 +1577,7 @@
         },
         {
           "name": "Route stops",
-          "description": "Create a route and station first. POST and PUT require every field, including booleans. Parent IDs must exist (404). Duplicate routeId/stopOrder returns 409. Distance and offset are cumulative; this CRUD does not enforce monotonicity or renumber stops.",
+          "description": "Tạo điểm dừng bằng ID trạm và tuyến vừa tạo.",
           "item": [
             {
               "name": "Create route stop",
@@ -1034,32 +1590,49 @@
                   }
                 ],
                 "url": "{{tripBaseUrl}}/route-stops",
-                "description": "Positive existing routeId/stationId; nonnegative stopOrder, distanceKm (8 integer and 2 fractional digits), offsetMinutes; required allowPickup/allowDropOff. Captures routeStopId. Returns Location and scalar IDs.",
+                "description": "Tạo điểm dừng với ID tuyến và trạm vừa nhận, stopOrder bắt đầu từ 1.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 0,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": false\n}",
+                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 1,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": false\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.collectionVariables.unset('routeStopId');"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});",
-                      "if (pm.response.code === 201) {",
-                      "  pm.collectionVariables.set('routeStopId', String(pm.response.json().data.id));",
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Nhận routeStopId mới', () => pm.expect(response.data.id).to.be.a('number').and.above(0));",
+                      "if (pm.response.code === 201 && response.success && response.data?.id > 0) {",
+                      "  pm.collectionVariables.set('routeStopId', response.data.id);",
                       "}"
                     ]
                   }
@@ -1072,7 +1645,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{tripBaseUrl}}/route-stops",
-                "description": "Sorted by routeId then stopOrder, without pagination."
+                "description": "Sorted by routeId then stopOrder, without pagination.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -1082,11 +1658,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có routeStopId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
@@ -1098,7 +1672,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{tripBaseUrl}}/route-stops?routeId={{routeId}}",
-                "description": "Sorted by stopOrder. Empty array for an existing route with no stops; 404 for a missing route."
+                "description": "Sorted by stopOrder. Empty array for an existing route with no stops; 404 for a missing route.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -1108,11 +1685,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Danh sách có routeStopId vừa tạo', () => pm.expect(response.data.map(item => item.id)).to.include(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
@@ -1124,7 +1699,10 @@
                 "method": "GET",
                 "header": [],
                 "url": "{{tripBaseUrl}}/route-stops/{{routeStopId}}",
-                "description": "Missing ID returns 404."
+                "description": "Missing ID returns 404.",
+                "auth": {
+                  "type": "noauth"
+                }
               },
               "response": [],
               "event": [
@@ -1134,11 +1712,9 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeStopId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
@@ -1158,12 +1734,22 @@
                 "description": "All fields required. May change routeId or stationId. The same stop can retain its own order.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 0,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": false\n}",
+                  "raw": "{\n  \"routeId\": {{routeId}},\n  \"stationId\": {{stationId}},\n  \"stopOrder\": 1,\n  \"distanceKm\": 0,\n  \"offsetMinutes\": 0,\n  \"allowPickup\": true,\n  \"allowDropOff\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "response": [],
@@ -1174,23 +1760,36 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                      "pm.test('Successful response envelope', () => {",
-                      "  const body = pm.response.json();",
-                      "  pm.expect(body.success).to.eql(true);",
-                      "  pm.expect(body).to.have.property('data');",
-                      "});"
+                      "const response = pm.response.json();",
+                      "pm.test('Response envelope', () => pm.expect(response.success).to.eql(true));",
+                      "pm.test('Đúng routeStopId vừa tạo', () => pm.expect(response.data.id).to.eql(Number(pm.collectionVariables.get('routeStopId'))));"
                     ]
                   }
                 }
               ]
-            },
+            }
+          ]
+        },
+        {
+          "name": "Dọn dữ liệu Transport",
+          "item": [
             {
               "name": "Delete route stop",
               "request": {
                 "method": "DELETE",
                 "header": [],
                 "url": "{{tripBaseUrl}}/route-stops/{{routeStopId}}",
-                "description": "Preserves the route and station. Delete stops before deleting a referenced route or station."
+                "description": "Preserves the route and station. Delete stops before deleting a referenced route or station.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
               },
               "response": [],
               "event": [
@@ -1199,7 +1798,72 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
-                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                      "if (pm.response.code === 204) pm.collectionVariables.unset('routeStopId');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Delete route",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{tripBaseUrl}}/routes/{{routeId}}",
+                "description": "Delete route stops first. Returns 409 while stops reference this route. Missing ID returns 404.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                      "if (pm.response.code === 204) pm.collectionVariables.unset('routeId');"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Xóa trạm",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{tripBaseUrl}}/stations/{{stationId}}",
+                "description": "Trả 204 không có body; id không tồn tại trả 404.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminAccessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                      "if (pm.response.code === 204) pm.collectionVariables.unset('stationId');"
                     ]
                   }
                 }
@@ -1220,48 +1884,56 @@
       "value": "http://localhost:8081/api/transport-service"
     },
     {
+      "key": "adminUsername",
+      "value": "admin"
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "adminAccessToken",
+      "value": ""
+    },
+    {
+      "key": "memberUsername",
+      "value": ""
+    },
+    {
+      "key": "memberEmail",
+      "value": ""
+    },
+    {
+      "key": "memberPassword",
+      "value": ""
+    },
+    {
+      "key": "newMemberPassword",
+      "value": ""
+    },
+    {
+      "key": "memberAccessToken",
+      "value": ""
+    },
+    {
+      "key": "memberRefreshToken",
+      "value": ""
+    },
+    {
       "key": "stationId",
-      "value": "1"
-    },
-    {
-      "key": "username",
-      "value": ""
-    },
-    {
-      "key": "password",
-      "value": ""
-    },
-    {
-      "key": "accessToken",
-      "value": ""
-    },
-    {
-      "key": "refreshToken",
-      "value": ""
-    },
-    {
-      "key": "email",
-      "value": ""
-    },
-    {
-      "key": "resetToken",
-      "value": ""
-    },
-    {
-      "key": "googleIdToken",
       "value": ""
     },
     {
       "key": "routeId",
-      "value": "1"
+      "value": ""
     },
     {
       "key": "routeStopId",
-      "value": "1"
+      "value": ""
     },
     {
       "key": "routeCode",
-      "value": "HCM-DL"
+      "value": ""
     }
   ]
 }
