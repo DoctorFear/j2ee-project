@@ -70,7 +70,7 @@ auth-service/
         │   ├── AuthDbContext.cs      # Khai báo DbSet<User>, cấu hình Index duy nhất (Email, Username, GoogleId)
         │   ├── Migrations/           # Chứa các file Migration sinh tự động từ EF Core (AddGoogleAuth...)
         │   └── Seed/
-        │       └── DatabaseSeeder.cs # Tự động seed 15 tài khoản mặc định (5 Admin, 5 Member, 5 Driver)
+        │       └── DatabaseSeeder.cs # Tự động seed 50 tài khoản mặc định (5 Admin, 5 Member, 40 Driver)
         │
         ├── Dtos/                     # Đối tượng truyền nhận dữ liệu (Data Transfer Objects)
         │   ├── Common/
@@ -136,9 +136,9 @@ auth-service/
 
 ---
 
-## 5. Danh Sách 15 Tài Khoản Được Seed Tự Động (Mỗi Vai Trò 5 Tài Khoản)
+## 5. 50 tài khoản được seed tự động
 
-Khi ứng dụng khởi chạy và kết nối Database thành công, seeder sẽ tự động tạo đủ 15 tài khoản cho 3 vai trò:
+Trên cơ sở dữ liệu Auth mới đã áp dụng migration, seeder tạo 50 tài khoản gồm 5 Admin, 5 Member và 40 Driver.
 
 ### a. 5 Tài khoản Quản trị viên (Admin) - Mật khẩu: `Admin@123`
 | Username | Email | Họ và tên | SĐT | Vai trò |
@@ -158,7 +158,10 @@ Khi ứng dụng khởi chạy và kết nối Database thành công, seeder s�
 | `member4` | `member4@futabus.vn` | Khách hàng Phạm Thu Duyên | 0902345604 | Member |
 | `member5` | `member5@futabus.vn` | Khách hàng Vũ Đức Em | 0902345605 | Member |
 
-### c. 5 Tài khoản Tài xế / Shiper (Driver) - Mật khẩu: `Driver@123`
+### c. 40 Tài khoản Tài xế (Driver) - Mật khẩu: `Driver@123`
+
+Seeder tạo các tài khoản `driver1` đến `driver40` để ghép với 20 chuyến mẫu của Transport. Bảng dưới đây liệt kê 5 tài khoản ví dụ.
+
 | Username | Email | Họ và tên | SĐT | Vai trò |
 | :--- | :--- | :--- | :--- | :--- |
 | `driver1` | `driver1@futabus.vn` | Nguyễn Văn Minh 1 | 0909000001 | Driver |

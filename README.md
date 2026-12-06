@@ -62,7 +62,7 @@ Công nghệ và kiến trúc tuân theo tài liệu `cau_truc_thu_muc_FUTA.docx
   - Dành riêng cho `Member` với layout và CSS cô lập (`CustomerHeader.css`).
   - Tự động nhận diện tài khoản Google chưa có mật khẩu (`hasPassword: false`) để hiển thị form **"Tạo mật khẩu"** (2 trường: mật khẩu mới và xác nhận).
   - Đối với tài khoản đã có mật khẩu (`hasPassword: true`), hiển thị form **"Đổi mật khẩu"** chuẩn (3 trường: mật khẩu hiện tại, mật khẩu mới và xác nhận).
-- Tự động seed sẵn 15 tài khoản thử nghiệm khi khởi động: 5 Admin (`Admin@123`), 5 Member (`Member@123`), 5 Driver (`Driver@123`).
+- Khi khởi động với cơ sở dữ liệu Auth mới, seeder tạo 50 tài khoản thử nghiệm gồm 5 Admin (`Admin@123`), 5 Member (`Member@123`), 40 Driver (`Driver@123`).
 - Chi tiết kỹ thuật xem tại: `backend/auth-service/readmeAuth.MD`.
 
 ### Khách hàng
@@ -270,7 +270,7 @@ dotnet ef database update --project backend/auth-service/src/AuthService.Api
 dotnet run --project backend/auth-service/src/AuthService.Api --urls "http://localhost:5001"
 ```
 
-_(Chi tiết cấu trúc, danh sách DTOs, endpoint Google Auth, câu lệnh CLI và 15 tài khoản seed sẵn cho 3 vai trò xem tại: `backend/auth-service/readmeAuth.MD`)._
+_(Chi tiết cấu trúc, danh sách DTOs, endpoint Google Auth, câu lệnh CLI và 50 tài khoản seed sẵn cho 3 vai trò xem trong [tài liệu Auth](backend/auth-service/readmeAuth.MD))._
 
 ### Transport Service
 
