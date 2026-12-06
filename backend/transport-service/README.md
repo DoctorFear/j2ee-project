@@ -70,6 +70,8 @@ Schema và API dùng giờ Việt Nam (`Asia/Ho_Chi_Minh`). Ngày giờ có đ�
 
 Sau khi công bố, các mốc theo lịch được giữ cố định. Hệ thống ghi riêng giờ ước tính, giờ thực tế và thông tin hủy. Đổi xe được hỗ trợ ở bản nháp và chuyến đã công bố còn `NOT_OPEN`. Kể từ khi mở bán, sơ đồ ghế và lượt giữ chỗ của Booking cần được kiểm tra để hỗ trợ đổi xe.
 
+Trước khi hủy chuyến đang `OPEN`, chuyển trạng thái bán sang `PAUSED` hoặc `CLOSED`. Transport gọi `POST /internal/bookings/has-reservations?tripCode=…` kèm `X-Internal-Key` để kiểm tra ghế giữ còn hạn và vé còn hiệu lực. Chuyến vẫn giữ nguyên trạng thái nếu còn ghế, còn vé hoặc chưa đọc được Booking. Khách có thể hoàn tất đơn đang giữ khi tạm dừng bán. Nếu PayOS xác nhận tiền cho chuyến đã hủy, Booking ghi nhận giao dịch chờ đối soát và không phát vé.
+
 ### Đồng bộ thống kê vé
 
 Transport định kỳ gọi `GET /internal/reports/trip-sales` của Booking cho các chuyến đã công bố, kể cả chuyến đã hoàn thành hoặc đã hủy sau khi công bố. Mặc định, lần đồng bộ đầu tiên bắt đầu sau một phút và các lần tiếp theo cách nhau một phút kể từ khi lần trước kết thúc. Số vé còn hiệu lực, tiền đã thu và tiền đã hoàn lần lượt lấy từ `bookedCount`, `grossRevenue` và `refundedAmount` của Booking. Khi Booking không phản hồi hoặc dữ liệu thiếu, Transport giữ số liệu đã lưu và thử lại ở lần sau. Phiên bản và `updatedAt` chỉ đổi khi số liệu thay đổi hoặc khi Booking tiếp quản bản ghi nhập tay.

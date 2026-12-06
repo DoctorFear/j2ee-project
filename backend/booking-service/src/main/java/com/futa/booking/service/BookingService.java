@@ -32,8 +32,8 @@ public class BookingService {
   // Giữ tất cả ghế trong một giao dịch hoặc từ chối toàn bộ đơn
   @Transactional
   public Booking hold(HoldRequest request, String userId) {
+    inventory.lock(request.tripCode());
     var trip = catalog.get(request.tripCode());
-    inventory.lock(trip.code());
     var origin =
             trip.stops().stream()
                     .filter(s -> s.stationId().equals(request.originId()))

@@ -61,6 +61,24 @@ public class BookingCountsClient {
         return counts;
     }
 
+    public boolean hasReservations(String tripCode) {
+        ReservationsResponse response;
+        try {
+            response = client.post()
+                    .uri("/internal/bookings/has-reservations?tripCode={code}", tripCode)
+                    .retrieve()
+                    .body(ReservationsResponse.class);
+        } catch (RestClientException exception) {
+            log.warn("Booking reservation check failed ({})", exception.getClass().getSimpleName());
+            throw new BusinessException(TripErrorCode.TRANSPORT_BOOKED_SEATS_UNAVAILABLE);
+        }
+
+        if (response == null || !response.success() || response.data() == null) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_BOOKED_SEATS_UNAVAILABLE);
+        }
+        return response.data();
+    }
+
     public Map<String, BookingTripSales> tripSales(List<String> tripCodes) {
         SalesResponse response;
         try {
@@ -137,6 +155,12 @@ public class BookingCountsClient {
     private record CountsResponse(
             boolean success,
             Map<String, Integer> data
+    ) {
+    }
+
+    private record ReservationsResponse(
+            boolean success,
+            Boolean data
     ) {
     }
 

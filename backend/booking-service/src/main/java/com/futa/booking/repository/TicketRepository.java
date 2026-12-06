@@ -7,6 +7,8 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TicketRepository extends JpaRepository<Ticket, String> {
+    boolean existsByTripCodeAndStatus(String tripCode, String status);
+
   List<Ticket> findByTripCodeIn(java.util.Collection<String> tripCodes);
 
   List<Ticket> findByUserIdOrderByIssuedAtDesc(String userId);

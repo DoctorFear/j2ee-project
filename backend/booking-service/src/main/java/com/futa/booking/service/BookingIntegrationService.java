@@ -5,6 +5,7 @@ import com.futa.booking.dto.*;
 import com.futa.booking.entity.Ticket;
 import com.futa.booking.repository.*;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class BookingIntegrationService {
   private final TicketRepository tickets;
   private final BookingRepository bookings;
+  private final SeatReservationRepository seats;
+  private final InventoryService inventory;
+
+  @Transactional
+  public boolean hasReservations(String code) {
+    inventory.lockTrip(code);
+    return seats.existsByTripCodeAndStatusAndExpiresAtAfter(code, "HELD", Instant.now())
+        || tickets.existsByTripCodeAndStatus(code, "PAID");
+  }
 
   // Tổng hợp tiền đã thu và tiền đã hoàn riêng cho từng chuyến
   public List<TripSales> sales(List<String> codes) {

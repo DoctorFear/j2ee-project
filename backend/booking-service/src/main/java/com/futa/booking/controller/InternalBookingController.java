@@ -18,6 +18,11 @@ import org.springframework.web.bind.annotation.*;
 public class InternalBookingController {
   private final BookingIntegrationService integration;
 
+  @PostMapping("/bookings/has-reservations")
+  public ApiResponse<Boolean> hasReservations(@RequestParam @NotBlank String tripCode) {
+    return ApiResponse.of(integration.hasReservations(tripCode));
+  }
+
   // Trả số ghế đã bán theo danh sách mã chuyến
   @PostMapping("/bookings/booked-counts")
   public ApiResponse<?> counts(

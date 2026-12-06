@@ -33,7 +33,8 @@ public class SecurityConfig {
                                 "/api/bookings/catalog/trips", "/api/bookings/catalog/trips/{code}").permitAll()
                         .requestMatchers(POST, "/payos/webhook", "/api/bookings/payments/payos/webhook").permitAll()
                         // InternalApiKeyFilter authenticates these requests with X-Internal-Key.
-                        .requestMatchers(POST, "/internal/bookings/booked-counts").permitAll()
+                        .requestMatchers(POST, "/internal/bookings/booked-counts",
+                                "/internal/bookings/has-reservations").permitAll()
                         .requestMatchers(GET, "/internal/reports/trip-sales",
                                 "/internal/trips/{code}/stop-counts").permitAll()
                         .requestMatchers(GET, "/api/trips/{tripId}/manifest").hasRole("Admin")

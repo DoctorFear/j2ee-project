@@ -2,6 +2,7 @@
 package com.futa.booking.service;
 
 import com.futa.booking.client.PayOSClient;
+import com.futa.booking.client.TransportClient;
 import com.futa.booking.entity.*;
 import com.futa.booking.exception.BusinessException;
 import com.futa.booking.repository.*;
@@ -24,6 +25,7 @@ public class PaymentService {
   private final InventoryService inventory;
   private final TicketService tickets;
   private final PayOSClient payOSClient;
+  private final TransportClient transport;
   private final jakarta.persistence.EntityManager entityManager;
 
   // Khởi tạo phiên thanh toán PayOS VietQR
@@ -39,6 +41,9 @@ public class PaymentService {
     entityManager.refresh(booking, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     if (!booking.getStatus().equals("HELD") || !booking.getExpiresAt().isAfter(Instant.now()))
       throw error("Phiên giữ chỗ đã hết hạn hoặc không thể thanh toán.");
+    if (isTripCancelled(booking)) {
+      throw cancelledTrip();
+    }
     Payment payment =
             payments
                     .findByBookingId(bookingId)
@@ -145,16 +150,24 @@ public class PaymentService {
       throw error("Số tiền giao dịch không khớp.");
     }
 
+    // Giữ khóa kho trong lúc xác minh chuyến và phát vé để Transport thấy trạng thái ghế mới nhất.
+    var held = seats.findByBookingId(booking.getId());
+    boolean canIssue = booking.getStatus().equals("HELD")
+            && booking.getExpiresAt().isAfter(Instant.now())
+            && held.size() == booking.getSeatCodes().split(",").length;
+    boolean tripCancelled = (canIssue || method == PaymentMethod.SIMULATED) && isTripCancelled(booking);
+    if (tripCancelled && method == PaymentMethod.SIMULATED) {
+      throw cancelledTrip();
+    }
+
     payment.setPaymentMethod(method);
     payment.setProviderTxnId(providerTxnId != null ? providerTxnId : payment.getRequestId());
     payment.setCompletedAt(Instant.now());
-    var held = seats.findByBookingId(booking.getId());
 
-    if (!booking.getStatus().equals("HELD")
-            || !booking.getExpiresAt().isAfter(Instant.now())
-            || held.size() != booking.getSeatCodes().split(",").length) {
+    if (!canIssue || !booking.getExpiresAt().isAfter(Instant.now()) || tripCancelled) {
       payment.setStatus("REVIEW_REQUIRED");
       booking.setStatus("PAYMENT_REVIEW");
+      seats.deleteByBookingIdAndStatus(booking.getId(), "HELD");
       return;
     }
 
@@ -182,9 +195,23 @@ public class PaymentService {
         }
       }
     } catch (Exception e) {
-      // Bỏ qua lỗi dữ liệu thử nghiệm để luôn phản hồi 200 OK khi PayOS ping thử Webhook
+      if (e instanceof BusinessException business && business.getStatus() == HttpStatus.SERVICE_UNAVAILABLE) {
+        throw business;
+      }
+      // Cho phép PayOS kiểm tra định tuyến bằng payload thử.
       log.warn("Bỏ qua Webhook PayOS: {}", e.getMessage());
     }
+  }
+
+  private boolean isTripCancelled(Booking booking) {
+    String status = transport.findTripStatus(booking.getTripCode())
+        .orElseThrow(() -> new BusinessException(
+            HttpStatus.SERVICE_UNAVAILABLE, "TRANSPORT_UNAVAILABLE", "Không xác minh được chuyến xe."));
+    return "CANCELLED".equals(status);
+  }
+
+  private BusinessException cancelledTrip() {
+    return new BusinessException(HttpStatus.CONFLICT, "TRIP_CANCELLED", "Chuyến xe đã bị hủy.");
   }
 
   private BusinessException error(String message) {

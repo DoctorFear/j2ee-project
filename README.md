@@ -404,13 +404,14 @@ Mọi API nội bộ kèm `X-Internal-Key`; service nhận xác minh khóa, Gate
 | Trip → Auth    | `POST /internal/users`                   | Tạo tài khoản tài xế và liên kết `user_id`             |
 | Booking → Trip | `GET /internal/trips/{code}`             | Lấy tuyến, giờ, giá, sơ đồ xe và tài xế được phân công |
 | Trip → Booking | `POST /internal/bookings/booked-counts`  | Lấy số ghế đã đặt theo danh sách chuyến                |
+| Trip → Booking | `POST /internal/bookings/has-reservations?tripCode=…` | Kiểm tra ghế giữ còn hạn và vé hợp lệ trước khi hủy chuyến |
 | Trip → Booking | `GET /internal/reports/trip-sales`       | Tổng hợp vé bán và doanh thu                           |
 | Trip → Booking | `GET /internal/trips/{code}/stop-counts` | Số khách đón/trả theo trạm                             |
 | Trip → Booking | `POST /internal/bookings/trip-delayed`   | Gửi thông báo hoãn chuyến tới hành khách               |
 
 Các endpoint trên là hợp đồng kiến trúc; controller, DTO, validation và xử lý lỗi phải thống nhất với service gọi. Thống nhất mã lỗi nghiệp vụ như `SEAT_UNAVAILABLE`, `HOLD_EXPIRED`, `INVALID_SEGMENT`, `PRICE_CHANGED`, `FORBIDDEN` để frontend xử lý nhất quán.
 
-Booking đã cung cấp `POST /internal/bookings/booked-counts` với body danh sách mã chuyến, `GET /internal/reports/trip-sales?tripCodes=T001,T002` và `GET /internal/trips/{code}/stop-counts`. Cả ba trả envelope `{success,data}` và bắt buộc `X-Internal-Key`. Báo cáo tách doanh thu đã thu, số tiền đã hoàn và doanh thu ròng. Transport gọi trực tiếp cổng 8082; Gateway chặn `/internal/**`. Những endpoint nội bộ khác trong bảng cần phối hợp với phần phụ trách tương ứng trước khi sử dụng.
+Booking đã cung cấp `POST /internal/bookings/booked-counts` với body danh sách mã chuyến, `POST /internal/bookings/has-reservations` với query `tripCode`, `GET /internal/reports/trip-sales?tripCodes=T001,T002` và `GET /internal/trips/{code}/stop-counts`. Các API này trả envelope `{success,data}` và yêu cầu `X-Internal-Key`. Transport gọi trực tiếp cổng 8082. Gateway chặn `/internal/**`. [Quy trình hủy chuyến và đối soát](backend/transport-service/README.md)
 
 ## 11. Nguyên tắc phát triển
 

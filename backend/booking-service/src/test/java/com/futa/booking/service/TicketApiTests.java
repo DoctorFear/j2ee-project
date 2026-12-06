@@ -56,6 +56,7 @@ import static org.mockito.Mockito.when;
     "booking.seed.enabled=false",
     "booking.payos.client-id=test-client",
     "booking.payos.api-key=test-api",
+    "booking.internal-key=booking-test-key",
     "booking.jwt-issuer=test-issuer",
     "booking.jwt-audience=test-audience"
 })
@@ -142,7 +143,57 @@ class TicketApiTests {
         assertPaidTicket(bookingPath, PaymentMethod.PAYOS);
     }
 
+    @Test
+    void rejectsCheckoutAndRecordsProviderPaymentForCancelledTripAsReview() throws Exception {
+        String path = startPayment();
+        exposeTripStatus("CANCELLED");
+
+        request("POST", path + "/pay", "", true, 409);
+        request("POST", path + "/simulate-pay", "", true, 409);
+        assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("PENDING");
+
+        confirmPayOS(bookingId(path));
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAYMENT_REVIEW");
+        assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(reservations.findByBookingId(bookingId(path))).isEmpty();
+        assertThat(request("GET", "/api/tickets/my", "", true, 200)).isEmpty();
+    }
+
+    @Test
+    void retriesProviderConfirmationWhenTransportRecovers() throws Exception {
+        String path = startPayment();
+        unavailableTransport();
+
+        confirmPayOS(bookingId(path), 503);
+        assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("PENDING");
+        assertThat(request("GET", "/api/tickets/my", "", true, 200)).isEmpty();
+
+        exposeTripStatus("SCHEDULED");
+        confirmPayOS(bookingId(path));
+        assertPaidTicket(path, PaymentMethod.PAYOS);
+    }
+
+    @Test
+    void cancellationGuardCountsHeldAndPaidSeatsThroughInternalApi() throws Exception {
+        String path = "/internal/bookings/has-reservations?tripCode=" + catalog.all().getFirst().code();
+        request("POST", path, "", false, 403);
+        assertThat(request("POST", path, "", false, 200, "booking-test-key").booleanValue()).isFalse();
+
+        String held = startPayment();
+        assertThat(request("POST", path, "", false, 200, "booking-test-key").booleanValue()).isTrue();
+        request("DELETE", held + "/hold", "", true, 200);
+        assertThat(request("POST", path, "", false, 200, "booking-test-key").booleanValue()).isFalse();
+
+        String paid = startPayment();
+        request("POST", paid + "/simulate-pay", "", true, 200);
+        assertThat(request("POST", path, "", false, 200, "booking-test-key").booleanValue()).isTrue();
+    }
+
     private void confirmPayOS(String bookingId) throws Exception {
+        confirmPayOS(bookingId, 204);
+    }
+
+    private void confirmPayOS(String bookingId, int status) throws Exception {
         long orderCode = Long.parseLong(payments.findByBookingId(bookingId).orElseThrow().getRequestId());
         var data = mapper.createObjectNode()
             .put("orderCode", orderCode).put("amount", AMOUNT).put("description", "Test booking")
@@ -154,7 +205,7 @@ class TicketApiTests {
         var callback = mapper.createObjectNode().put("code", "00").put("desc", "Success").put("signature", signature);
         callback.set("data", data);
 
-        request("POST", "/api/bookings/payments/payos/webhook", callback.toString(), false, 204);
+        request("POST", "/api/bookings/payments/payos/webhook", callback.toString(), false, status);
     }
 
     @Test
@@ -358,11 +409,20 @@ class TicketApiTests {
     }
 
     private JsonNode request(String method, String path, String body, boolean member, int status) throws Exception {
+        return request(method, path, body, member, status, null);
+    }
+
+    private JsonNode request(
+        String method, String path, String body, boolean member, int status, String internalKey
+    ) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .header("Content-Type", "application/json")
             .method(method, HttpRequest.BodyPublishers.ofString(body));
         if (member) {
             builder.header("Authorization", "Bearer " + token);
+        }
+        if (internalKey != null) {
+            builder.header("X-Internal-Key", internalKey);
         }
         var reply = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(reply.statusCode()).as("%s %s (%s)", method, path, reply.body()).isEqualTo(status);

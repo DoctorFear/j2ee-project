@@ -237,7 +237,17 @@ public class TripService {
         if (!canCancel) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_TRANSITION_INVALID);
         }
-        requireNoBookedSeats(trip);
+        if (trip.getStatus() == TripStatus.DRAFT) {
+            requireNoBookedSeats(trip);
+        } else {
+            // Khóa chuyến giữ trạng thái ngừng bán cho tới khi hủy xong.
+            if (trip.getSaleStatus() == SaleStatus.OPEN) {
+                throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_CANCEL_SALES_OPEN);
+            }
+            if (bookingCountsClient.hasReservations(trip.getCode())) {
+                throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_HAS_RESERVATIONS);
+            }
+        }
 
         trip.setStatus(TripStatus.CANCELLED);
         trip.setSaleStatus(SaleStatus.CLOSED);

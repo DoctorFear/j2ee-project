@@ -274,6 +274,39 @@ class TripApiTests {
         assertTrue(tripRepository.existsById(idFromLocation(location)));
     }
 
+    @Test
+    void cancellationRequiresPausedSalesAndNoReservations() throws Exception {
+        String location = createTrip();
+        mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON)
+                .content(assignmentBody(idFromLocation(location), driver.getId())))
+                .andExpect(status().isCreated());
+        mvc.perform(post(location + "/publish")).andExpect(status().isOk());
+        mvc.perform(put(location + "/sale-status").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"saleStatus":"OPEN"}
+                        """))
+                .andExpect(status().isOk());
+
+        var cancel = post(location + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"reason":"Điều chỉnh lịch chạy"}
+                        """);
+        mvc.perform(cancel).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_CANCEL_SALES_OPEN"));
+        mvc.perform(put(location + "/sale-status").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"saleStatus":"PAUSED"}
+                        """))
+                .andExpect(status().isOk());
+
+        when(bookingCountsClient.hasReservations(TRIP_CODE)).thenReturn(true, false);
+        mvc.perform(cancel).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_HAS_RESERVATIONS"));
+        mvc.perform(cancel).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.saleStatus").value("CLOSED"));
+    }
+
     private String bearer(Object role, String secret) throws JOSEException {
         return bearer(role, secret, null);
     }

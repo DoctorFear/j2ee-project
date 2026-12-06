@@ -85,6 +85,14 @@ public enum TripErrorCode implements ErrorCode {
             HttpStatus.CONFLICT,
             "Chuyến đã có vé còn hiệu lực. Có thể tạm dừng bán nếu chuyến đang mở bán."
     ),
+    TRANSPORT_TRIP_CANCEL_SALES_OPEN(
+            HttpStatus.CONFLICT,
+            "Hãy tạm dừng hoặc đóng bán trước khi hủy chuyến."
+    ),
+    TRANSPORT_TRIP_HAS_RESERVATIONS(
+            HttpStatus.CONFLICT,
+            "Chuyến còn ghế đang giữ hoặc vé còn hiệu lực."
+    ),
     TRANSPORT_BOOKED_SEATS_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Chưa kiểm tra được số vé đã đặt. Vui lòng thử lại."
