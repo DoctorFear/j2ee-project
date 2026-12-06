@@ -8,9 +8,12 @@ import com.futa.booking.entity.Booking;
 import com.futa.booking.entity.Ticket;
 import com.futa.booking.repository.BookingRepository;
 import com.futa.booking.repository.TicketRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
@@ -30,6 +33,7 @@ public class DriverCheckInService {
     private final BookingRepository bookingRepository;
     private final TransportClient transportClient;
     private final ObjectMapper objectMapper;
+    private final EntityManager entityManager;
 
     /**
      * Lấy danh sách toàn bộ hành khách đã thanh toán (PAID) của chuyến (dùng nội bộ)
@@ -84,7 +88,7 @@ public class DriverCheckInService {
      * Xác thực và soát vé qua QR, mã vé hoặc 4 số cuối SĐT (Check-in)
      * Bắt buộc xác minh đúng tài xế được phân công cho chuyến
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CheckInResponse checkIn(
             String tripCode,
             CheckInRequest req,
@@ -100,6 +104,8 @@ public class DriverCheckInService {
         if (!ticket.getTripCode().equals(tripCode)) {
             throw new RuntimeException("Vé không thuộc chuyến này! (Mã chuyến trên vé: " + ticket.getTripCode() + ")");
         }
+        // Các cách tra vé cùng khóa một dòng và đọc lại trước khi ghi.
+        entityManager.refresh(ticket, LockModeType.PESSIMISTIC_WRITE);
 
         // 2. Kiểm tra vé đã thanh toán chưa
         if (!"PAID".equalsIgnoreCase(ticket.getStatus())) {
@@ -173,7 +179,7 @@ public class DriverCheckInService {
      * Chuyển đổi trạng thái 1 chạm (Manual Check-in trên danh sách đón trả)
      * Bắt buộc xác minh đúng tài xế được phân công cho chuyến
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public DriverPassengerResponse toggleBoarded(
             String tripCode,
             String ticketCode,
@@ -189,6 +195,7 @@ public class DriverCheckInService {
         if (!ticket.getTripCode().equals(tripCode)) {
             throw new RuntimeException("Vé không thuộc chuyến này!");
         }
+        entityManager.refresh(ticket, LockModeType.PESSIMISTIC_WRITE);
         if (!"PAID".equalsIgnoreCase(ticket.getStatus())) {
             throw new RuntimeException("Vé không ở trạng thái hợp lệ để soát (Trạng thái: " + ticket.getStatus() + ")");
         }

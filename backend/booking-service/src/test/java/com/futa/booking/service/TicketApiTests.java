@@ -8,6 +8,7 @@ import com.futa.booking.exception.BusinessException;
 import com.futa.booking.repository.MailOutboxRepository;
 import com.futa.booking.repository.PaymentRepository;
 import com.futa.booking.repository.SeatReservationRepository;
+import com.futa.booking.repository.TicketRepository;
 import com.futa.booking.repository.TicketTripStatusRepository;
 import com.futa.booking.scheduler.BookingJobs;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -90,6 +91,9 @@ class TicketApiTests {
     private SeatReservationRepository reservations;
 
     @Autowired
+    private TicketRepository tickets;
+
+    @Autowired
     private TicketTripStatusRepository tripStatuses;
 
     @Autowired
@@ -125,12 +129,7 @@ class TicketApiTests {
     @BeforeEach
     void setUp() throws Exception {
         String userId = UUID.randomUUID().toString();
-        var claims = new JWTClaimsSet.Builder().subject(userId).claim("role", "Member")
-            .issuer("test-issuer").audience("test-audience")
-            .expirationTime(Date.from(Instant.now().plusSeconds(300))).build();
-        var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
-        jwt.sign(new MACSigner(JWT_SECRET));
-        token = jwt.serialize();
+        token = signedToken(userId, "Member");
 
         String tripCode = "TRIP-" + userId;
         var trip = new Journey(
@@ -148,6 +147,15 @@ class TicketApiTests {
         exposeTripStatus("SCHEDULED");
         doReturn(new PayOSClient.PayLink("https://example.test/checkout", "test-qr"))
             .when(payOS).create(any(), anyLong());
+    }
+
+    private String signedToken(String userId, String role) throws Exception {
+        var claims = new JWTClaimsSet.Builder().subject(userId).claim("role", role)
+            .issuer("test-issuer").audience("test-audience")
+            .expirationTime(Date.from(Instant.now().plusSeconds(300))).build();
+        var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        jwt.sign(new MACSigner(JWT_SECRET));
+        return jwt.serialize();
     }
 
     @Test
@@ -259,6 +267,62 @@ class TicketApiTests {
         assertThat(outbox.existsById(bookingId(path))).isTrue();
     }
 
+    @Test
+    void onlyOneConcurrentCheckInSucceedsForTheSameTicket() throws Exception {
+        String path = startPayment();
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
+        String checkInPath = "/api/driver/trips/" + ticket.getTripCode() + "/check-in";
+        String admin = signedToken("test-admin", "Admin");
+        var inputs = List.of(
+            Map.of("ticketCode", ticket.getCode()),
+            Map.of("qrToken", ticket.getQrToken()),
+            Map.of("last4Phone", "0000"),
+            Map.of("ticketCode", ticket.getCode())
+        );
+
+        var replies = concurrentRequests(inputs.size(), index -> checkInPath,
+            index -> mapper.writeValueAsString(inputs.get(index)), admin);
+
+        assertThat(replies).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 400, 400, 400);
+        for (var reply : replies) {
+            var payload = mapper.readTree(reply.body());
+            if (reply.statusCode() == 400) {
+                assertThat(payload.path("message").asText()).contains("Vé đã được soát");
+            } else {
+                assertThat(payload.path("ticketCode").asText()).isEqualTo(ticket.getCode());
+            }
+        }
+        var saved = tickets.findById(ticket.getCode()).orElseThrow();
+        assertThat(saved.isBoarded()).isTrue();
+        assertThat(saved.getBoardedAt()).isNotNull();
+        assertThat(saved.getBoardedBy()).isEqualTo("test-admin");
+    }
+
+    @Test
+    void concurrentManualTogglesApplyInOrderAndAllowAnotherScan() throws Exception {
+        String path = startPayment();
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
+        String tripPath = "/api/driver/trips/" + ticket.getTripCode();
+        String togglePath = tripPath + "/passengers/" + ticket.getCode() + "/toggle";
+        String admin = signedToken("test-admin", "Admin");
+
+        var replies = concurrentRequests(2, index -> togglePath, index -> "", admin);
+
+        assertThat(replies).extracting(HttpResponse::statusCode).containsOnly(200);
+        assertThat(replies)
+            .extracting(reply -> mapper.readTree(reply.body()).path("data").path("boarded").asBoolean())
+            .containsExactlyInAnyOrder(true, false);
+        var saved = tickets.findById(ticket.getCode()).orElseThrow();
+        assertThat(saved.isBoarded()).isFalse();
+        assertThat(saved.getBoardedAt()).isNull();
+        assertThat(saved.getBoardedBy()).isNull();
+
+        var body = mapper.writeValueAsString(Map.of("ticketCode", ticket.getCode()));
+        assertThat(send("POST", tripPath + "/check-in", body, admin, null).statusCode()).isEqualTo(200);
+    }
+
     private void awaitBeforeAcquiringInventoryLock(int count) {
         String tripCode = catalog.all().getFirst().code();
         var beforeInventoryLock = new CyclicBarrier(count);
@@ -271,6 +335,12 @@ class TicketApiTests {
     private List<HttpResponse<String>> concurrentRequests(
         int count, IntFunction<String> path, IntFunction<String> body
     ) throws Exception {
+        return concurrentRequests(count, path, body, token);
+    }
+
+    private List<HttpResponse<String>> concurrentRequests(
+        int count, IntFunction<String> path, IntFunction<String> body, String bearerToken
+    ) throws Exception {
         var ready = new CyclicBarrier(count);
         try (var executor = Executors.newFixedThreadPool(count)) {
             var pending = new ArrayList<Future<HttpResponse<String>>>();
@@ -279,7 +349,7 @@ class TicketApiTests {
                 String requestBody = body.apply(i);
                 pending.add(executor.submit(() -> {
                     ready.await(10, TimeUnit.SECONDS);
-                    return send("POST", requestPath, requestBody, true, null);
+                    return send("POST", requestPath, requestBody, bearerToken, null);
                 }));
             }
             var replies = new ArrayList<HttpResponse<String>>();
@@ -526,20 +596,20 @@ class TicketApiTests {
     private JsonNode request(
         String method, String path, String body, boolean member, int status, String internalKey
     ) throws Exception {
-        var reply = send(method, path, body, member, internalKey);
+        var reply = send(method, path, body, member ? token : null, internalKey);
         assertThat(reply.statusCode()).as("%s %s (%s)", method, path, reply.body()).isEqualTo(status);
         return reply.body().isEmpty() ? mapper.missingNode() : mapper.readTree(reply.body()).path("data");
     }
 
     private HttpResponse<String> send(
-        String method, String path, String body, boolean member, String internalKey
+        String method, String path, String body, String bearerToken, String internalKey
     ) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
             .timeout(Duration.ofSeconds(20))
             .header("Content-Type", "application/json")
             .method(method, HttpRequest.BodyPublishers.ofString(body));
-        if (member) {
-            builder.header("Authorization", "Bearer " + token);
+        if (bearerToken != null) {
+            builder.header("Authorization", "Bearer " + bearerToken);
         }
         if (internalKey != null) {
             builder.header("X-Internal-Key", internalKey);
