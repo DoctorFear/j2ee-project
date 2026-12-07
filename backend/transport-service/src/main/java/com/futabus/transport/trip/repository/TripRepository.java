@@ -34,6 +34,8 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
 
     boolean existsByVehicleId(Long vehicleId);
 
+    boolean existsByVehicleIdAndStatusIn(Long vehicleId, Collection<TripStatus> statuses);
+
     boolean existsByRouteIdAndDepartureAtGreaterThanEqual(Long routeId, LocalDateTime departureAt);
 
     List<Trip> findByVehicleIdAndStatusIn(Long vehicleId, Collection<TripStatus> statuses);

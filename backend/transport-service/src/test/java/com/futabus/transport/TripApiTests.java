@@ -277,7 +277,7 @@ class TripApiTests {
 
     @Test
     void cancellationRequiresPausedSalesAndNoReservations() throws Exception {
-        String location = createTrip();
+        String location = createTrip(tripBodyAt(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1)));
         mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON)
                 .content(assignmentBody(idFromLocation(location), driver.getId())))
                 .andExpect(status().isCreated());
@@ -528,9 +528,13 @@ class TripApiTests {
     }
 
     private String createTrip() throws Exception {
+        return createTrip(tripBody(route.getId(), vehicle.getId()));
+    }
+
+    private String createTrip(String body) throws Exception {
         String location = mvc
                 .perform(post("/trips").contentType(MediaType.APPLICATION_JSON)
-                        .content(tripBody(route.getId(), vehicle.getId())))
+                        .content(body))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.status").value("DRAFT"))
                 .andExpect(jsonPath("$.data.saleStatus").value("NOT_OPEN"))
@@ -552,6 +556,12 @@ class TripApiTests {
                 """.formatted(routeId, vehicleId);
     }
 
+    private String tripBodyAt(LocalDateTime departure) {
+        return tripBody(route.getId(), vehicle.getId())
+                .replace("2026-10-23T08:00:00", departure.toString())
+                .replace("2026-10-23T14:00:00", departure.plusHours(6).toString());
+    }
+
     private String assignmentBody(Long tripId, Long driverId) {
         return """
                 {"tripId":%d,"driverId":%d,"role":"PRIMARY"}
@@ -561,7 +571,8 @@ class TripApiTests {
     @ParameterizedTest
     @ValueSource(ints = {999, 1000})
     void openingSalesChecksMinimumFare(int fare) throws Exception {
-        String body = tripBody(route.getId(), vehicle.getId()).replace("250000", Integer.toString(fare));
+        var departure = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
+        String body = tripBodyAt(departure).replace("250000", Integer.toString(fare));
         String location = mvc.perform(post("/trips").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
         mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON)
@@ -578,6 +589,55 @@ class TripApiTests {
         }
         mvc.perform(get(location)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.saleStatus").value(fare == 999 ? "NOT_OPEN" : "OPEN"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, 409", "0, 200"})
+    void openingSalesRequiresAUsableFuturePickup(int hoursAgo, int expectedStatus) throws Exception {
+        var departure = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusHours(hoursAgo);
+        var stop = routeStopRepository.findByRouteIdOrderByStopOrderAsc(route.getId()).getLast();
+        stop.setStopOrder(3);
+        routeStopRepository.saveAndFlush(stop);
+        routeStopRepository.save(RouteStop.builder()
+                .route(route)
+                .station(origin)
+                .stopOrder(2)
+                .distanceKm(BigDecimal.valueOf(100))
+                .offsetMinutes(60)
+                .allowPickup(true)
+                .build());
+        String location = createTrip(tripBodyAt(departure));
+        mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON)
+                .content(assignmentBody(idFromLocation(location), driver.getId()))).andExpect(status().isCreated());
+        mvc.perform(post(location + "/publish")).andExpect(status().isOk());
+        var result = mvc.perform(put(location + "/sale-status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"saleStatus\":\"OPEN\"}"));
+        result.andExpect(status().is(expectedStatus));
+        if (expectedStatus == 409) {
+            result.andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_NO_FUTURE_PICKUP"));
+        }
+    }
+
+    @Test
+    void publishedTripProtectsVehicleCapacityAndTypeButAllowsEditingPlate() throws Exception {
+        var departure = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
+        String location = createTrip(tripBodyAt(departure));
+        mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON)
+                .content(assignmentBody(idFromLocation(location), driver.getId()))).andExpect(status().isCreated());
+        mvc.perform(post(location + "/publish")).andExpect(status().isOk());
+
+        String body = """
+                {"licensePlate":"51B-99887","type":"SEAT","capacity":45,"status":"ACTIVE"}
+                """;
+        for (String changed : List.of(body.replace("45", "40"), body.replace("SEAT", "BERTH"))) {
+            mvc.perform(put("/vehicles/{id}", vehicle.getId()).contentType(MediaType.APPLICATION_JSON).content(changed))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("TRANSPORT_VEHICLE_LAYOUT_IN_USE"));
+        }
+        mvc.perform(put("/vehicles/{id}", vehicle.getId()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.licensePlate").value("51B-99887"))
+                .andExpect(jsonPath("$.data.capacity").value(45));
     }
 
     @Test

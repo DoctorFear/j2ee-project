@@ -12,6 +12,10 @@ public enum ResourceErrorCode implements ErrorCode {
             HttpStatus.NOT_FOUND,
             "Không tìm thấy xe."
     ),
+    TRANSPORT_VEHICLE_LAYOUT_IN_USE(
+            HttpStatus.CONFLICT,
+            "Không thể đổi loại hoặc sức chứa của xe đang gắn với chuyến đã công bố hoặc đang chạy."
+    ),
     TRANSPORT_VEHICLE_IN_USE(
             HttpStatus.CONFLICT,
             "Xe đã được phân công cho một chuyến."

@@ -139,9 +139,6 @@ public class DatabaseSeeder implements ApplicationRunner {
                         TripStatus.CANCELLED, SaleStatus.CLOSED, VehicleStatus.ACTIVE),
                 new SeedTrip(paused, today.plusDays(1).atTime(11, 0), ServiceType.SEAT, 45, 290000, TripStatus.DRAFT,
                         SaleStatus.NOT_OPEN, VehicleStatus.INACTIVE));
-        boolean seedTripsStale = tripRepository.findByCode(prefix + "01")
-                .map(t -> t.getDepartureAt() != null && t.getDepartureAt().toLocalDate().isBefore(today))
-                .orElse(false);
         int inserted = 0;
         int refreshed = 0;
         for (int i = 0; i < definitions.size(); i++) {
@@ -152,22 +149,15 @@ public class DatabaseSeeder implements ApplicationRunner {
                 if (existing.getStatus() == TripStatus.SCHEDULED && existing.getPublishedAt().isAfter(now)) {
                     existing.setPublishedAt(now);
                 }
-                if (seedTripsStale) {
-                    var d = definitions.get(i);
-                    int duration = routeStopRepository.findByRouteIdOrderByStopOrderAsc(d.route().getId())
-                            .getLast()
-                            .getOffsetMinutes();
-                    existing.setDepartureAt(d.departure());
-                    existing.setArrivalAt(d.departure().plusMinutes(duration));
+                boolean canRefresh = existing.getStatus() == TripStatus.DRAFT
+                        || (existing.getStatus() == TripStatus.SCHEDULED
+                            && existing.getSaleStatus() != SaleStatus.CLOSED);
+                if (canRefresh && existing.getDepartureAt().toLocalDate().isBefore(today)) {
+                    Duration duration = Duration.between(existing.getDepartureAt(), existing.getArrivalAt());
+                    existing.setDepartureAt(definitions.get(i).departure());
+                    existing.setArrivalAt(existing.getDepartureAt().plus(duration));
                     existing.setEstimatedDepartureAt(existing.getDepartureAt());
                     existing.setEstimatedArrivalAt(existing.getArrivalAt());
-                    if (d.status() == TripStatus.RUNNING || d.status() == TripStatus.COMPLETED) {
-                        existing.setActualDepartureAt(existing.getDepartureAt());
-                    }
-                    if (d.status() == TripStatus.COMPLETED) {
-                        existing.setActualArrivalAt(existing.getArrivalAt());
-                    }
-                    tripRepository.save(existing);
                     refreshed++;
                 }
                 continue;

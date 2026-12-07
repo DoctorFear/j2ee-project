@@ -133,7 +133,7 @@ Collection đăng nhập Admin trước khi ghi dữ liệu Transport. Mỗi l�
 2. Chọn **Thanh toán thành công (Giả lập)** trong cửa sổ thanh toán hoặc gọi `POST /bookings/{id}/simulate-pay` bằng Bearer token của chủ đơn. Vé mới có phương thức `SIMULATED`.
 3. Gửi yêu cầu hủy vé từ màn chi tiết hoặc gọi `POST /tickets/{code}/cancel`. Dùng `GET /tickets/{code}/refund` để xem kết quả. Tác vụ xử lý định kỳ hoàn tiền mô phỏng, hủy vé và trả đúng ghế của vé đó trong cùng một giao dịch.
 
-Booking từ chối mở phiên hoặc thanh toán mô phỏng cho chuyến đã hoàn tất với HTTP 409 `TRIP_COMPLETED`. Nếu PayOS xác nhận đã nhận tiền sau khi chuyến hoàn tất, Booking đưa đơn vào `PAYMENT_REVIEW` và giải phóng ghế đang giữ. Khách vẫn có thể thanh toán đơn còn hạn khi điều phối chỉ tạm dừng bán.
+Booking từ chối mở phiên hoặc thanh toán mô phỏng cho chuyến đã hoàn tất với HTTP 409 `TRIP_COMPLETED`. Nếu PayOS xác nhận đã nhận tiền sau khi chuyến hoàn tất, Booking đưa đơn vào `PAYMENT_REVIEW` và giải phóng ghế đang giữ. Khách vẫn có thể thanh toán đơn còn hạn khi điều phối chỉ tạm dừng bán. Booking xác minh lại sơ đồ ghế khi mở phiên và trước khi phát vé. Khi sơ đồ không còn chứa một ghế đã giữ, mô phỏng trả HTTP 409 `SEAT_LAYOUT_CHANGED` và tiền PayOS đã xác nhận được đưa vào đối soát.
 
 Mỗi payment mới nhận một mã PayOS từ số tự tăng của database. Bấm mở lại phiên dùng cùng mã, kể cả khi chưa cấu hình PayOS. Mã giao dịch mô phỏng gắn với ID đơn. Flyway V6 giữ mã đã lưu của các giao dịch trước đó. Nếu dữ liệu cũ có nhiều payment cùng mã PayOS, Booking bỏ qua xác nhận tự động cho mã đó để đối soát thủ công.
 

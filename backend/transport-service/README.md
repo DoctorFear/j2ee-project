@@ -68,7 +68,7 @@ Schema và API dùng giờ Việt Nam (`Asia/Ho_Chi_Minh`). Ngày giờ có đ�
 | Xuất bến hoặc hoàn thành   | `PUT /driver/trips/{code}/status?status=RUNNING` hoặc `COMPLETED` | Tham số `status`                             |
 | Hủy trước khi xuất bến     | `POST /trips/{id}/cancel`                                         | `reason`                                     |
 
-Sau khi công bố, các mốc theo lịch được giữ cố định. Hệ thống ghi riêng giờ ước tính, giờ thực tế và thông tin hủy. Đổi xe được hỗ trợ ở bản nháp và chuyến đã công bố còn `NOT_OPEN`. Kể từ khi mở bán, sơ đồ ghế và lượt giữ chỗ của Booking cần được kiểm tra để hỗ trợ đổi xe.
+Sau khi công bố, các mốc theo lịch được giữ cố định. Hệ thống ghi riêng giờ ước tính, giờ thực tế và thông tin hủy. Đổi xe được hỗ trợ ở bản nháp và chuyến đã công bố còn `NOT_OPEN`. Transport từ chối đổi loại hoặc sức chứa nếu xe đang gắn với chuyến `SCHEDULED` hoặc `RUNNING`. Mở bán yêu cầu còn ít nhất một chặng từ điểm đón chưa tới giờ đến điểm trả hợp lệ.
 
 Trước khi hủy chuyến đang `OPEN`, chuyển trạng thái bán sang `PAUSED` hoặc `CLOSED`. Transport gọi `POST /internal/bookings/has-reservations?tripCode=…` kèm `X-Internal-Key` để kiểm tra ghế giữ còn hạn và vé còn hiệu lực. Chuyến vẫn giữ nguyên trạng thái nếu còn ghế, còn vé hoặc chưa đọc được Booking. Khách có thể hoàn tất đơn đang giữ khi tạm dừng bán. Nếu PayOS xác nhận tiền cho chuyến đã hủy, Booking ghi nhận giao dịch chờ đối soát và không phát vé.
 

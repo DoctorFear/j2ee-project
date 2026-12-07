@@ -187,11 +187,7 @@ public class TripService {
         requireStatus(trip, TripStatus.SCHEDULED);
 
         SaleStatus current = trip.getSaleStatus();
-        if (target == current) {
-            return tripMapper.toTripResponse(trip);
-        }
-
-        boolean validSaleTransition = switch (current) {
+        boolean validSaleTransition = target == current || switch (current) {
             case NOT_OPEN -> target == SaleStatus.OPEN || target == SaleStatus.CLOSED;
             case OPEN -> target == SaleStatus.PAUSED || target == SaleStatus.CLOSED;
             case PAUSED -> target == SaleStatus.OPEN || target == SaleStatus.CLOSED;
@@ -201,12 +197,32 @@ public class TripService {
         if (!validSaleTransition) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_SALE_TRANSITION_INVALID);
         }
-        if (target == SaleStatus.OPEN && trip.getTicketPrice().compareTo(MIN_TICKET_PRICE) < 0) {
-            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PRICE_TOO_LOW);
+        if (target == SaleStatus.OPEN) {
+            if (trip.getTicketPrice().compareTo(MIN_TICKET_PRICE) < 0) {
+                throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PRICE_TOO_LOW);
+            }
+            requireFuturePickup(trip);
         }
         trip.setSaleStatus(target);
 
         return tripMapper.toTripResponse(trip);
+    }
+
+    private void requireFuturePickup(Trip trip) {
+        var stops = routeStopRepository.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId());
+        int lastDropOff = stops.stream()
+                .filter(stop -> stop.isAllowDropOff() && stop.getStation().getStatus() == StationStatus.ACTIVE)
+                .mapToInt(RouteStop::getStopOrder)
+                .max()
+                .orElse(0);
+        LocalDateTime now = LocalDateTime.now(transportClock);
+        boolean futurePickup = stops.stream().anyMatch(stop -> stop.getStopOrder() < lastDropOff
+                && stop.isAllowPickup()
+                && stop.getStation().getStatus() == StationStatus.ACTIVE
+                && trip.getDepartureAt().plusMinutes(stop.getOffsetMinutes()).isAfter(now));
+        if (!futurePickup) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_NO_FUTURE_PICKUP);
+        }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

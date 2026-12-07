@@ -57,6 +57,10 @@ public enum TripErrorCode implements ErrorCode {
             HttpStatus.CONFLICT,
             "Không thể chuyển sang trạng thái bán vé đã chọn."
     ),
+    TRANSPORT_TRIP_NO_FUTURE_PICKUP(
+            HttpStatus.CONFLICT,
+            "Chuyến xe không còn điểm đón hợp lệ để mở bán."
+    ),
     TRANSPORT_TRIP_PRICE_TOO_LOW(
             HttpStatus.CONFLICT,
             "Giá vé phải từ 1.000 đồng để mở bán."

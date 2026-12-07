@@ -31,6 +31,7 @@ public class CatalogService {
     var routes = index(transport.list("routes"));
     var vehicles = index(transport.list("vehicles"));
     var allStops = transport.list("route-stops");
+    Instant now = Instant.now();
     var result = new ArrayList<Journey>();
     for (var trip : transport.list("trips")) {
       var route = routes.get(trip.path("routeId").asText());
@@ -105,11 +106,12 @@ public class CatalogService {
               && acceptsFare(ticketPrice)
               && !seats.isEmpty()
               && timelineValid
+              && hasFutureSegment(stops, departure, now)
               && effective
               && arrival.isAfter(departure)
               && held.stream()
                   .filter(
-                      s -> s.getStatus().equals("SOLD") || s.getExpiresAt().isAfter(Instant.now()))
+                      s -> s.getStatus().equals("SOLD") || s.getExpiresAt().isAfter(now))
                   .allMatch(s -> seatCodes.contains(s.getSeatCode()))
               && vehicle.path("status").asText().equals("ACTIVE")
               && route.path("status").asText().equals("ACTIVE")
@@ -133,13 +135,40 @@ public class CatalogService {
                   .toList(),
               held.stream()
                   .filter(
-                      s -> s.getStatus().equals("HELD") && s.getExpiresAt().isAfter(Instant.now()))
+                      s -> s.getStatus().equals("HELD") && s.getExpiresAt().isAfter(now))
                   .map(s -> s.getSeatCode())
                   .toList(),
               bookable));
     }
     return result;
   }
+
+    private boolean hasFutureSegment(List<Journey.Stop> stops, Instant departure, Instant now) {
+        int lastDropOff = stops.stream()
+                .filter(stop -> stop.active() && stop.allowDropOff())
+                .mapToInt(Journey.Stop::order)
+                .max()
+                .orElse(0);
+        return stops.stream().anyMatch(stop -> stop.order() < lastDropOff
+                && stop.active()
+                && stop.allowPickup()
+                && departure.plus(Duration.ofMinutes(stop.offsetMinutes())).isAfter(now));
+    }
+
+    List<Journey.Seat> currentSeatLayout(JsonNode trip) {
+        long vehicleId = trip.path("vehicleId").asLong();
+        if (vehicleId <= 0) {
+            return List.of();
+        }
+        try {
+            return seatLayout(trip, transport.detail("vehicles", vehicleId));
+        } catch (BusinessException exception) {
+            if (exception.getStatus() != HttpStatus.NOT_FOUND) {
+                throw exception;
+            }
+            return List.of();
+        }
+    }
 
   static boolean acceptsFare(BigDecimal ticketPrice) {
     return ticketPrice.compareTo(MIN_TICKET_PRICE) >= 0;

@@ -136,6 +136,7 @@ class TicketApiTests {
 
         var trip = mockBookableTrip("TRIP-" + userId);
         when(catalog.all()).thenReturn(List.of(trip));
+        when(catalog.currentSeatLayout(any())).thenReturn(trip.vehicle().seats());
         exposeTripStatus("SCHEDULED");
         doReturn(new PayOSClient.PayLink("https://example.test/checkout", "test-qr"))
             .when(payOS).create(any(), anyLong());
@@ -199,6 +200,28 @@ class TicketApiTests {
         assertThat(reservations.findByBookingId(bookingId)).isEmpty();
         assertThat(tickets.findByBookingId(bookingId)).isEmpty();
         assertThat(outbox.existsById(bookingId)).isFalse();
+    }
+
+    @Test
+    void rejectsChangedSeatLayoutAndRecordsCapturedPaymentForReview() throws Exception {
+        String path = startPayment(List.of("A02"));
+        String id = bookingId(path);
+        var layout = catalog.all().getFirst().vehicle().seats();
+        when(catalog.currentSeatLayout(any())).thenReturn(List.of(layout.getFirst()));
+
+        for (String endpoint : List.of(path + "/pay", path + "/simulate-pay")) {
+            var reply = send("POST", endpoint, "", token, null);
+            assertThat(reply.statusCode()).isEqualTo(409);
+            assertThat(mapper.readTree(reply.body()).path("code").asText()).isEqualTo("SEAT_LAYOUT_CHANGED");
+        }
+        assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("PENDING");
+        assertThat(reservations.findByBookingId(id)).hasSize(1);
+        confirmPayOS(id);
+        assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAYMENT_REVIEW");
+        assertThat(tickets.findByBookingId(id)).isEmpty();
+        assertThat(reservations.findByBookingId(id)).isEmpty();
+        assertThat(outbox.existsById(id)).isFalse();
     }
 
     @Test

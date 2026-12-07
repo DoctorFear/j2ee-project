@@ -3,6 +3,7 @@ package com.futa.booking.service;
 
 import com.futa.booking.client.PayOSClient;
 import com.futa.booking.client.TransportClient;
+import com.futa.booking.dto.Journey;
 import com.futa.booking.entity.Booking;
 import com.futa.booking.entity.Payment;
 import com.futa.booking.entity.PaymentMethod;
@@ -14,7 +15,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -40,6 +43,7 @@ public class PaymentService {
     private final TicketService tickets;
     private final PayOSClient payOSClient;
     private final TransportClient transport;
+    private final CatalogService catalog;
     private final EntityManager entityManager;
 
     // Giữ lại payment và mã của đơn nếu PayOS chưa trả được link.
@@ -54,7 +58,7 @@ public class PaymentService {
         if (!"HELD".equals(booking.getStatus()) || !booking.getExpiresAt().isAfter(Instant.now())) {
             throw error("Phiên giữ chỗ đã hết hạn hoặc không thể thanh toán.");
         }
-        tripPaymentConflict(booking).ifPresent(conflict -> {
+        tripPaymentConflict(booking, true).ifPresent(conflict -> {
             throw conflict;
         });
 
@@ -157,7 +161,7 @@ public class PaymentService {
                 && booking.getExpiresAt().isAfter(Instant.now())
                 && held.size() == booking.getSeatCodes().split(",").length;
         var tripConflict = canIssue || method == PaymentMethod.SIMULATED
-                ? tripPaymentConflict(booking)
+                ? tripPaymentConflict(booking, canIssue)
                 : Optional.<BusinessException>empty();
         if (method == PaymentMethod.SIMULATED && tripConflict.isPresent()) {
             throw tripConflict.get();
@@ -206,17 +210,28 @@ public class PaymentService {
         }
     }
 
-    private Optional<BusinessException> tripPaymentConflict(Booking booking) {
-        String status = transport.findTripStatus(booking.getTripCode())
+    private Optional<BusinessException> tripPaymentConflict(Booking booking, boolean verifyLayout) {
+        var trip = transport.findTrip(booking.getTripCode())
+                .filter(result -> !result.path("status").asText("").isBlank())
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.SERVICE_UNAVAILABLE, "TRANSPORT_UNAVAILABLE", "Không xác minh được chuyến xe."));
-        return switch (status) {
-            case "CANCELLED" -> Optional.of(new BusinessException(
-                    HttpStatus.CONFLICT, "TRIP_CANCELLED", "Chuyến xe đã bị hủy."));
-            case "COMPLETED" -> Optional.of(new BusinessException(
-                    HttpStatus.CONFLICT, "TRIP_COMPLETED", "Chuyến xe đã hoàn tất."));
-            default -> Optional.empty();
-        };
+        String status = trip.path("status").asText();
+        if ("CANCELLED".equals(status)) {
+            return Optional.of(new BusinessException(HttpStatus.CONFLICT, "TRIP_CANCELLED", "Chuyến xe đã bị hủy."));
+        }
+        if ("COMPLETED".equals(status)) {
+            return Optional.of(new BusinessException(HttpStatus.CONFLICT, "TRIP_COMPLETED", "Chuyến xe đã hoàn tất."));
+        }
+        if (verifyLayout) {
+            var validSeats = catalog.currentSeatLayout(trip).stream()
+                    .map(Journey.Seat::code)
+                    .collect(Collectors.toSet());
+            if (!Arrays.stream(booking.getSeatCodes().split(",")).allMatch(validSeats::contains)) {
+                return Optional.of(new BusinessException(HttpStatus.CONFLICT, "SEAT_LAYOUT_CHANGED",
+                        "Sơ đồ ghế đã thay đổi. Vui lòng chọn lại ghế."));
+            }
+        }
+        return Optional.empty();
     }
 
     private BusinessException error(String message) {

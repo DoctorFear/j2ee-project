@@ -10,6 +10,7 @@ import com.futabus.transport.resource.enums.VehicleStatus;
 import com.futabus.transport.resource.exception.ResourceErrorCode;
 import com.futabus.transport.resource.mapper.VehicleMapper;
 import com.futabus.transport.resource.repository.VehicleRepository;
+import com.futabus.transport.trip.enums.TripStatus;
 import com.futabus.transport.trip.repository.TripRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -71,6 +73,13 @@ public class VehicleService {
     public VehicleResponse update(Long id, VehicleUpdateRequest request) {
         Vehicle vehicle = vehicleRepository.findLockedById(id)
                 .orElseThrow(() -> new BusinessException(ResourceErrorCode.TRANSPORT_VEHICLE_NOT_FOUND));
+
+        boolean changesLayout = vehicle.getType() != request.getType()
+                || !Objects.equals(vehicle.getCapacity(), request.getCapacity());
+        if (changesLayout && tripRepository.existsByVehicleIdAndStatusIn(
+                id, List.of(TripStatus.SCHEDULED, TripStatus.RUNNING))) {
+            throw new BusinessException(ResourceErrorCode.TRANSPORT_VEHICLE_LAYOUT_IN_USE);
+        }
 
         vehicleMapper.updateVehicle(request, vehicle);
 
