@@ -57,9 +57,9 @@ public class PaymentService {
         Booking booking = bookings.lock(bookingId).orElseThrow();
         entityManager.refresh(booking, LockModeType.PESSIMISTIC_WRITE);
         if (!"HELD".equals(booking.getStatus()) || !booking.getExpiresAt().isAfter(Instant.now())) {
-            throw error("Phiên giữ chỗ đã hết hạn hoặc không thể thanh toán.");
+            throw paymentWindowClosed();
         }
-        tripPaymentConflict(booking, true).ifPresent(conflict -> {
+        tripPaymentConflict(booking).ifPresent(conflict -> {
             throw conflict;
         });
 
@@ -68,9 +68,19 @@ public class PaymentService {
             throw error("Mã giao dịch thanh toán bị trùng và cần đối soát.");
         }
         if (payment.getPayUrl() == null) {
-            var link = payOSClient.create(payment, parseOrderCode(payment));
-            payment.setPayUrl(link.checkoutUrl());
-            payment.setQrCodeUrl(link.qrCode());
+            long code = parseOrderCode(payment);
+            try {
+                var link = payOSClient.create(payment, code);
+                payment.setPayosCheckoutAttempted(true);
+                payment.setPayUrl(link.checkoutUrl());
+                payment.setQrCodeUrl(link.qrCode());
+            } catch (BusinessException exception) {
+                // PayOS có thể đã tạo link dù yêu cầu bị mất phản hồi.
+                if (!"PAYMENT_NOT_CONFIGURED".equals(exception.getCode())) {
+                    payment.setPayosCheckoutAttempted(true);
+                }
+                throw exception;
+            }
         }
         return payment;
     }
@@ -102,10 +112,31 @@ public class PaymentService {
         }
     }
 
+    void closeCheckout(Booking booking) {
+        payments.findByBookingId(booking.getId())
+                .filter(payment -> "PENDING".equals(payment.getStatus()))
+                .ifPresent(payment -> {
+                    if (!payment.isPayosCheckoutAttempted() || cancelProviderCheckout(payment)) {
+                        payment.setStatus(booking.getStatus());
+                    }
+                });
+    }
+
+    private boolean cancelProviderCheckout(Payment payment) {
+        if (payments.countByRequestId(payment.getRequestId()) != 1) {
+            return false;
+        }
+        try {
+            return payOSClient.cancelPaymentLink(Long.parseLong(payment.getRequestId()), "Don giu cho da dong");
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
     // Đối chiếu trực tiếp với PayOS khi Webhook chưa về
     public void reconcile(String id) {
-        var payment = payments.findById(id).orElseThrow();
-        if (!"PENDING".equals(payment.getStatus())) {
+        var payment = payments.findById(id).orElse(null);
+        if (payment == null || !"PENDING".equals(payment.getStatus()) || !payment.isPayosCheckoutAttempted()) {
             return;
         }
 
@@ -118,11 +149,30 @@ public class PaymentService {
             var info = payOSClient.getPaymentLinkInformation(orderCode);
             if ("PAID".equals(info.status())) {
                 recordSuccess(payment.getBookingId(), info.amount(), payment.getRequestId(), PaymentMethod.PAYOS);
+            } else {
+                reconcileClosedBooking(payment, info.status());
             }
         } catch (NumberFormatException ignored) {
             // Các giao dịch có mã cũ không phải số không thuộc PayOS.
         } catch (Exception exception) {
             log.warn("Đối chiếu PayOS thất bại, paymentId={}: {}", id, exception.getMessage());
+        }
+    }
+
+    private void reconcileClosedBooking(Payment payment, String providerStatus) {
+        var booking = bookings.findById(payment.getBookingId()).orElseThrow();
+        if (!"CANCELLED".equals(booking.getStatus()) && !"EXPIRED".equals(booking.getStatus())) {
+            return;
+        }
+
+        inventory.lockTrip(booking.getTripCode());
+        entityManager.refresh(booking, LockModeType.PESSIMISTIC_WRITE);
+        entityManager.refresh(payment, LockModeType.PESSIMISTIC_WRITE);
+        if ("PENDING".equals(payment.getStatus())
+                && ("CANCELLED".equals(booking.getStatus()) || "EXPIRED".equals(booking.getStatus()))
+                && ("CANCELLED".equals(providerStatus) || "EXPIRED".equals(providerStatus)
+                        || cancelProviderCheckout(payment))) {
+            payment.setStatus(booking.getStatus());
         }
     }
 
@@ -148,7 +198,14 @@ public class PaymentService {
         entityManager.refresh(booking, LockModeType.PESSIMISTIC_WRITE);
         entityManager.refresh(payment, LockModeType.PESSIMISTIC_WRITE);
 
-        if ("SUCCESS".equals(payment.getStatus()) || "REVIEW_REQUIRED".equals(payment.getStatus())) {
+        boolean simulated = method == PaymentMethod.SIMULATED;
+        if ("SUCCESS".equals(payment.getStatus()) && (!simulated || "PAID".equals(booking.getStatus()))) {
+            return;
+        }
+        if (simulated && !"PENDING".equals(payment.getStatus())) {
+            throw paymentWindowClosed();
+        }
+        if ("REVIEW_REQUIRED".equals(payment.getStatus())) {
             return;
         }
 
@@ -157,22 +214,31 @@ public class PaymentService {
         }
 
         // Giữ khóa kho trong lúc xác minh chuyến và phát vé.
-        var held = seats.findByBookingId(booking.getId());
+        var held = seats.findByBookingId(booking.getId()).stream()
+                .filter(seat -> "HELD".equals(seat.getStatus()))
+                .toList();
         boolean canIssue = "HELD".equals(booking.getStatus())
                 && booking.getExpiresAt().isAfter(Instant.now())
                 && held.size() == booking.getSeatCodes().split(",").length;
-        var tripConflict = canIssue || method == PaymentMethod.SIMULATED
-                ? tripPaymentConflict(booking, canIssue)
-                : Optional.<BusinessException>empty();
-        if (method == PaymentMethod.SIMULATED && tripConflict.isPresent()) {
-            throw tripConflict.get();
+        if (simulated && !canIssue) {
+            throw paymentWindowClosed();
+        }
+        var tripConflict = canIssue ? tripPaymentConflict(booking) : Optional.<BusinessException>empty();
+        boolean holdStillValid = canIssue && booking.getExpiresAt().isAfter(Instant.now());
+        if (simulated) {
+            if (!holdStillValid) {
+                throw paymentWindowClosed();
+            }
+            if (tripConflict.isPresent()) {
+                throw tripConflict.get();
+            }
         }
 
         payment.setPaymentMethod(method);
         payment.setProviderTxnId(providerTxnId != null ? providerTxnId : payment.getRequestId());
         payment.setCompletedAt(Instant.now());
 
-        if (!canIssue || !booking.getExpiresAt().isAfter(Instant.now()) || tripConflict.isPresent()) {
+        if (!holdStillValid || tripConflict.isPresent()) {
             payment.setStatus("REVIEW_REQUIRED");
             booking.setStatus("PAYMENT_REVIEW");
             seats.deleteByBookingIdAndStatus(booking.getId(), "HELD");
@@ -211,7 +277,7 @@ public class PaymentService {
         }
     }
 
-    private Optional<BusinessException> tripPaymentConflict(Booking booking, boolean verifyFulfillment) {
+    private Optional<BusinessException> tripPaymentConflict(Booking booking) {
         var trip = transport.findTrip(booking.getTripCode())
                 .filter(result -> !result.path("status").asText("").isBlank())
                 .orElseThrow(() -> new BusinessException(
@@ -223,17 +289,14 @@ public class PaymentService {
         if ("COMPLETED".equals(status)) {
             return Optional.of(new BusinessException(HttpStatus.CONFLICT, "TRIP_COMPLETED", "Chuyến xe đã hoàn tất."));
         }
-        if (verifyFulfillment) {
-            var validSeats = catalog.currentSeatLayout(trip).stream()
-                    .map(Journey.Seat::code)
-                    .collect(Collectors.toSet());
-            if (!Arrays.stream(booking.getSeatCodes().split(",")).allMatch(validSeats::contains)) {
-                return Optional.of(new BusinessException(HttpStatus.CONFLICT, "SEAT_LAYOUT_CHANGED",
-                        "Sơ đồ ghế đã thay đổi. Vui lòng chọn lại ghế."));
-            }
-            return segmentPaymentConflict(booking, trip);
+        var validSeats = catalog.currentSeatLayout(trip).stream()
+                .map(Journey.Seat::code)
+                .collect(Collectors.toSet());
+        if (!Arrays.stream(booking.getSeatCodes().split(",")).allMatch(validSeats::contains)) {
+            return Optional.of(new BusinessException(HttpStatus.CONFLICT, "SEAT_LAYOUT_CHANGED",
+                    "Sơ đồ ghế đã thay đổi. Vui lòng chọn lại ghế."));
         }
-        return Optional.empty();
+        return segmentPaymentConflict(booking, trip);
     }
 
     private Optional<BusinessException> segmentPaymentConflict(Booking booking, JsonNode trip) {
@@ -263,6 +326,10 @@ public class PaymentService {
             }
         }
         return Optional.empty();
+    }
+
+    private BusinessException paymentWindowClosed() {
+        return error("Phiên giữ chỗ đã hết hạn hoặc không thể thanh toán.");
     }
 
     private BusinessException error(String message) {

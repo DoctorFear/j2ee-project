@@ -39,8 +39,6 @@ public class DatabaseSeeder {
   private final PaymentRepository payments;
   private final SeatReservationRepository reservations;
   private final RefundRepository refunds;
-  private final MailOutboxRepository outbox;
-  private final TripInventoryRepository inventories;
   private final InventoryService inventory;
   private final PlatformTransactionManager transactionManager;
   private final ObjectMapper mapper;
@@ -60,7 +58,7 @@ public class DatabaseSeeder {
   private boolean initialized;
   private boolean waitingLogged;
 
-  // Chờ Transport sẵn sàng rồi đồng bộ đủ năm đơn trong một giao dịch
+  // Chờ Transport sẵn sàng rồi thêm các đơn mẫu còn thiếu trong một giao dịch
   @Scheduled(initialDelay = 2000, fixedDelay = 15000)
   public void seed() {
     if (initialized) return;
@@ -88,9 +86,14 @@ public class DatabaseSeeder {
       new TransactionTemplate(transactionManager)
           .executeWithoutResult(
               status -> {
-                clearSeedBookings();
-                inventory.lock(prefix + "BOOKINGS");
-                create(
+                inventory.lockTrip(prefix + "BOOKINGS");
+                var existingSeedSlots = bookings.findByIdStartingWith(prefix).stream()
+                    .map(Booking::getId)
+                    .filter(id -> id.matches("SEED(-[0-9]{8})?-BOOKING-[0-9]{2}"))
+                    .map(id -> id.substring(id.length() - 2))
+                    .collect(Collectors.toSet());
+                createIfMissing(
+                    existingSeedSlots,
                     prefix,
                     "01",
                     journeys.get(prefix + "01"),
@@ -98,8 +101,10 @@ public class DatabaseSeeder {
                     false,
                     0,
                     7);
-                create(prefix, "02", journeys.get(prefix + "09"), List.of("A05"), false, 0, 4);
-                create(
+                createIfMissing(existingSeedSlots, prefix, "02", journeys.get(prefix + "09"),
+                    List.of("A05"), false, 0, 4);
+                createIfMissing(
+                    existingSeedSlots,
                     prefix,
                     "03",
                     journeys.get(prefix + "17"),
@@ -107,7 +112,8 @@ public class DatabaseSeeder {
                     false,
                     0,
                     7);
-                create(
+                createIfMissing(
+                    existingSeedSlots,
                     prefix,
                     "04",
                     journeys.get(prefix + "11"),
@@ -115,7 +121,8 @@ public class DatabaseSeeder {
                     true,
                     1,
                     3);
-                create(
+                createIfMissing(
+                    existingSeedSlots,
                     prefix,
                     "05",
                     journeys.get(prefix + "12"),
@@ -125,11 +132,7 @@ public class DatabaseSeeder {
                     2);
               });
       initialized = true;
-      log.info(
-          "DatabaseSeeder: san sang 5 booking / 13 ve cho userId={}, bo chuyen {}. Khong tao giao"
-              + " dich MoMo hoac gui email.",
-          userId,
-          prefix);
+      log.info("DatabaseSeeder: da kiem tra du lieu don mau cua Booking.");
     } catch (Exception error) {
       if (!waitingLogged) {
         log.warn(
@@ -140,28 +143,9 @@ public class DatabaseSeeder {
     }
   }
 
-  // Xóa riêng dữ liệu seed cũ để lần chạy sau luôn có đúng một bộ dữ liệu
-  private void clearSeedBookings() {
-    for (Booking booking : bookings.findAll()) {
-      if (!booking.getId().matches("SEED(-[0-9]{8})?-BOOKING-[0-9]{2}")) continue;
-      for (Ticket ticket : tickets.findByBookingId(booking.getId())) {
-        refunds.deleteById(ticket.getCode());
-        tickets.delete(ticket);
-      }
-      reservations.deleteAll(reservations.findByBookingId(booking.getId()));
-      payments.findByBookingId(booking.getId()).ifPresent(payments::delete);
-      outbox.deleteById(booking.getId());
-      bookings.delete(booking);
-    }
-    inventories.deleteAll(
-        inventories.findAll().stream()
-            .filter(inventory -> inventory.getTripCode().startsWith("SEED-"))
-            .toList());
-    bookings.flush();
-  }
-
-  // Lưu đơn, thanh toán khởi tạo, vé và ghế đồng bộ
-  private void create(
+  // Mỗi đơn mẫu và các bản ghi liên quan được tạo cùng giao dịch.
+  private void createIfMissing(
+      Set<String> existingSeedSlots,
       String prefix,
       String suffix,
       Journey trip,
@@ -170,7 +154,7 @@ public class DatabaseSeeder {
       int originIndex,
       int destinationIndex) {
     String id = prefix + "BOOKING-" + suffix;
-    if (bookings.existsById(id)) return;
+    if (existingSeedSlots.contains(suffix)) return;
     if (codes.stream()
         .anyMatch(code -> trip.vehicle().seats().stream().noneMatch(s -> s.code().equals(code))))
       throw new IllegalStateException("Ma ghe seed khong khop so do xe");

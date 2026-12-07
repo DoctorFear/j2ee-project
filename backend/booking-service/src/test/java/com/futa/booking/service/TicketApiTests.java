@@ -5,12 +5,15 @@ import com.futa.booking.client.TransportClient;
 import com.futa.booking.dto.Journey;
 import com.futa.booking.entity.PaymentMethod;
 import com.futa.booking.exception.BusinessException;
+import com.futa.booking.repository.BookingRepository;
 import com.futa.booking.repository.MailOutboxRepository;
 import com.futa.booking.repository.PaymentRepository;
+import com.futa.booking.repository.RefundRepository;
 import com.futa.booking.repository.SeatReservationRepository;
 import com.futa.booking.repository.TicketRepository;
 import com.futa.booking.repository.TicketTripStatusRepository;
 import com.futa.booking.scheduler.BookingJobs;
+import com.futa.booking.seed.DatabaseSeeder;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -47,6 +50,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import vn.payos.crypto.CryptoProviderImpl;
@@ -85,6 +90,18 @@ class TicketApiTests {
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private BookingRepository bookings;
+
+    @Autowired
+    private BookingService bookingService;
+
+    @Autowired
+    private RefundRepository refunds;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private PaymentRepository payments;
@@ -643,6 +660,142 @@ class TicketApiTests {
         callback.set("data", data);
 
         request("POST", "/api/bookings/payments/payos/webhook", callback.toString(), false, status);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CANCELLED", "EXPIRED"})
+    void simulatedPaymentRejectsClosedBookingButPayOSCanStillBeReconciled(String closedStatus) throws Exception {
+        String path = startPayment();
+        String id = bookingId(path);
+        doReturn(false).when(payOS).cancelPaymentLink(anyLong(), anyString());
+        if ("CANCELLED".equals(closedStatus)) {
+            request("DELETE", path + "/hold", "", true, 200);
+        } else {
+            var booking = bookings.findById(id).orElseThrow();
+            booking.setExpiresAt(Instant.now().minusSeconds(1));
+            bookings.saveAndFlush(booking);
+            bookingService.expire(id);
+        }
+
+        var pending = payments.findByBookingId(id).orElseThrow();
+        assertThat(payments.findByStatusAndPayosCheckoutAttemptedTrueOrderById("PENDING"))
+            .extracting(payment -> payment.getId()).contains(pending.getId());
+        request("POST", path + "/simulate-pay", "", true, 409);
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo(closedStatus);
+        assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("PENDING");
+
+        doReturn(new PayOSClient.PaymentInfo("PAID", AMOUNT)).when(payOS).getPaymentLinkInformation(anyLong());
+        paymentService.reconcile(pending.getId());
+        paymentService.reconcile(pending.getId());
+        request("POST", path + "/simulate-pay", "", true, 409);
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAYMENT_REVIEW");
+        var reviewed = payments.findByBookingId(id).orElseThrow();
+        assertThat(reviewed.getStatus()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(reviewed.getPaymentMethod()).isEqualTo(PaymentMethod.PAYOS);
+        assertThat(reservations.findByBookingId(id)).isEmpty();
+        assertThat(tickets.findByBookingId(id)).isEmpty();
+        assertThat(outbox.existsById(id)).isFalse();
+    }
+
+    @Test
+    void simulatedPaymentRejectsOverdueHoldBeforeExpiryJobRuns() throws Exception {
+        String path = startPayment();
+        String id = bookingId(path);
+        var booking = bookings.findById(id).orElseThrow();
+        booking.setExpiresAt(Instant.now().minusSeconds(1));
+        bookings.saveAndFlush(booking);
+
+        request("POST", path + "/simulate-pay", "", true, 409);
+        assertThat(bookings.findById(id).orElseThrow().getStatus()).isEqualTo("HELD");
+        assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("PENDING");
+        assertThat(tickets.findByBookingId(id)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAYMENT_NOT_CONFIGURED, 503, CANCELLED", "PAYOS_REJECTED, 502, PENDING"})
+    void keepsTrackingCheckoutOnlyIfProviderCreationMayHaveRun(String code, int status, String afterRelease)
+        throws Exception {
+        String path = holdSeats(List.of("A01"));
+        String id = bookingId(path);
+        doThrow(new BusinessException(HttpStatus.valueOf(status), code, "Checkout unavailable"))
+            .when(payOS).create(any(), anyLong());
+        request("POST", path + "/pay", "", true, status);
+        doReturn(false).when(payOS).cancelPaymentLink(anyLong(), anyString());
+        request("DELETE", path + "/hold", "", true, 200);
+
+        var payment = payments.findByBookingId(id).orElseThrow();
+        assertThat(payment.getPayUrl()).isNull();
+        assertThat(payment.getStatus()).isEqualTo(afterRelease);
+        assertThat(reservations.findByBookingId(id)).isEmpty();
+        if ("PENDING".equals(afterRelease)) {
+            doReturn(new PayOSClient.PaymentInfo("CANCELLED", AMOUNT))
+                .when(payOS).getPaymentLinkInformation(anyLong());
+            paymentService.reconcile(payment.getId());
+            assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+        } else {
+            verify(payOS, never()).cancelPaymentLink(anyLong(), anyString());
+        }
+    }
+
+    @Test
+    void seedRestartKeepsExistingBoardingAndBackfillsMissingBooking() {
+        var template = catalog.all().getFirst();
+        var journeys = List.of("01", "09", "17", "11", "12").stream()
+            .map(suffix -> seedJourney("SEED-" + suffix, template))
+            .toList();
+        doReturn(journeys).when(catalog).all();
+        doReturn(List.of(mapper.createObjectNode().put("code", "SEED-01"))).when(transport).list("trips");
+        newSeeder("6").seed();
+
+        var ticket = tickets.findById("SEED-T01-A01").orElseThrow();
+        var boardedAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        ticket.setBoarded(true);
+        ticket.setBoardedAt(boardedAt);
+        ticket.setBoardedBy("driver");
+        tickets.saveAndFlush(ticket);
+        String missing = "SEED-BOOKING-02";
+        tickets.deleteAll(tickets.findByBookingId(missing));
+        reservations.deleteAll(reservations.findByBookingId(missing));
+        payments.delete(payments.findByBookingId(missing).orElseThrow());
+        bookings.deleteById(missing);
+
+        newSeeder("7").seed();
+
+        var preserved = tickets.findById(ticket.getCode()).orElseThrow();
+        assertThat(preserved.isBoarded()).isTrue();
+        assertThat(preserved.getBoardedAt()).isEqualTo(boardedAt);
+        assertThat(preserved.getBoardedBy()).isEqualTo("driver");
+        assertThat(preserved.getQrToken()).isEqualTo(ticket.getQrToken());
+        assertThat(preserved.getUserId()).isEqualTo("6");
+        assertThat(tickets.findByBookingId(missing)).hasSize(1);
+        assertThat(bookings.findByIdStartingWith("SEED-")).hasSize(5);
+    }
+
+    private DatabaseSeeder newSeeder(String userId) {
+        var seeder = new DatabaseSeeder(
+            transport, catalog, bookings, tickets, payments, reservations, refunds, inventory,
+            transactionManager, mapper);
+        ReflectionTestUtils.setField(seeder, "userId", userId);
+        ReflectionTestUtils.setField(seeder, "name", "Test Seed");
+        ReflectionTestUtils.setField(seeder, "phone", "0900000000");
+        ReflectionTestUtils.setField(seeder, "email", "seed@example.test");
+        return seeder;
+    }
+
+    private Journey seedJourney(String code, Journey template) {
+        var stops = java.util.stream.IntStream.rangeClosed(1, 8)
+            .mapToObj(order -> new Journey.Stop(
+                "STOP-" + order, order, BigDecimal.valueOf(order), order * 5, true, true, true))
+            .toList();
+        var seats = java.util.stream.IntStream.rangeClosed(1, 16)
+            .boxed()
+            .flatMap(number -> java.util.stream.Stream.of("A", "B")
+                .map(deck -> new Journey.Seat(deck + "%02d".formatted(number), deck, 1, "front")))
+            .toList();
+        return new Journey(
+            code, template.routeName(), template.departureAt(), template.arrivalAt(), "SCHEDULED", "OPEN",
+            template.ticketPrice(), stops, List.of(), new Journey.Vehicle("BUS", "Xe kiểm thử", seats),
+            List.of(), List.of(), true);
     }
 
     @Test

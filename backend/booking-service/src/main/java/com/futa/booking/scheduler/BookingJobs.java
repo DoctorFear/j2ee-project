@@ -40,11 +40,8 @@ public class BookingJobs {
   // Tra cứu giao dịch chưa nhận được Webhook từ PayOS
   @Scheduled(fixedDelay = 60000)
   public void payments() {
-    for (var payment : payments.findByStatusOrderById("PENDING")) {
-      try {
-        paymentService.reconcile(payment.getId());
-      } catch (com.futa.booking.exception.BusinessException unavailable) {
-      }
+    for (var payment : payments.findByStatusAndPayosCheckoutAttemptedTrueOrderById("PENDING")) {
+      paymentService.reconcile(payment.getId());
     }
   }
 }

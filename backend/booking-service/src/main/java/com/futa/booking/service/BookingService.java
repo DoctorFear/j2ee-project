@@ -1,7 +1,6 @@
 // Giữ ghế, kiểm tra chủ sở hữu, nhả ghế và giải phóng đơn hết hạn
 package com.futa.booking.service;
 
-import com.futa.booking.client.PayOSClient;
 import com.futa.booking.dto.*;
 import com.futa.booking.entity.*;
 import com.futa.booking.exception.BusinessException;
@@ -10,23 +9,20 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BookingService {
   private final BookingRepository bookings;
   private final SeatReservationRepository seats;
-  private final PaymentRepository payments;
   private final InventoryService inventory;
   private final CatalogService catalog;
-  private final PayOSClient payOSClient;
+  private final PaymentService payments;
   private final ObjectMapper mapper;
   private final jakarta.persistence.EntityManager entityManager;
 
@@ -115,19 +111,7 @@ public class BookingService {
       booking.setStatus("CANCELLED");
       seats.deleteByBookingIdAndStatus(id, "HELD");
 
-      // Đồng bộ gọi hủy phiên thanh toán PayOS nếu có
-      payments.findByBookingId(id).ifPresent(p -> {
-        try {
-          long orderCode = Long.parseLong(p.getRequestId());
-          if (payments.countByRequestId(p.getRequestId()) == 1) {
-            payOSClient.cancelPaymentLink(orderCode, "Nguoi dung huy tren UI");
-          }
-          p.setStatus("CANCELLED");
-          payments.save(p);
-        } catch (Exception e) {
-          log.warn("Không thể hủy link PayOS cho đơn {}: {}", id, e.getMessage());
-        }
-      });
+      payments.closeCheckout(booking);
     }
   }
 
@@ -142,19 +126,7 @@ public class BookingService {
       booking.setStatus("EXPIRED");
       seats.deleteByBookingIdAndStatus(id, "HELD");
 
-      // Đồng bộ hủy link thanh toán PayOS khi phiên đếm ngược hết hạn
-      payments.findByBookingId(id).ifPresent(p -> {
-        try {
-          long orderCode = Long.parseLong(p.getRequestId());
-          if (payments.countByRequestId(p.getRequestId()) == 1) {
-            payOSClient.cancelPaymentLink(orderCode, "Phien thanh toan het han");
-          }
-          p.setStatus("EXPIRED");
-          payments.save(p);
-        } catch (Exception e) {
-          log.warn("Lỗi hủy link PayOS khi đếm ngược hết hạn {}: {}", id, e.getMessage());
-        }
-      });
+      payments.closeCheckout(booking);
     }
   }
 

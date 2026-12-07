@@ -18,7 +18,7 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
 
   long countByRequestId(String requestId);
 
-  List<Payment> findByStatusOrderById(String status);
+  List<Payment> findByStatusAndPayosCheckoutAttemptedTrueOrderById(String status);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select p from Payment p where p.id=:id")

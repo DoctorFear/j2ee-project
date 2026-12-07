@@ -14,5 +14,7 @@ public interface BookingRepository extends JpaRepository<Booking, String> {
 
   List<Booking> findByStatusAndExpiresAtBefore(String status, java.time.Instant now);
 
+  List<Booking> findByIdStartingWith(String prefix);
+
   List<Booking> findByTripCode(String tripCode);
 }

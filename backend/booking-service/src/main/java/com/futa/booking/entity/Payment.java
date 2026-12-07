@@ -42,6 +42,9 @@ public class Payment {
   @Column(length = 4000)
   private String payUrl;
 
+  @Column(nullable = false)
+  private boolean payosCheckoutAttempted;
+
   @Column(length = 4000)
   private String qrCodeUrl;
 
