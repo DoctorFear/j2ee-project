@@ -23,6 +23,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -105,7 +107,7 @@ class TicketApiTests {
     @Autowired
     private RefundService refundService;
 
-    @MockitoBean
+    @MockitoSpyBean
     private CatalogService catalog;
 
     @MockitoBean
@@ -135,8 +137,11 @@ class TicketApiTests {
         token = signedToken(userId, "Member");
 
         var trip = mockBookableTrip("TRIP-" + userId);
-        when(catalog.all()).thenReturn(List.of(trip));
-        when(catalog.currentSeatLayout(any())).thenReturn(trip.vehicle().seats());
+        doReturn(List.of(trip)).when(catalog).all();
+        doReturn(trip.vehicle().seats()).when(catalog).currentSeatLayout(any());
+        doReturn(trip.stops().stream().map(this::transportStop).toList())
+            .when(transport).list("route-stops?routeId=1");
+        exposeStations(null);
         exposeTripStatus("SCHEDULED");
         doReturn(new PayOSClient.PayLink("https://example.test/checkout", "test-qr"))
             .when(payOS).create(any(), anyLong());
@@ -148,12 +153,13 @@ class TicketApiTests {
             "SCHEDULED", "OPEN", BigDecimal.valueOf(AMOUNT),
             List.of(
                 new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false),
-                new Journey.Stop("DESTINATION", 2, BigDecimal.TEN, 60, true, false, true)),
+                new Journey.Stop("MIDDLE", 2, BigDecimal.ONE, 30, true, true, true),
+                new Journey.Stop("DESTINATION", 3, BigDecimal.TEN, 60, true, false, true)),
             List.of(), new Journey.Vehicle("BUS", "Xe kiểm thử", List.of(
                 new Journey.Seat("A01", "A", 1, "front"),
                 new Journey.Seat("A02", "A", 1, "front"))),
             List.of(), List.of(), true);
-        when(catalog.get(tripCode)).thenReturn(trip);
+        doReturn(trip).when(catalog).get(tripCode);
         return trip;
     }
 
@@ -207,7 +213,7 @@ class TicketApiTests {
         String path = startPayment(List.of("A02"));
         String id = bookingId(path);
         var layout = catalog.all().getFirst().vehicle().seats();
-        when(catalog.currentSeatLayout(any())).thenReturn(List.of(layout.getFirst()));
+        doReturn(List.of(layout.getFirst())).when(catalog).currentSeatLayout(any());
 
         for (String endpoint : List.of(path + "/pay", path + "/simulate-pay")) {
             var reply = send("POST", endpoint, "", token, null);
@@ -222,6 +228,60 @@ class TicketApiTests {
         assertThat(tickets.findByBookingId(id)).isEmpty();
         assertThat(reservations.findByBookingId(id)).isEmpty();
         assertThat(outbox.existsById(id)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "DEPARTED, PICKUP_PASSED",
+        "ORIGIN, INVALID_SEGMENT",
+        "DESTINATION, INVALID_SEGMENT"
+    })
+    void rejectsCheckoutForUnavailableSegmentAndRecordsCapturedPaymentForReview(String change, String errorCode)
+        throws Exception {
+        String path = startPayment();
+        String id = bookingId(path);
+        String withoutPayment = holdSeats(List.of("A02"));
+        if ("DEPARTED".equals(change)) {
+            exposeRunningTrip();
+        } else {
+            exposeStations(change);
+        }
+
+        for (String endpoint : List.of(path + "/pay", path + "/simulate-pay", withoutPayment + "/pay")) {
+            var reply = send("POST", endpoint, "", token, null);
+            assertThat(reply.statusCode()).isEqualTo(409);
+            assertThat(mapper.readTree(reply.body()).path("code").asText()).isEqualTo(errorCode);
+        }
+        assertThat(payments.findByBookingId(bookingId(withoutPayment))).isEmpty();
+        assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("PENDING");
+        assertThat(reservations.findByBookingId(id)).hasSize(1)
+            .allSatisfy(seat -> assertThat(seat.getStatus()).isEqualTo("HELD"));
+        assertThat(tickets.findByBookingId(id)).isEmpty();
+        assertThat(outbox.existsById(id)).isFalse();
+
+        confirmPayOS(id);
+        confirmPayOS(id);
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAYMENT_REVIEW");
+        assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(reservations.findByBookingId(id)).isEmpty();
+        assertThat(tickets.findByBookingId(id)).isEmpty();
+        assertThat(outbox.existsById(id)).isFalse();
+    }
+
+    @Test
+    void allowsHeldBookingForLaterPickupWhenTripHasDepartedAndOtherStationIsInactive() throws Exception {
+        var body = (tools.jackson.databind.node.ObjectNode) mapper.readTree(holdBody(List.of("A01")));
+        body.put("originId", "MIDDLE");
+        var held = request("POST", "/api/bookings/hold", body.toString(), true, 200);
+        String path = "/api/bookings/" + held.path("id").asText();
+        exposeRunningTrip();
+        exposeStations("ORIGIN");
+
+        request("POST", path + "/pay", "", true, 200);
+        request("POST", path + "/simulate-pay", "", true, 200);
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAID");
+        assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("SUCCESS");
+        assertThat(tickets.findByBookingId(bookingId(path))).hasSize(1);
     }
 
     @Test
@@ -346,8 +406,8 @@ class TicketApiTests {
         var first = catalog.all().getFirst();
         var second = mockBookableTrip("TRIP-" + UUID.randomUUID());
         doReturn(List.of(
-            mapper.createObjectNode().put("code", first.code()).put("status", "SCHEDULED"),
-            mapper.createObjectNode().put("code", second.code()).put("status", "SCHEDULED")))
+            mapper.createObjectNode().put("code", first.code()).put("status", "SCHEDULED").put("routeId", 1),
+            mapper.createObjectNode().put("code", second.code()).put("status", "SCHEDULED").put("routeId", 1)))
             .when(transport).list("trips");
         return List.of(holdSeats(List.of("A01")), holdSeats(second.code(), List.of("A01")));
     }
@@ -752,7 +812,32 @@ class TicketApiTests {
     }
 
     private void exposeTripStatus(String status) {
-        var trip = mapper.createObjectNode().put("code", catalog.all().getFirst().code()).put("status", status);
+        var trip = mapper.createObjectNode().put("code", catalog.all().getFirst().code()).put("routeId", 1).put("status", status);
+        doReturn(List.of(trip)).when(transport).list("trips");
+    }
+
+    private JsonNode transportStop(Journey.Stop stop) {
+        return mapper.createObjectNode()
+            .put("routeId", 1).put("stationId", stop.stationId()).put("stopOrder", stop.order())
+            .put("distanceKm", stop.distanceKm()).put("offsetMinutes", stop.offsetMinutes())
+            .put("allowPickup", stop.allowPickup()).put("allowDropOff", stop.allowDropOff());
+    }
+
+    private void exposeStations(String inactiveStation) {
+        var stations = catalog.all().getFirst().stops().stream()
+            .<JsonNode>map(stop -> mapper.createObjectNode()
+                .put("id", stop.stationId()).put("status", stop.stationId().equals(inactiveStation)
+                    ? "INACTIVE" : "ACTIVE"))
+            .toList();
+        doReturn(stations).when(transport).list("stations");
+    }
+
+    private void exposeRunningTrip() {
+        var departure = LocalDateTime.ofInstant(Instant.now().minusSeconds(60), ZoneId.of("Asia/Ho_Chi_Minh"));
+        var trip = mapper.createObjectNode()
+            .put("code", catalog.all().getFirst().code()).put("routeId", 1)
+            .put("status", "RUNNING").put("saleStatus", "CLOSED").put("dispatchReady", true)
+            .put("actualDepartureAt", departure.toString());
         doReturn(List.of(trip)).when(transport).list("trips");
     }
 

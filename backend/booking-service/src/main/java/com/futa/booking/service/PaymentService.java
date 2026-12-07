@@ -14,6 +14,7 @@ import com.futa.booking.repository.SeatReservationRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Optional;
@@ -210,7 +211,7 @@ public class PaymentService {
         }
     }
 
-    private Optional<BusinessException> tripPaymentConflict(Booking booking, boolean verifyLayout) {
+    private Optional<BusinessException> tripPaymentConflict(Booking booking, boolean verifyFulfillment) {
         var trip = transport.findTrip(booking.getTripCode())
                 .filter(result -> !result.path("status").asText("").isBlank())
                 .orElseThrow(() -> new BusinessException(
@@ -222,13 +223,43 @@ public class PaymentService {
         if ("COMPLETED".equals(status)) {
             return Optional.of(new BusinessException(HttpStatus.CONFLICT, "TRIP_COMPLETED", "Chuyến xe đã hoàn tất."));
         }
-        if (verifyLayout) {
+        if (verifyFulfillment) {
             var validSeats = catalog.currentSeatLayout(trip).stream()
                     .map(Journey.Seat::code)
                     .collect(Collectors.toSet());
             if (!Arrays.stream(booking.getSeatCodes().split(",")).allMatch(validSeats::contains)) {
                 return Optional.of(new BusinessException(HttpStatus.CONFLICT, "SEAT_LAYOUT_CHANGED",
                         "Sơ đồ ghế đã thay đổi. Vui lòng chọn lại ghế."));
+            }
+            return segmentPaymentConflict(booking, trip);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<BusinessException> segmentPaymentConflict(Booking booking, JsonNode trip) {
+        var stops = catalog.currentStops(trip);
+        var origin = stops.stream()
+                .filter(stop -> stop.stationId().equals(booking.getOriginId()))
+                .findFirst().orElse(null);
+        var destination = stops.stream()
+                .filter(stop -> stop.stationId().equals(booking.getDestinationId()))
+                .findFirst().orElse(null);
+        if (!CatalogService.allowsSegment(origin, destination)) {
+            return Optional.of(new BusinessException(HttpStatus.CONFLICT, "INVALID_SEGMENT",
+                    "Điểm đón trả của đơn không còn phục vụ hành khách."));
+        }
+        if ("RUNNING".equals(trip.path("status").asText())) {
+            Instant departure;
+            try {
+                departure = catalog.instant(trip.path("actualDepartureAt").asText(""));
+            } catch (DateTimeException exception) {
+                throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "TRANSPORT_UNAVAILABLE",
+                        "Không xác minh được giờ xuất bến thực tế của chuyến xe.");
+            }
+            var pickup = departure.plusSeconds(origin.offsetMinutes() * 60L);
+            if (!pickup.isAfter(Instant.now())) {
+                return Optional.of(new BusinessException(HttpStatus.CONFLICT, "PICKUP_PASSED",
+                        "Chuyến xe đã qua giờ đón tại điểm đón của đơn."));
             }
         }
         return Optional.empty();

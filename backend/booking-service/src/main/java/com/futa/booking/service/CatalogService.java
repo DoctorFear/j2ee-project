@@ -37,23 +37,7 @@ public class CatalogService {
       var route = routes.get(trip.path("routeId").asText());
       var vehicle = vehicles.get(trip.path("vehicleId").asText());
       if (route == null || vehicle == null) continue;
-      var stops =
-          allStops.stream()
-              .filter(s -> s.path("routeId").asText().equals(trip.path("routeId").asText()))
-              .sorted(Comparator.comparingInt(s -> s.path("stopOrder").asInt()))
-              .map(
-                  s -> {
-                    var physical = stationMap.get(s.path("stationId").asText());
-                    return new Journey.Stop(
-                        s.path("stationId").asText(),
-                        s.path("stopOrder").asInt(),
-                        s.path("distanceKm").decimalValue(),
-                        s.path("offsetMinutes").asInt(),
-                        physical != null && physical.path("status").asText().equals("ACTIVE"),
-                        s.path("allowPickup").asBoolean(),
-                        s.path("allowDropOff").asBoolean());
-                  })
-              .toList();
+      var stops = routeStops(allStops, trip.path("routeId").asText(), stationMap);
       if (stops.size() < 2) continue;
       var stations =
           stops.stream()
@@ -142,6 +126,43 @@ public class CatalogService {
     }
     return result;
   }
+
+    List<Journey.Stop> currentStops(JsonNode trip) {
+        long routeId = trip.path("routeId").asLong();
+        if (routeId <= 0) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "TRANSPORT_UNAVAILABLE",
+                    "Không xác minh được lộ trình chuyến xe.");
+        }
+        var stops = transport.list("route-stops?routeId=" + routeId);
+        return routeStops(stops, Long.toString(routeId), index(transport.list("stations")));
+    }
+
+    private List<Journey.Stop> routeStops(
+            List<JsonNode> stops, String routeId, Map<String, JsonNode> stationMap) {
+        return stops.stream()
+                .filter(stop -> stop.path("routeId").asText().equals(routeId))
+                .sorted(Comparator.comparingInt(stop -> stop.path("stopOrder").asInt()))
+                .map(stop -> {
+                    String stationId = stop.path("stationId").asText();
+                    var station = stationMap.get(stationId);
+                    return new Journey.Stop(
+                            stationId,
+                            stop.path("stopOrder").asInt(),
+                            stop.path("distanceKm").decimalValue(),
+                            stop.path("offsetMinutes").asInt(),
+                            station != null && "ACTIVE".equals(station.path("status").asText()),
+                            stop.path("allowPickup").asBoolean(),
+                            stop.path("allowDropOff").asBoolean());
+                })
+                .toList();
+    }
+
+    static boolean allowsSegment(Journey.Stop origin, Journey.Stop destination) {
+        return origin != null && destination != null
+                && origin.active() && origin.allowPickup()
+                && destination.active() && destination.allowDropOff()
+                && origin.order() < destination.order();
+    }
 
     private boolean hasFutureSegment(List<Journey.Stop> stops, Instant departure, Instant now) {
         int lastDropOff = stops.stream()
@@ -255,7 +276,7 @@ public class CatalogService {
         .collect(Collectors.toMap(s -> s.path("id").asText(), Function.identity()));
   }
 
-  private Instant instant(String date) {
+  Instant instant(String date) {
     try {
       return Instant.parse(date);
     } catch (java.time.format.DateTimeParseException e) {

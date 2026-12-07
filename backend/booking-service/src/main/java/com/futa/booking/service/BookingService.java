@@ -51,11 +51,7 @@ public class BookingService {
     }
     if (!trip.bookable() || !pickup.isAfter(Instant.now()))
       throw error("TRIP_NOT_ON_SALE", "Chuyến chưa đủ điều kiện mở bán hoặc đã khởi hành.");
-    if (!origin.active()
-            || !destination.active()
-            || !origin.allowPickup()
-            || !destination.allowDropOff()
-            || origin.order() >= destination.order())
+    if (!CatalogService.allowsSegment(origin, destination))
       throw error(
               "INVALID_SEGMENT", "Điểm đón trả không đúng chiều hoặc không phục vụ hành khách.");
     var codes = new HashSet<>(request.seatCodes());
