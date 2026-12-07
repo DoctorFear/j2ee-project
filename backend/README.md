@@ -24,6 +24,8 @@ curl http://localhost:8080/bookings/catalog/stations
 
 Khi chạy frontend trên máy, dùng `VITE_API_BASE_URL=http://localhost:8080`. Nếu cổng 8080 bận, đổi `GATEWAY_PORT` trong `.env.backend.local` và cập nhật `VITE_API_BASE_URL` theo cổng mới. Để kiểm thử thanh toán hoặc email, điền các biến `PAYOS_*` và `SMTP_*` trong `.env.backend.local`. PayOS có thể gọi đường dẫn `/bookings/payments/payos/webhook` qua Gateway khi đã thiết lập HTTPS công khai.
 
+Để bật Google Sign-In, đặt `GOOGLE_CLIENT_ID` trong tệp môi trường Compose bằng `VITE_GOOGLE_CLIENT_ID` của frontend. Khi chạy Auth trực tiếp, dùng `Google__ClientId` hoặc `Google:ClientId` trong cấu hình .NET. Auth kiểm tra `aud` từ Google tokeninfo khớp chính xác Client ID này. [Hướng dẫn xác minh ID token của Google](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+
 ```bash
 docker compose --env-file .env.backend.local -f compose.backend.yml logs -f
 docker compose --env-file .env.backend.local -f compose.backend.yml down

@@ -1,6 +1,8 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
+using MySql.Data.MySqlClient;
 using AuthService.Api.Dtos.Auth;
 using AuthService.Api.Dtos.Common;
 using AuthService.Api.Entities;
@@ -10,38 +12,39 @@ namespace AuthService.Api.Services;
 
 public class AuthenticationService : IAuthService
 {
+    public const string GoogleHttpClient = "GoogleTokenInfo";
+
+    private const int DuplicateEntry = 1062;
+
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
     private readonly IEmailService _emailService;
     private readonly IConfiguration _configuration;
+    private readonly IHttpClientFactory _httpClientFactory;
 
     public AuthenticationService(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
         IEmailService emailService,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHttpClientFactory httpClientFactory)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _emailService = emailService;
         _configuration = configuration;
+        _httpClientFactory = httpClientFactory;
     }
 
     public async Task<ApiResponse<RegisterResponseDto>> RegisterAsync(RegisterRequestDto request)
     {
-        // 1. Kiểm tra Username duy nhất
-        if (await _userRepository.ExistsByUsernameAsync(request.Username))
+        var conflict = await FindRegistrationConflictAsync(request);
+        if (conflict != null)
         {
-            return ApiResponse<RegisterResponseDto>.Fail("Tên đăng nhập đã tồn tại trên hệ thống.");
-        }
-
-        // 2. Kiểm tra Email duy nhất
-        if (await _userRepository.ExistsByEmailAsync(request.Email.Trim().ToLower()))
-        {
-            return ApiResponse<RegisterResponseDto>.Fail("Email này đã được sử dụng bởi tài khoản khác.");
+            return ApiResponse<RegisterResponseDto>.Fail(conflict);
         }
 
         var passwordHash = _passwordHasher.HashPassword(request.Password);
@@ -57,7 +60,22 @@ public class AuthenticationService : IAuthService
         };
 
         await _userRepository.AddAsync(user);
-        await _userRepository.SaveChangesAsync();
+        try
+        {
+            await _userRepository.SaveChangesAsync();
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is MySqlException { Number: DuplicateEntry })
+        {
+            // Một yêu cầu khác có thể đã đăng ký giữa bước kiểm tra và bước lưu.
+            conflict = await FindRegistrationConflictAsync(request);
+            if (conflict == null)
+            {
+                throw;
+            }
+
+            return ApiResponse<RegisterResponseDto>.Fail(conflict);
+        }
 
         var response = new RegisterResponseDto
         {
@@ -70,6 +88,21 @@ public class AuthenticationService : IAuthService
         };
 
         return ApiResponse<RegisterResponseDto>.Ok(response, "Đăng ký tài khoản thành công!");
+    }
+
+    private async Task<string?> FindRegistrationConflictAsync(RegisterRequestDto request)
+    {
+        if (await _userRepository.ExistsByUsernameAsync(request.Username))
+        {
+            return "Tên đăng nhập đã tồn tại trên hệ thống.";
+        }
+
+        if (await _userRepository.ExistsByEmailAsync(request.Email))
+        {
+            return "Email này đã được sử dụng bởi tài khoản khác.";
+        }
+
+        return null;
     }
 
     public async Task<ApiResponse<LoginResponseDto>> LoginAsync(LoginRequestDto request)
@@ -206,24 +239,41 @@ public class AuthenticationService : IAuthService
 
     public async Task<ApiResponse<LoginResponseDto>> GoogleLoginAsync(GoogleLoginRequestDto request)
     {
-        // 1. Validate Google ID Token thật bằng cách gọi Google tokeninfo endpoint chính thức của Google
-        using var http = new HttpClient();
-        HttpResponseMessage googleResponse;
+        var clientId = _configuration["Google:ClientId"]?.Trim();
+        if (string.IsNullOrEmpty(clientId))
+        {
+            return ApiResponse<LoginResponseDto>.Fail("Đăng nhập Google chưa được cấu hình.");
+        }
+
+        using var http = _httpClientFactory.CreateClient(GoogleHttpClient);
+        var endpoint = $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(request.IdToken)}";
+        System.Text.Json.JsonDocument tokenInfo;
         try
         {
-            googleResponse = await http.GetAsync($"https://oauth2.googleapis.com/tokeninfo?id_token={request.IdToken}");
+            using var response = await http.GetAsync(endpoint);
+            if (!response.IsSuccessStatusCode)
+            {
+                return ApiResponse<LoginResponseDto>.Fail("Google ID Token không hợp lệ hoặc đã hết hạn từ máy chủ Google.");
+            }
+
+            await using var content = await response.Content.ReadAsStreamAsync();
+            tokenInfo = await System.Text.Json.JsonDocument.ParseAsync(content);
         }
-        catch
+        catch (Exception exception) when (exception is HttpRequestException
+            or TaskCanceledException or System.Text.Json.JsonException)
         {
-            return ApiResponse<LoginResponseDto>.Fail("Không thể kết nối đến máy chủ Google để xác thực. Vui lòng kiểm tra kết nối mạng.");
+            return ApiResponse<LoginResponseDto>.Fail("Không thể xác minh Google ID Token. Vui lòng thử lại.");
         }
 
-        if (!googleResponse.IsSuccessStatusCode)
-            return ApiResponse<LoginResponseDto>.Fail("Google ID Token không hợp lệ hoặc đã hết hạn từ máy chủ Google.");
-
-        var json = await googleResponse.Content.ReadAsStringAsync();
-        using var doc = System.Text.Json.JsonDocument.Parse(json);
-        var root = doc.RootElement;
+        using var document = tokenInfo;
+        var root = document.RootElement;
+        if (root.ValueKind != System.Text.Json.JsonValueKind.Object
+            || !root.TryGetProperty("aud", out var audience)
+            || audience.ValueKind != System.Text.Json.JsonValueKind.String
+            || !string.Equals(audience.GetString(), clientId, StringComparison.Ordinal))
+        {
+            return ApiResponse<LoginResponseDto>.Fail("Google ID Token không được cấp cho ứng dụng FUTA.");
+        }
 
         var googleId = root.TryGetProperty("sub", out var subEl) ? subEl.GetString() : null;
         var email = root.TryGetProperty("email", out var emailEl) ? emailEl.GetString() : null;

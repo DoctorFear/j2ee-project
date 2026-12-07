@@ -42,6 +42,7 @@ services:
       JwtSettings__Secret: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in the Docker env file}
       JwtSettings__Issuer: ${AUTH_JWT_ISSUER:-FutaBusAuthApi}
       JwtSettings__Audience: ${AUTH_JWT_AUDIENCE:-FutaBusClient}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       FrontendUrl: ${FRONTEND_URL:-http://localhost:5173}
       EmailSettings__Server: ${SMTP_HOST:-smtp.gmail.com}
       EmailSettings__Port: ${SMTP_PORT:-587}

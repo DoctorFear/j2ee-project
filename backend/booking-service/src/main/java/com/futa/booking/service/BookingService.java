@@ -46,6 +46,9 @@ public class BookingService {
                     .findFirst()
                     .orElseThrow(() -> error("INVALID_SEGMENT", "Điểm trả không hợp lệ."));
     Instant pickup = trip.departureAt().plusSeconds(origin.offsetMinutes() * 60L);
+    if (!CatalogService.acceptsFare(trip.ticketPrice())) {
+      throw error("INVALID_PRICE", "Giá chuyến chưa phù hợp thanh toán VietQR.");
+    }
     if (!trip.bookable() || !pickup.isAfter(Instant.now()))
       throw error("TRIP_NOT_ON_SALE", "Chuyến chưa đủ điều kiện mở bán hoặc đã khởi hành.");
     if (!origin.active()
@@ -61,8 +64,6 @@ public class BookingService {
             != codes.size()) throw error("INVALID_SEATS", "Danh sách ghế không hợp lệ.");
     if (seats.findByTripCode(trip.code()).stream().anyMatch(s -> codes.contains(s.getSeatCode())))
       throw error("SEAT_UNAVAILABLE", "Ghế vừa được người khác giữ. Vui lòng chọn ghế khác.");
-    if (trip.ticketPrice().compareTo(BigDecimal.valueOf(1000)) < 0)
-      throw error("INVALID_PRICE", "Giá chuyến chưa phù hợp thanh toán VietQR.");
     var booking = new Booking();
     booking.setId(UUID.randomUUID().toString());
     booking.setUserId(userId);

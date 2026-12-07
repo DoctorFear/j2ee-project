@@ -148,8 +148,11 @@ public class DatabaseSeeder implements ApplicationRunner {
             String code = prefix + String.format("%02d", i + 1);
             var existingOpt = tripRepository.findByCode(code);
             if (existingOpt.isPresent()) {
+                Trip existing = existingOpt.get();
+                if (existing.getStatus() == TripStatus.SCHEDULED && existing.getPublishedAt().isAfter(now)) {
+                    existing.setPublishedAt(now);
+                }
                 if (seedTripsStale) {
-                    Trip existing = existingOpt.get();
                     var d = definitions.get(i);
                     int duration = routeStopRepository.findByRouteIdOrderByStopOrderAsc(d.route().getId())
                             .getLast()
@@ -188,7 +191,8 @@ public class DatabaseSeeder implements ApplicationRunner {
             trip.setStatus(d.status());
             trip.setSaleStatus(d.saleStatus());
             if (d.status() != TripStatus.DRAFT) {
-                trip.setPublishedAt(trip.getDepartureAt().minusDays(1));
+                LocalDateTime publishedAt = trip.getDepartureAt().minusDays(1);
+                trip.setPublishedAt(publishedAt.isAfter(now) ? now : publishedAt);
             }
             if (d.status() == TripStatus.CANCELLED) {
                 trip.setCancelledAt(trip.getDepartureAt().minusHours(1));

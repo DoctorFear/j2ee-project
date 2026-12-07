@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -415,6 +416,30 @@ class TicketApiTests {
     }
 
     @Test
+    void driverOperationsPreserveTransportUnavailableStatus() throws Exception {
+        String path = startPayment();
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
+        String tripPath = "/api/driver/trips/" + ticket.getTripCode();
+        String driver = signedToken("test-driver", "Driver");
+        String scan = mapper.writeValueAsString(Map.of("ticketCode", ticket.getCode()));
+        doThrow(new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "TRANSPORT_UNAVAILABLE", "Transport stopped"))
+            .when(transport).isDriverAssignedToTrip(anyString(), anyString());
+
+        for (var reply : List.of(
+                send("GET", tripPath + "/tickets/" + ticket.getCode(), "", driver, null),
+                send("POST", tripPath + "/check-in", scan, driver, null),
+                send("POST", tripPath + "/passengers/" + ticket.getCode() + "/toggle", "", driver, null))) {
+            assertThat(reply.statusCode()).isEqualTo(503);
+            assertThat(mapper.readTree(reply.body()).path("code").asText()).isEqualTo("TRANSPORT_UNAVAILABLE");
+        }
+        assertThat(tickets.findById(ticket.getCode()).orElseThrow().isBoarded()).isFalse();
+
+        doReturn(true).when(transport).isDriverAssignedToTrip(anyString(), anyString());
+        assertThat(send("POST", tripPath + "/check-in", scan, driver, null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
     void rejectsMalformedPhoneSuffixWithoutBoarding() throws Exception {
         String path = startPayment();
         request("POST", path + "/simulate-pay", "", true, 200);
@@ -584,12 +609,23 @@ class TicketApiTests {
         String bookingPath = startPayment(List.of("A01", "A02"));
         String bookingId = bookingId(bookingPath);
         request("POST", bookingPath + "/simulate-pay", "", true, 200);
-        var tickets = request("GET", "/api/tickets/my", "", true, 200);
-        String code = ticketCode(tickets, "A01");
-        String otherCode = ticketCode(tickets, "A02");
+        var ticketViews = request("GET", "/api/tickets/my", "", true, 200);
+        String code = ticketCode(ticketViews, "A01");
+        String otherCode = ticketCode(ticketViews, "A02");
         String path = "/api/tickets/" + code;
-        assertThat(request("POST", path + "/cancel", "", true, 200).path("status").asText())
-            .isEqualTo("PENDING");
+        String tripCode = catalog.all().getFirst().code();
+        String admin = signedToken("test-admin", "Admin");
+        checkIn(tripCode, Map.of("ticketCode", code), admin, 200);
+        awaitBeforeAcquiringInventoryLock(4);
+
+        var replies = concurrentRequests(4, ignored -> path + "/cancel", ignored -> "");
+        assertThat(replies).extracting(HttpResponse::statusCode).containsOnly(200);
+        var first = mapper.readTree(replies.getFirst().body()).path("data");
+        assertThat(first.path("status").asText()).isEqualTo("PENDING");
+        for (var reply : replies) {
+            assertThat(mapper.readTree(reply.body()).path("data")).isEqualTo(first);
+        }
+        doCallRealMethod().when(inventory).lock(tripCode);
         assertThat(reservations.findByBookingId(bookingId)).hasSize(2);
 
         refundService.process(code);
@@ -608,6 +644,19 @@ class TicketApiTests {
                 assertThat(seat.getSeatCode()).isEqualTo("A02");
                 assertThat(seat.getStatus()).isEqualTo("SOLD");
             });
+        var cancelled = tickets.findById(code).orElseThrow();
+        assertThat(cancelled.isBoarded()).isFalse();
+        assertThat(cancelled.getBoardedAt()).isNull();
+        assertThat(cancelled.getBoardedBy()).isNull();
+
+        var laterScan = checkIn(tripCode, Map.of("ticketCode", otherCode), admin, 200);
+        var summary = send("GET", "/api/driver/trips/" + tripCode + "/summary", "", admin, null);
+        assertThat(summary.statusCode()).isEqualTo(200);
+        var summaryData = mapper.readTree(summary.body()).path("data");
+        for (var result : List.of(laterScan, summaryData)) {
+            assertThat(result.path("totalBoarded").asInt()).isEqualTo(1);
+            assertThat(result.path("totalPassengers").asInt()).isEqualTo(1);
+        }
         verify(payOS, never()).cancelPaymentLink(anyLong(), anyString());
     }
 

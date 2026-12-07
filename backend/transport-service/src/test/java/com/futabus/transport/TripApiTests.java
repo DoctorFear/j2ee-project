@@ -33,6 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -555,6 +556,28 @@ class TripApiTests {
         return """
                 {"tripId":%d,"driverId":%d,"role":"PRIMARY"}
                 """.formatted(tripId, driverId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {999, 1000})
+    void openingSalesChecksMinimumFare(int fare) throws Exception {
+        String body = tripBody(route.getId(), vehicle.getId()).replace("250000", Integer.toString(fare));
+        String location = mvc.perform(post("/trips").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+        mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON)
+                .content(assignmentBody(idFromLocation(location), driver.getId()))).andExpect(status().isCreated());
+        mvc.perform(post(location + "/publish")).andExpect(status().isOk());
+
+        var opening = mvc.perform(put(location + "/sale-status").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"saleStatus\":\"OPEN\"}"));
+        if (fare == 999) {
+            opening.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_PRICE_TOO_LOW"));
+        } else {
+            opening.andExpect(status().isOk());
+        }
+        mvc.perform(get(location)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.saleStatus").value(fare == 999 ? "NOT_OPEN" : "OPEN"));
     }
 
     @Test

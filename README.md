@@ -54,7 +54,7 @@ Công nghệ và kiến trúc tuân theo tài liệu `cau_truc_thu_muc_FUTA.docx
 - Phân hệ gồm 3 vai trò: `Member` (Khách hàng), `Admin` (Quản trị viên) và `Driver` (Tài xế / Soát vé).
 - Đăng ký khách hàng: Máy chủ tự gán vai trò `Member`, không nhận role từ biểu mẫu đăng ký, validate chuẩn định dạng SĐT (10 số VN) và kiểm tra email duy nhất (`IX_users_Email`).
 - Đăng nhập hệ thống: Cấp Access Token JWT (15 phút) và Refresh Token (3 ngày). Tự động điều hướng theo quyền (`Admin` vào `/admin/routes`, `Driver` vào `/driver/trips`, `Member` về trang chủ `/`).
-- Luồng đăng nhập Google OAuth 2.0 dùng `@react-oauth/google` và gọi `POST /auth/google-login` qua Gateway. Auth xác minh token với Google API, liên kết tài khoản qua email và sinh username tự động không trùng lặp (`GenerateUniqueUsernameAsync`).
+- Luồng đăng nhập Google OAuth 2.0 dùng `@react-oauth/google` và gọi `POST /auth/google-login` qua Gateway. Auth xác minh token với Google API và kiểm tra Client ID, liên kết tài khoản qua email và sinh username tự động không trùng lặp (`GenerateUniqueUsernameAsync`).
 - Chính sách bảo mật đăng nhập Google: Chỉ áp dụng cho vai trò `Member`. Tài khoản `Admin` và `Driver` bắt buộc phải đăng nhập bằng thông tin tài khoản nội bộ để đảm bảo an ninh vận hành.
 - Cơ chế Silent Refresh Token tự động tại Frontend: Tự động gia hạn ngầm khi access token hết hạn mà không làm gián đoạn người dùng.
 - Quên mật khẩu & Đặt lại mật khẩu: Gửi liên kết xác thực qua Email có thời hạn 15 phút.
@@ -192,7 +192,7 @@ Tổng số bảng được thiết kế theo phạm vi khoảng 15–20 bảng 
 - Occupancy = tổng vé thực bán / tổng sức chứa × 100%; từ 80% là Cao, từ 50% đến dưới 80% là Trung bình, dưới 50% là Thấp.
 - Auth dùng EF migrations. Trip hiện dùng `ddl-auto=update` khi phát triển Station; trước khi triển khai production cần chuyển sang migration có phiên bản.
 
-Booking đọc `ticketPrice` của Transport và áp dụng nguyên giá toàn tuyến cho các chặng đón/trả hợp lệ. Cấu hình mã ghế theo từng `vehicleId` nằm trong `booking.vehicle-seats`; số ghế phải khớp sức chứa xe và `capacitySnapshot`. Chỉ chuyến `SCHEDULED` và `OPEN`, tuyến/xe đang hoạt động và sơ đồ hợp lệ mới được mở bán.
+Booking đọc `ticketPrice` của Transport và áp dụng nguyên giá toàn tuyến cho các chặng đón/trả hợp lệ. Booking dùng sơ đồ mặc định theo loại xe và sức chứa khi xe chưa có cấu hình riêng trong `booking.vehicle-seats`. Số ghế phải khớp sức chứa xe và `capacitySnapshot`. Catalog chỉ nhận đặt chuyến `SCHEDULED` và `OPEN` khi tuyến, xe, sơ đồ và giá vé đủ điều kiện. Giá vé để mở bán tối thiểu 1.000 đồng.
 
 ## 6. Chuẩn bị môi trường
 
@@ -295,7 +295,7 @@ if (!(Test-Path backend/booking-service/src/main/resources/application-local.yml
 - `spring.datasource`: tài khoản MySQL có quyền trên `booking_db`; Flyway tự tạo bảng khi khởi động, không cần chạy thủ công SQL bảng.
 - `booking.jwt-secret` lấy từ `AUTH_JWT_SECRET` trong cấu hình mẫu.
 - `booking.transport-url` mặc định là `http://localhost:8081/api/transport-service`. `booking.transport-zone` mặc định là `Asia/Ho_Chi_Minh` để Booking đọc đúng giờ chuyến do Transport trả về.
-- `booking.vehicle-seats`: khóa là ID xe thực tế, giá trị là danh sách mã ghế theo đúng thứ tự trên xe, ví dụ `"1": [A01, A02, B01, B02]` cho xe 4 chỗ. Với xe 34 chỗ, khai báo đủ các mã ghế thực tế. Để trống hoặc lệch sức chứa thì chuyến không mở bán.
+- `booking.vehicle-seats`: khóa là ID xe thực tế, giá trị là danh sách mã ghế theo đúng thứ tự trên xe, ví dụ `"1": [A01, A02, B01, B02]` cho xe 4 chỗ. Nếu đã khai báo cho xe, danh sách phải đầy đủ và khớp sức chứa. Nếu xe chưa có cấu hình riêng, Booking tạo sơ đồ mẫu theo loại xe và sức chứa.
 - `booking.payos` chứa `client-id`, `api-key` và `checksum-key`. Đăng ký URL webhook công khai `https://<host>/bookings/payments/payos/webhook` khi chuyển tiếp qua Gateway.
 - `spring.mail` và `booking.email-from`: tài khoản SMTP gửi vé; Gmail dùng mật khẩu ứng dụng. Email có mã vé, thông tin đón và ảnh QR đính kèm; gửi lỗi sẽ được thử lại.
 - `booking.internal-key`: khóa riêng dùng giữa các backend; không đưa khóa này vào biến `VITE_*`.
@@ -353,12 +353,12 @@ Các trang khách hàng gọi `src/features/customer/api/bookingApi.ts` qua HTTP
 
 - Auth sử dụng `Data/Seed/DatabaseSeeder.cs` hiện có để tạo tài khoản/vai trò.
 - Transport sử dụng `backend/transport-service/src/main/java/com/futabus/transport/seed/DatabaseSeeder.java`: đồng bộ 20 chuyến (`SEED-01` đến `SEED-20`), tuyến/trạm, phương tiện và tài xế theo ngày Việt Nam; gồm giường nằm 34 chỗ, Limousine 22 chỗ và ghế ngồi 45 chỗ. Chuyến có các trạng thái mở bán, tạm dừng, đóng, nháp, đang chạy, hoàn thành, hủy.
-- Booking sử dụng `backend/booking-service/src/main/java/com/futa/booking/seed/DatabaseSeeder.java`: chờ Transport sẵn sàng, bổ sung sơ đồ cho xe seed và tạo 5 booking / 13 vé cho tài khoản cấu hình tại `booking.seed.user-id`. Điền ID thực tế của tài khoản khách hàng trong Auth; có thể sử dụng tài khoản `member1` do Auth khởi tạo. Thông tin liên hệ có thể đặt tại `booking.seed.name`, `phone`, `email`.
+- Booking sử dụng `backend/booking-service/src/main/java/com/futa/booking/seed/DatabaseSeeder.java`: chờ Transport sẵn sàng rồi tạo 5 booking / 13 vé cho tài khoản cấu hình tại `booking.seed.user-id`. Điền ID thực tế của tài khoản khách hàng trong Auth; có thể sử dụng tài khoản `member1` do Auth khởi tạo. Thông tin liên hệ có thể đặt tại `booking.seed.name`, `phone`, `email`.
 - Transport dùng lại mã chuyến cố định `SEED-01` đến `SEED-20` và cập nhật ngày/giờ theo ngày Việt Nam mỗi lần khởi động; không tích lũy một bộ chuyến mới theo ngày. Booking xóa và tạo lại riêng các booking/vé/payment/refund seed có mã `SEED-...` khi khởi tạo; dữ liệu booking thật không thuộc các mã này.
 - Lịch kiểm tra chính: TP. Hồ Chí Minh → Bình Định hôm nay có chuyến sau khoảng 2 và 7 tiếng tính từ lần seed đầu; ngày mai có 6 chuyến mở bán theo chiều đi và 2 chuyến chiều về. Các tuyến Nha Trang, Đà Lạt, Đà Nẵng nằm ở hai ngày tới. Ngày/giờ đã lưu không tự kéo dài khi khởi động lại.
 - `member1` / `Member@123` có 8 vé sắp đi, 3 vé chuyến hoàn thành và 2 vé đã hủy/hoàn ngay sau lần seed đầu. Mỗi ghế là một vé, một booking có thể chứa nhiều vé.
 - Vé seed không gửi email và không gọi PayOS. Giao dịch thanh toán và hoàn tiền của vé seed là dữ liệu mẫu. Để kiểm tra hoàn vé demo, tạo đơn mới và dùng nút thanh toán giả lập. [Luồng mô phỏng thanh toán và hoàn vé](backend/README.md#kiểm-tra-thanh-toán-và-hoàn-vé-local)
-- Seeder Java chỉ chạy ở profile `local`. Tắt bằng `futa.seed.enabled=false` ở Transport và `booking.seed.enabled=false` ở Booking. Khi tắt seeder Booking, cấu hình sơ đồ các xe cần mở bán trong `booking.vehicle-seats`.
+- Seeder Java chỉ chạy ở profile `local`. Tắt bằng `futa.seed.enabled=false` ở Transport và `booking.seed.enabled=false` ở Booking. Cấu hình `booking.vehicle-seats` có thể ghi đè sơ đồ mặc định của từng xe.
 
 ## 9. Build và kiểm tra
 

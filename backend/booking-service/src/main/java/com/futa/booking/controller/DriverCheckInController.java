@@ -67,8 +67,6 @@ public class DriverCheckInController {
         } catch (ResponseStatusException e) {
             return ResponseEntity.status(e.getStatusCode())
                     .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Không có quyền thực hiện!"));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
     }
 
@@ -92,8 +90,6 @@ public class DriverCheckInController {
         } catch (ResponseStatusException e) {
             return ResponseEntity.status(e.getStatusCode())
                     .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Không có quyền thực hiện!"));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
     }
 
@@ -117,8 +113,6 @@ public class DriverCheckInController {
         } catch (ResponseStatusException e) {
             return ResponseEntity.status(e.getStatusCode())
                     .body(Map.of("success", false, "message", e.getReason() != null ? e.getReason() : "Không có quyền thực hiện!"));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage()));
         }
     }
 

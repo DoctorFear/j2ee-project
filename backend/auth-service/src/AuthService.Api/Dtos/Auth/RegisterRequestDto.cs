@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using AuthService.Api.Dtos.Common;
 
 namespace AuthService.Api.Dtos.Auth;
 
@@ -16,7 +17,7 @@ public class RegisterRequestDto
     [StringLength(100, ErrorMessage = "Họ và tên tối đa 100 ký tự.")]
     public string FullName { get; set; } = string.Empty;
 
-    [RegularExpression(@"^(0[3|5|7|8|9])[0-9]{8}$", ErrorMessage = "Số điện thoại phải có 10 chữ số chuẩn Việt Nam.")]
+    [RegularExpression(PhoneNumberFormat.VietnameseMobile, ErrorMessage = "Số điện thoại phải có 10 chữ số chuẩn Việt Nam.")]
     public string? PhoneNumber { get; set; }
 
     [Required(ErrorMessage = "Mật khẩu không được để trống.")]

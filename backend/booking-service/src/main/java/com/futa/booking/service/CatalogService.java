@@ -6,6 +6,7 @@ import com.futa.booking.config.BookingProperties;
 import com.futa.booking.dto.Journey;
 import com.futa.booking.exception.BusinessException;
 import com.futa.booking.repository.SeatReservationRepository;
+import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
@@ -18,6 +19,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class CatalogService {
+  private static final BigDecimal MIN_TICKET_PRICE = BigDecimal.valueOf(1000);
+
   private final TransportClient transport;
   private final SeatReservationRepository reservations;
   private final BookingProperties properties;
@@ -96,8 +99,10 @@ public class CatalogService {
                   || !departure.isBefore(instant(route.path("effectiveFromAt").asText())))
               && (route.path("effectiveToAt").asText("").isBlank()
                   || departure.isBefore(instant(route.path("effectiveToAt").asText())));
+      BigDecimal ticketPrice = trip.path("ticketPrice").decimalValue();
       boolean bookable =
           properties.isSalesEnabled()
+              && acceptsFare(ticketPrice)
               && !seats.isEmpty()
               && timelineValid
               && effective
@@ -118,7 +123,7 @@ public class CatalogService {
               arrival,
               trip.path("status").asText(),
               trip.path("saleStatus").asText(),
-              trip.path("ticketPrice").decimalValue(),
+              ticketPrice,
               stops,
               stations,
               layout,
@@ -136,11 +141,21 @@ public class CatalogService {
     return result;
   }
 
+  static boolean acceptsFare(BigDecimal ticketPrice) {
+    return ticketPrice.compareTo(MIN_TICKET_PRICE) >= 0;
+  }
+
   List<Journey.Seat> seatLayout(JsonNode trip, JsonNode vehicle) {
-    var seatCodes = properties.getVehicleSeats().getOrDefault(vehicle.path("id").asText(), List.of());
-    boolean valid = !seatCodes.isEmpty()
-        && seatCodes.size() == trip.path("capacitySnapshot").asInt()
-        && seatCodes.size() == vehicle.path("capacity").asInt()
+    int capacity = vehicle.path("capacity").asInt();
+    if (capacity <= 0 || capacity != trip.path("capacitySnapshot").asInt()) {
+      return List.of();
+    }
+
+    var seatCodes = properties.getVehicleSeats().get(vehicle.path("id").asText());
+    if (seatCodes == null) {
+      seatCodes = defaultSeatCodes(vehicle.path("type").asText(), capacity);
+    }
+    boolean valid = seatCodes.size() == capacity
         && seatCodes.stream().distinct().count() == seatCodes.size()
         && seatCodes.stream().allMatch(code -> code != null && code.matches("[AB][0-9]{2,3}"));
     if (!valid) {
@@ -158,6 +173,27 @@ public class CatalogService {
           position < 3 ? "front" : position >= deck.size() - 3 ? "rear" : "middle"));
     }
     return seats;
+  }
+
+  private List<String> defaultSeatCodes(String type, int capacity) {
+    int lower = switch (type) {
+      case "SEAT" -> capacity;
+      case "BERTH", "LIMOUSINE" -> capacity / 2 + capacity % 2;
+      default -> 0;
+    };
+    int upper = capacity - lower;
+    if (lower == 0 || lower > 999 || upper > 999) {
+      return List.of();
+    }
+
+    var codes = new ArrayList<String>(capacity);
+    for (int i = 1; i <= lower; i++) {
+      codes.add(String.format(Locale.ROOT, "A%02d", i));
+    }
+    for (int i = 1; i <= upper; i++) {
+      codes.add(String.format(Locale.ROOT, "B%02d", i));
+    }
+    return codes;
   }
 
   // Tra cứu chuyến theo mã dùng chung giữa các service

@@ -90,6 +90,9 @@ public class TransportClient {
               .GET()
               .build();
       var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+      if (response.statusCode() >= 500) {
+        throw unavailable();
+      }
       if (response.statusCode() != 200) {
         return false;
       }
@@ -106,6 +109,8 @@ public class TransportClient {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw unavailable();
+    } catch (BusinessException e) {
+      throw e;
     } catch (Exception e) {
       throw unavailable();
     }

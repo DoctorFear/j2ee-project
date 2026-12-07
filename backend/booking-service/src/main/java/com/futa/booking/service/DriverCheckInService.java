@@ -102,19 +102,21 @@ public class DriverCheckInService {
 
         // 1. Kiểm tra vé có thuộc đúng chuyến không
         if (!ticket.getTripCode().equals(tripCode)) {
-            throw new RuntimeException("Vé không thuộc chuyến này! (Mã chuyến trên vé: " + ticket.getTripCode() + ")");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Vé không thuộc chuyến này! (Mã chuyến trên vé: " + ticket.getTripCode() + ")");
         }
         // Các cách tra vé cùng khóa một dòng và đọc lại trước khi ghi.
         entityManager.refresh(ticket, LockModeType.PESSIMISTIC_WRITE);
 
         // 2. Kiểm tra vé đã thanh toán chưa
         if (!"PAID".equalsIgnoreCase(ticket.getStatus())) {
-            throw new RuntimeException("Vé chưa được thanh toán thành công (Trạng thái: " + ticket.getStatus() + ")");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Vé chưa được thanh toán thành công (Trạng thái: " + ticket.getStatus() + ")");
         }
 
         // 3. Kiểm tra vé đã soát trước đó chưa
         if (ticket.isBoarded()) {
-            throw new RuntimeException("Vé đã được soát trước đó vào lúc: " + ticket.getBoardedAt());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vé đã được soát trước đó vào lúc: " + ticket.getBoardedAt());
         }
 
         // 4. Cập nhật trạng thái lên xe
@@ -134,9 +136,10 @@ public class DriverCheckInService {
                 : "Điểm trả";
 
         // Tính toán thống kê số lượng
-        List<Ticket> allTickets = ticketRepository.findByTripCode(tripCode);
-        int totalPassengers = (int) allTickets.stream().filter(t -> "PAID".equalsIgnoreCase(t.getStatus())).count();
-        int totalBoarded = (int) allTickets.stream().filter(Ticket::isBoarded).count();
+        var validTickets = ticketRepository.findByTripCode(tripCode).stream()
+                .filter(t -> "PAID".equalsIgnoreCase(t.getStatus()))
+                .toList();
+        int totalBoarded = (int) validTickets.stream().filter(Ticket::isBoarded).count();
 
         return CheckInResponse.builder()
                 .success(true)
@@ -149,7 +152,7 @@ public class DriverCheckInService {
                 .dropOffStationName(dropOffName)
                 .boardedAt(ticket.getBoardedAt())
                 .totalBoarded(totalBoarded)
-                .totalPassengers(totalPassengers)
+                .totalPassengers(validTickets.size())
                 .build();
     }
 
@@ -166,9 +169,9 @@ public class DriverCheckInService {
         verifyDriverAssignedToTrip(tripCode, admin, bearerToken);
         Ticket ticket = ticketRepository.findByQrToken(codeOrToken)
                 .or(() -> ticketRepository.findById(codeOrToken))
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy thông tin vé: " + codeOrToken));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tìm thấy thông tin vé: " + codeOrToken));
         if (!ticket.getTripCode().equals(tripCode)) {
-            throw new RuntimeException("Vé không thuộc chuyến này!");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vé không thuộc chuyến này!");
         }
 
         Booking booking = bookingRepository.findById(ticket.getBookingId()).orElse(null);
@@ -190,14 +193,15 @@ public class DriverCheckInService {
         verifyDriverAssignedToTrip(tripCode, admin, bearerToken);
         verifyTripOpenForBoarding(tripCode);
         Ticket ticket = ticketRepository.findById(ticketCode)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy vé: " + ticketCode));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tìm thấy vé: " + ticketCode));
 
         if (!ticket.getTripCode().equals(tripCode)) {
-            throw new RuntimeException("Vé không thuộc chuyến này!");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vé không thuộc chuyến này!");
         }
         entityManager.refresh(ticket, LockModeType.PESSIMISTIC_WRITE);
         if (!"PAID".equalsIgnoreCase(ticket.getStatus())) {
-            throw new RuntimeException("Vé không ở trạng thái hợp lệ để soát (Trạng thái: " + ticket.getStatus() + ")");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Vé không ở trạng thái hợp lệ để soát (Trạng thái: " + ticket.getStatus() + ")");
         }
 
         // Đảo ngược trạng thái boarded
@@ -214,7 +218,7 @@ public class DriverCheckInService {
     private void verifyTripOpenForBoarding(String tripCode) {
         String status = transportClient.findTripStatus(tripCode).orElse("");
         if (!"SCHEDULED".equalsIgnoreCase(status) && !"RUNNING".equalsIgnoreCase(status)) {
-            throw new RuntimeException(
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     status.isBlank()
                             ? "Không xác minh được trạng thái chuyến xe " + tripCode + "."
                             : "Chuyến xe đang ở trạng thái " + status + ", không thể soát vé!"
@@ -258,19 +262,20 @@ public class DriverCheckInService {
     private Ticket resolveTicket(String tripCode, CheckInRequest req) {
         if (req.getQrToken() != null && !req.getQrToken().isBlank()) {
             return ticketRepository.findByQrToken(req.getQrToken().trim())
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy vé với mã QR này!"));
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tìm thấy vé với mã QR này!"));
         }
 
         if (req.getTicketCode() != null && !req.getTicketCode().isBlank()) {
             return ticketRepository.findById(req.getTicketCode().trim())
-                    .orElseThrow(() -> new RuntimeException("Không tìm thấy mã vé: " + req.getTicketCode()));
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tìm thấy mã vé: " + req.getTicketCode()));
         }
 
         if (req.getLast4Phone() != null) {
             return resolveTicketByPhoneSuffix(tripCode, req.getLast4Phone().trim());
         }
 
-        throw new RuntimeException("Vui lòng cung cấp mã QR, mã vé hoặc 4 số cuối số điện thoại để soát!");
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Vui lòng cung cấp mã QR, mã vé hoặc 4 số cuối số điện thoại để soát!");
     }
 
     private Ticket resolveTicketByPhoneSuffix(String tripCode, String suffix) {

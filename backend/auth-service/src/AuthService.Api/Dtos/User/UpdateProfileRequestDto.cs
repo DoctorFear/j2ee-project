@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using AuthService.Api.Dtos.Common;
 
 namespace AuthService.Api.Dtos.User;
 
@@ -12,6 +13,6 @@ public class UpdateProfileRequestDto
     [EmailAddress(ErrorMessage = "Địa chỉ email không đúng định dạng.")]
     public string Email { get; set; } = string.Empty;
 
-    [RegularExpression(@"^(0[3|5|7|8|9])[0-9]{8}$", ErrorMessage = "Số điện thoại phải có 10 chữ số chuẩn Việt Nam.")]
+    [RegularExpression(PhoneNumberFormat.VietnameseMobile, ErrorMessage = "Số điện thoại phải có 10 chữ số chuẩn Việt Nam.")]
     public string? PhoneNumber { get; set; }
 }

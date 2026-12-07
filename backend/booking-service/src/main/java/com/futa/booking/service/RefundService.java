@@ -6,9 +6,11 @@ import com.futa.booking.entity.Refund;
 import com.futa.booking.exception.BusinessException;
 import com.futa.booking.repository.*;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -24,7 +26,7 @@ public class RefundService {
   private final jakarta.persistence.EntityManager entityManager;
 
   // Chốt thời điểm khách yêu cầu hủy theo giờ xuất bến của xe
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public Refund request(String code, String userId) {
     var ticket = ticketService.owned(code, userId);
     inventory.lock(ticket.getTripCode());
@@ -55,8 +57,9 @@ public class RefundService {
     var refund = new Refund();
     refund.setTicketCode(code);
     refund.setStatus("PENDING");
-    refund.setRequestedAt(Instant.now());
-    refund.setNextAttemptAt(Instant.now());
+    Instant requestedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    refund.setRequestedAt(requestedAt);
+    refund.setNextAttemptAt(requestedAt);
     return refunds.save(refund);
   }
 
@@ -97,6 +100,9 @@ public class RefundService {
 
     seats.delete(reservation.get());
     ticket.setStatus("CANCELLED");
+    ticket.setBoarded(false);
+    ticket.setBoardedAt(null);
+    ticket.setBoardedBy(null);
     refund.setStatus("SUCCESS");
   }
 }

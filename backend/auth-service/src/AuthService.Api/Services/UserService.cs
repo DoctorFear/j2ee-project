@@ -58,7 +58,7 @@ public class UserService : IUserService
             return ApiResponse<UserProfileResponseDto>.Fail("Địa chỉ email không đúng định dạng.");
         }
 
-        if (!string.IsNullOrWhiteSpace(request.PhoneNumber) && !Regex.IsMatch(request.PhoneNumber, @"^(0[3|5|7|8|9])[0-9]{8}$"))
+        if (!string.IsNullOrWhiteSpace(request.PhoneNumber) && !Regex.IsMatch(request.PhoneNumber, PhoneNumberFormat.VietnameseMobile))
         {
             return ApiResponse<UserProfileResponseDto>.Fail("Số điện thoại không hợp lệ (phải đủ 10 chữ số chuẩn Việt Nam).");
         }

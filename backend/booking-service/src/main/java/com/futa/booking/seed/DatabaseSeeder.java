@@ -2,7 +2,6 @@
 package com.futa.booking.seed;
 
 import com.futa.booking.client.TransportClient;
-import com.futa.booking.config.BookingProperties;
 import com.futa.booking.dto.Journey;
 import com.futa.booking.entity.*;
 import com.futa.booking.repository.*;
@@ -35,7 +34,6 @@ import tools.jackson.databind.ObjectMapper;
 public class DatabaseSeeder {
   private final TransportClient transport;
   private final CatalogService catalog;
-  private final BookingProperties properties;
   private final BookingRepository bookings;
   private final TicketRepository tickets;
   private final PaymentRepository payments;
@@ -80,12 +78,6 @@ public class DatabaseSeeder {
       String prefix = "SEED-";
       if (rawTrips.stream().noneMatch(t -> t.path("code").asText().equals(prefix + "01")))
         throw new IllegalStateException("Chua co bo chuyen seed cua Transport");
-      var vehicleIds =
-          rawTrips.stream()
-              .filter(t -> t.path("code").asText().startsWith(prefix))
-              .map(t -> t.path("vehicleId").asText())
-              .collect(Collectors.toSet());
-      configureLayouts(vehicleIds);
       var journeys =
           catalog.all().stream()
               .filter(j -> j.code().startsWith(prefix))
@@ -145,24 +137,6 @@ public class DatabaseSeeder {
             error.getClass().getSimpleName());
         waitingLogged = true;
       }
-    }
-  }
-
-  // Bổ sung sơ đồ đúng sức chứa cho các xe thuộc bộ chuyến seed
-  private void configureLayouts(Set<String> ids) {
-    for (var vehicle : transport.list("vehicles")) {
-      String id = vehicle.path("id").asText();
-      if (!ids.contains(id)
-          || !vehicle.path("licensePlate").asText().matches("77B-900\\.(0[1-9]|1[0-9]|20)"))
-        continue;
-      int capacity = vehicle.path("capacity").asInt();
-      if (capacity < 1 || capacity > 60)
-        throw new IllegalStateException("Suc chua xe seed khong hop le");
-      var codes = new ArrayList<String>();
-      int lower = vehicle.path("type").asText().equals("SEAT") ? capacity : (capacity + 1) / 2;
-      for (int i = 1; i <= lower; i++) codes.add(String.format("A%02d", i));
-      for (int i = 1; i <= capacity - lower; i++) codes.add(String.format("B%02d", i));
-      properties.getVehicleSeats().putIfAbsent(id, List.copyOf(codes));
     }
   }
 

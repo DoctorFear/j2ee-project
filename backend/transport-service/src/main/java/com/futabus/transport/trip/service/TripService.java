@@ -55,6 +55,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class TripService {
+    private static final BigDecimal MIN_TICKET_PRICE = BigDecimal.valueOf(1000);
     static EnumSet<TripStatus> RESERVED_STATUSES = EnumSet.of(TripStatus.SCHEDULED, TripStatus.RUNNING);
 
     TripRepository tripRepository;
@@ -199,6 +200,9 @@ public class TripService {
 
         if (!validSaleTransition) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_SALE_TRANSITION_INVALID);
+        }
+        if (target == SaleStatus.OPEN && trip.getTicketPrice().compareTo(MIN_TICKET_PRICE) < 0) {
+            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PRICE_TOO_LOW);
         }
         trip.setSaleStatus(target);
 
