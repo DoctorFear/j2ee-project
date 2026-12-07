@@ -14,6 +14,10 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
 
   List<Payment> findByBookingIdIn(Collection<String> bookingIds);
 
+  List<Payment> findTop2ByRequestId(String requestId);
+
+  long countByRequestId(String requestId);
+
   List<Payment> findByStatusOrderById(String status);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

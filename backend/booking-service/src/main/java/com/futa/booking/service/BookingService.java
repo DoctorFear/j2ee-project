@@ -122,7 +122,9 @@ public class BookingService {
       payments.findByBookingId(id).ifPresent(p -> {
         try {
           long orderCode = Long.parseLong(p.getRequestId());
-          payOSClient.cancelPaymentLink(orderCode, "Nguoi dung huy tren UI");
+          if (payments.countByRequestId(p.getRequestId()) == 1) {
+            payOSClient.cancelPaymentLink(orderCode, "Nguoi dung huy tren UI");
+          }
           p.setStatus("CANCELLED");
           payments.save(p);
         } catch (Exception e) {
@@ -147,7 +149,9 @@ public class BookingService {
       payments.findByBookingId(id).ifPresent(p -> {
         try {
           long orderCode = Long.parseLong(p.getRequestId());
-          payOSClient.cancelPaymentLink(orderCode, "Phien thanh toan het han");
+          if (payments.countByRequestId(p.getRequestId()) == 1) {
+            payOSClient.cancelPaymentLink(orderCode, "Phien thanh toan het han");
+          }
           p.setStatus("EXPIRED");
           payments.save(p);
         } catch (Exception e) {

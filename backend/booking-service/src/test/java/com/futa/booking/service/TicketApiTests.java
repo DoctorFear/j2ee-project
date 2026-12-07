@@ -35,6 +35,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -131,7 +133,14 @@ class TicketApiTests {
         String userId = UUID.randomUUID().toString();
         token = signedToken(userId, "Member");
 
-        String tripCode = "TRIP-" + userId;
+        var trip = mockBookableTrip("TRIP-" + userId);
+        when(catalog.all()).thenReturn(List.of(trip));
+        exposeTripStatus("SCHEDULED");
+        doReturn(new PayOSClient.PayLink("https://example.test/checkout", "test-qr"))
+            .when(payOS).create(any(), anyLong());
+    }
+
+    private Journey mockBookableTrip(String tripCode) {
         var trip = new Journey(
             tripCode, "Tuyến kiểm thử", Instant.now().plusSeconds(21600), Instant.now().plusSeconds(25200),
             "SCHEDULED", "OPEN", BigDecimal.valueOf(AMOUNT),
@@ -143,10 +152,7 @@ class TicketApiTests {
                 new Journey.Seat("A02", "A", 1, "front"))),
             List.of(), List.of(), true);
         when(catalog.get(tripCode)).thenReturn(trip);
-        when(catalog.all()).thenReturn(List.of(trip));
-        exposeTripStatus("SCHEDULED");
-        doReturn(new PayOSClient.PayLink("https://example.test/checkout", "test-qr"))
-            .when(payOS).create(any(), anyLong());
+        return trip;
     }
 
     private String signedToken(String userId, String role) throws Exception {
@@ -166,20 +172,32 @@ class TicketApiTests {
         assertPaidTicket(bookingPath, PaymentMethod.PAYOS);
     }
 
-    @Test
-    void rejectsCheckoutAndRecordsProviderPaymentForCancelledTripAsReview() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"CANCELLED, TRIP_CANCELLED", "COMPLETED, TRIP_COMPLETED"})
+    void rejectsCheckoutAndRecordsProviderPaymentForEndedTripAsReview(String tripStatus, String errorCode)
+        throws Exception {
         String path = startPayment();
-        exposeTripStatus("CANCELLED");
+        String bookingId = bookingId(path);
+        String withoutPayment = holdSeats(List.of("A02"));
+        exposeTripStatus(tripStatus);
 
-        request("POST", path + "/pay", "", true, 409);
-        request("POST", path + "/simulate-pay", "", true, 409);
-        assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("PENDING");
+        for (String endpoint : List.of(path + "/pay", path + "/simulate-pay", withoutPayment + "/pay")) {
+            var reply = send("POST", endpoint, "", token, null);
+            assertThat(reply.statusCode()).isEqualTo(409);
+            assertThat(mapper.readTree(reply.body()).path("code").asText()).isEqualTo(errorCode);
+        }
+        assertThat(payments.findByBookingId(bookingId(withoutPayment))).isEmpty();
+        assertThat(payments.findByBookingId(bookingId).orElseThrow().getStatus()).isEqualTo("PENDING");
+        assertThat(reservations.findByBookingId(bookingId)).hasSize(1)
+            .allSatisfy(seat -> assertThat(seat.getStatus()).isEqualTo("HELD"));
 
-        confirmPayOS(bookingId(path));
+        confirmPayOS(bookingId);
+        confirmPayOS(bookingId);
         assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAYMENT_REVIEW");
-        assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("REVIEW_REQUIRED");
-        assertThat(reservations.findByBookingId(bookingId(path))).isEmpty();
-        assertThat(request("GET", "/api/tickets/my", "", true, 200)).isEmpty();
+        assertThat(payments.findByBookingId(bookingId).orElseThrow().getStatus()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(reservations.findByBookingId(bookingId)).isEmpty();
+        assertThat(tickets.findByBookingId(bookingId)).isEmpty();
+        assertThat(outbox.existsById(bookingId)).isFalse();
     }
 
     @Test
@@ -247,6 +265,79 @@ class TicketApiTests {
         assertThat(replies).extracting(HttpResponse::statusCode).containsOnly(200);
         assertThat(replies).extracting(HttpResponse::body).containsOnly(replies.getFirst().body());
         verify(payOS).create(any(), anyLong());
+    }
+
+    @Test
+    void missingPayOSKeepsDistinctOrderCodesAcrossConcurrentRetriesOnDifferentTrips() throws Exception {
+        var paths = holdSeatsOnDifferentTrips();
+        doThrow(new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_NOT_CONFIGURED", "PayOS chưa cấu hình"))
+            .when(payOS).create(any(), anyLong());
+
+        var first = concurrentRequests(paths.size(), index -> paths.get(index) + "/pay", index -> "");
+        assertThat(first).extracting(HttpResponse::statusCode).containsOnly(503);
+        var orderCodes = paths.stream()
+            .map(path -> payments.findByBookingId(bookingId(path)).orElseThrow().getRequestId())
+            .toList();
+        assertThat(orderCodes).doesNotHaveDuplicates();
+
+        var retries = concurrentRequests(paths.size(), index -> paths.get(index) + "/pay", index -> "");
+        assertThat(retries).extracting(HttpResponse::statusCode).containsOnly(503);
+        for (int index = 0; index < paths.size(); index++) {
+            var payment = payments.findByBookingId(bookingId(paths.get(index))).orElseThrow();
+            assertThat(payment.getRequestId()).isEqualTo(orderCodes.get(index));
+        }
+
+        var confirmations = concurrentRequests(paths.size(), index -> paths.get(index) + "/simulate-pay", index -> "");
+        assertThat(confirmations).extracting(HttpResponse::statusCode).containsOnly(200);
+        for (String path : paths) {
+            assertSimulatedPaymentAndTicket(path);
+        }
+    }
+
+    @Test
+    void oldDuplicateOrderCodesCanSimulateWithoutAssigningProviderPaymentToEitherBooking() throws Exception {
+        var paths = holdSeatsOnDifferentTrips();
+        for (String path : paths) {
+            request("POST", path + "/pay", "", true, 200);
+        }
+        String firstId = bookingId(paths.getFirst());
+        var first = payments.findByBookingId(firstId).orElseThrow();
+        var second = payments.findByBookingId(bookingId(paths.getLast())).orElseThrow();
+        second.setRequestId(first.getRequestId());
+        payments.saveAndFlush(second);
+
+        confirmPayOS(firstId);
+        paymentService.reconcile(first.getId());
+        verify(payOS, never()).getPaymentLinkInformation(anyLong());
+        for (String path : paths) {
+            String bookingId = bookingId(path);
+            assertThat(tickets.findByBookingId(bookingId)).isEmpty();
+            assertThat(payments.findByBookingId(bookingId).orElseThrow().getStatus()).isEqualTo("PENDING");
+            request("POST", path + "/simulate-pay", "", true, 200);
+            assertSimulatedPaymentAndTicket(path);
+        }
+    }
+
+    private List<String> holdSeatsOnDifferentTrips() throws Exception {
+        var first = catalog.all().getFirst();
+        var second = mockBookableTrip("TRIP-" + UUID.randomUUID());
+        doReturn(List.of(
+            mapper.createObjectNode().put("code", first.code()).put("status", "SCHEDULED"),
+            mapper.createObjectNode().put("code", second.code()).put("status", "SCHEDULED")))
+            .when(transport).list("trips");
+        return List.of(holdSeats(List.of("A01")), holdSeats(second.code(), List.of("A01")));
+    }
+
+    private void assertSimulatedPaymentAndTicket(String path) {
+        String id = bookingId(path);
+        var payment = payments.findByBookingId(id).orElseThrow();
+        assertThat(payment.getStatus()).isEqualTo("SUCCESS");
+        assertThat(payment.getPaymentMethod()).isEqualTo(PaymentMethod.SIMULATED);
+        assertThat(payment.getProviderTxnId()).isEqualTo("SIM-" + id);
+        assertThat(tickets.findByBookingId(id)).hasSize(1);
+        assertThat(reservations.findByBookingId(id)).hasSize(1)
+            .allSatisfy(seat -> assertThat(seat.getStatus()).isEqualTo("SOLD"));
+        assertThat(outbox.existsById(id)).isTrue();
     }
 
     @Test
@@ -618,14 +709,22 @@ class TicketApiTests {
     }
 
     private String holdSeats(List<String> seatCodes) throws Exception {
-        String bookingId = request("POST", "/api/bookings/hold", holdBody(seatCodes), true, 200)
+        return holdSeats(catalog.all().getFirst().code(), seatCodes);
+    }
+
+    private String holdSeats(String tripCode, List<String> seatCodes) throws Exception {
+        String bookingId = request("POST", "/api/bookings/hold", holdBody(tripCode, seatCodes), true, 200)
             .path("id").asText();
         return "/api/bookings/" + bookingId;
     }
 
     private String holdBody(List<String> seatCodes) {
+        return holdBody(catalog.all().getFirst().code(), seatCodes);
+    }
+
+    private String holdBody(String tripCode, List<String> seatCodes) {
         var hold = mapper.createObjectNode()
-            .put("tripCode", catalog.all().getFirst().code())
+            .put("tripCode", tripCode)
             .put("originId", "ORIGIN").put("destinationId", "DESTINATION")
             .put("name", "Test Passenger").put("phone", "0900000000").put("email", "passenger@example.test");
         var seats = hold.putArray("seatCodes");

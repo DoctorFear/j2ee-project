@@ -3,11 +3,18 @@ package com.futa.booking.service;
 
 import com.futa.booking.client.PayOSClient;
 import com.futa.booking.client.TransportClient;
-import com.futa.booking.entity.*;
+import com.futa.booking.entity.Booking;
+import com.futa.booking.entity.Payment;
+import com.futa.booking.entity.PaymentMethod;
 import com.futa.booking.exception.BusinessException;
-import com.futa.booking.repository.*;
+import com.futa.booking.repository.BookingRepository;
+import com.futa.booking.repository.PaymentRepository;
+import com.futa.booking.repository.SeatReservationRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -22,199 +29,197 @@ import tools.jackson.databind.JsonNode;
 // Các lượt chờ khóa kho phải đọc được giao dịch vừa hoàn tất.
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class PaymentService {
-  private final BookingRepository bookings;
-  private final PaymentRepository payments;
-  private final SeatReservationRepository seats;
-  private final InventoryService inventory;
-  private final TicketService tickets;
-  private final PayOSClient payOSClient;
-  private final TransportClient transport;
-  private final jakarta.persistence.EntityManager entityManager;
+    // Tách mã mới khỏi dải mã đã tạo từ hash int của đơn và thời gian mili giây.
+    private static final long PAYOS_ORDER_CODE_BASE = 3_000_000_000_000_000L;
+    private static final long MAX_PAYOS_ORDER_CODE = 9_007_199_254_740_991L;
 
-  // Khởi tạo phiên thanh toán PayOS VietQR
-  @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BusinessException.class)
-  public Payment start(String bookingId, String userId) {
-    Booking before =
-            bookings
-                    .findById(bookingId)
-                    .filter(b -> b.getUserId().equals(userId))
-                    .orElseThrow(() -> error("Không tìm thấy đơn đặt vé."));
-    inventory.lock(before.getTripCode());
-    Booking booking = bookings.lock(bookingId).orElseThrow();
-    entityManager.refresh(booking, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-    if (!booking.getStatus().equals("HELD") || !booking.getExpiresAt().isAfter(Instant.now()))
-      throw error("Phiên giữ chỗ đã hết hạn hoặc không thể thanh toán.");
-    if (isTripCancelled(booking)) {
-      throw cancelledTrip();
-    }
-    Payment payment =
-            payments
-                    .findByBookingId(bookingId)
-                    .orElseGet(
-                            () -> {
-                              var p = new Payment();
-                              p.setId("PAY-" + bookingId);
-                              p.setBookingId(bookingId);
-                              // Sinh orderCode dạng số duy nhất cho PayOS
-                              long orderCode = Math.abs(bookingId.hashCode()) * 1000000L + (System.currentTimeMillis() % 1000000L);
-                              orderCode = Math.abs(orderCode % 9007199254740991L);
-                              p.setRequestId(String.valueOf(orderCode));
-                              p.setAmount(booking.getAmount());
-                              p.setStatus("PENDING");
-                              p.setPaymentMethod(PaymentMethod.PAYOS);
-                              return p;
-                            });
-    if (payment.getPayUrl() != null) return payment;
-    payments.saveAndFlush(payment);
+    private final BookingRepository bookings;
+    private final PaymentRepository payments;
+    private final SeatReservationRepository seats;
+    private final InventoryService inventory;
+    private final TicketService tickets;
+    private final PayOSClient payOSClient;
+    private final TransportClient transport;
+    private final EntityManager entityManager;
 
-    long orderCode = Long.parseLong(payment.getRequestId());
-    try {
-      var result = payOSClient.create(payment, orderCode);
-      payment.setPayUrl(result.checkoutUrl());
-      payment.setQrCodeUrl(result.qrCode());
-    } catch (Exception e) {
-      // Nếu bị trùng mã đơn cũ trên PayOS hoặc lỗi chữ ký lượt trước, sinh orderCode mới và thử lại
-      // Thử hủy link của mã cũ trước khi tạo lại
-      payOSClient.cancelPaymentLink(orderCode, "Tạo lại mã thanh toán");
-      long newOrderCode = System.currentTimeMillis();
-      payment.setRequestId(String.valueOf(newOrderCode));
-      var result = payOSClient.create(payment, newOrderCode);
-      payment.setPayUrl(result.checkoutUrl());
-      payment.setQrCodeUrl(result.qrCode());
-    }
-    return payments.save(payment);
-  }
-
-  // Đối chiếu trực tiếp với PayOS khi Webhook chưa về
-  public void reconcile(String id) {
-    var payment = payments.findById(id).orElseThrow();
-    if (!payment.getStatus().equals("PENDING")) return;
-
-    try {
-      // Chỉ chuyển đổi nếu requestId là dạng chuỗi số orderCode hợp lệ của PayOS
-      long orderCode = Long.parseLong(payment.getRequestId());
-      var info = payOSClient.getPaymentLinkInformation(orderCode);
-      if ("PAID".equals(info.status())) {
-        recordSuccess(payment.getBookingId(), info.amount(), String.valueOf(orderCode), PaymentMethod.PAYOS);
-      }
-    } catch (NumberFormatException e) {
-      // Bỏ qua các bản ghi có requestId không phải dạng số (ví dụ mã REQ-... cũ)
-    } catch (Exception e) {
-      log.warn("Đối chiếu PayOS thất bại, paymentId={}: {}", id, e.getMessage());
-    }
-  }
-
-  private void recordPayOS(PayOSClient.PaidEvent data) {
-    String orderCodeStr = String.valueOf(data.orderCode());
-    recordPayOSSuccessByOrderCode(orderCodeStr, new BigDecimal(data.amount()), data.reference());
-  }
-
-  private void recordPayOSSuccessByOrderCode(String orderCodeStr, BigDecimal actualAmount, String providerTxnId) {
-    var before = payments.findAll().stream()
-            .filter(p -> orderCodeStr.equals(p.getRequestId()))
-            .findFirst()
-            .orElseThrow(() -> error("Không tìm thấy giao dịch với mã orderCode: " + orderCodeStr));
-    recordSuccess(before.getBookingId(), actualAmount.longValueExact(), providerTxnId, PaymentMethod.PAYOS);
-  }
-
-  // Giả lập thanh toán thành công trong môi trường test mà không cần chuyển tiền thật
-  public Booking simulateSuccess(String bookingId, String userId) {
-    var owned = bookings
-        .findById(bookingId)
-        .filter(b -> b.getUserId().equals(userId))
-        .orElseThrow(() -> error("Không tìm thấy đơn đặt vé."));
-    var payment = payments.findByBookingId(owned.getId())
-            .orElseThrow(() -> error("Không tìm thấy giao dịch thanh toán cho đơn này."));
-    recordSuccess(
-        owned.getId(),
-        payment.getAmount().longValueExact(),
-        "SIM-" + payment.getRequestId(),
-        PaymentMethod.SIMULATED);
-    return bookings.findById(owned.getId()).orElseThrow();
-  }
-
-  private void recordSuccess(
-      String bookingId, long amountPaid, String providerTxnId, PaymentMethod method) {
-    var before = payments.findByBookingId(bookingId).orElseThrow(() -> error("Không tìm thấy giao dịch."));
-    var oldBooking = bookings.findById(before.getBookingId()).orElseThrow();
-    inventory.lock(oldBooking.getTripCode());
-    var booking = bookings.lock(oldBooking.getId()).orElseThrow();
-    var payment = payments.lock(before.getId()).orElseThrow();
-    entityManager.refresh(booking, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-    entityManager.refresh(payment, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-
-    if (payment.getStatus().equals("SUCCESS") || payment.getStatus().equals("REVIEW_REQUIRED")) {
-      return;
-    }
-
-    if (payment.getAmount().compareTo(new BigDecimal(amountPaid)) != 0) {
-      throw error("Số tiền giao dịch không khớp.");
-    }
-
-    // Giữ khóa kho trong lúc xác minh chuyến và phát vé để Transport thấy trạng thái ghế mới nhất.
-    var held = seats.findByBookingId(booking.getId());
-    boolean canIssue = booking.getStatus().equals("HELD")
-            && booking.getExpiresAt().isAfter(Instant.now())
-            && held.size() == booking.getSeatCodes().split(",").length;
-    boolean tripCancelled = (canIssue || method == PaymentMethod.SIMULATED) && isTripCancelled(booking);
-    if (tripCancelled && method == PaymentMethod.SIMULATED) {
-      throw cancelledTrip();
-    }
-
-    payment.setPaymentMethod(method);
-    payment.setProviderTxnId(providerTxnId != null ? providerTxnId : payment.getRequestId());
-    payment.setCompletedAt(Instant.now());
-
-    if (!canIssue || !booking.getExpiresAt().isAfter(Instant.now()) || tripCancelled) {
-      payment.setStatus("REVIEW_REQUIRED");
-      booking.setStatus("PAYMENT_REVIEW");
-      seats.deleteByBookingIdAndStatus(booking.getId(), "HELD");
-      return;
-    }
-
-    payment.setStatus("SUCCESS");
-    booking.setStatus("PAID");
-    held.forEach(seat -> seat.setStatus("SOLD"));
-    tickets.issue(booking);
-  }
-
-  // Tiếp nhận và xử lý Webhook từ PayOS
-  public void notifyPayOS(JsonNode body) {
-    if (body == null) {
-      return;
-    }
-    try {
-      var data = payOSClient.verifyWebhook(body);
-      if (data != null) {
-        String orderCodeStr = String.valueOf(data.orderCode());
-        // Chỉ xử lý nếu mã đơn tồn tại trong Database
-        var exists = payments.findAll().stream()
-                .anyMatch(p -> orderCodeStr.equals(p.getRequestId()));
-        if (exists) {
-          recordPayOS(data);
+    // Giữ lại payment và mã của đơn nếu PayOS chưa trả được link.
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BusinessException.class)
+    public Payment start(String bookingId, String userId) {
+        Booking before = bookings.findById(bookingId)
+                .filter(booking -> booking.getUserId().equals(userId))
+                .orElseThrow(() -> error("Không tìm thấy đơn đặt vé."));
+        inventory.lock(before.getTripCode());
+        Booking booking = bookings.lock(bookingId).orElseThrow();
+        entityManager.refresh(booking, LockModeType.PESSIMISTIC_WRITE);
+        if (!"HELD".equals(booking.getStatus()) || !booking.getExpiresAt().isAfter(Instant.now())) {
+            throw error("Phiên giữ chỗ đã hết hạn hoặc không thể thanh toán.");
         }
-      }
-    } catch (Exception e) {
-      if (e instanceof BusinessException business && business.getStatus() == HttpStatus.SERVICE_UNAVAILABLE) {
-        throw business;
-      }
-      // Cho phép PayOS kiểm tra định tuyến bằng payload thử.
-      log.warn("Bỏ qua Webhook PayOS: {}", e.getMessage());
+        tripPaymentConflict(booking).ifPresent(conflict -> {
+            throw conflict;
+        });
+
+        Payment payment = payments.findByBookingId(bookingId).orElseGet(() -> createPayment(booking));
+        if (payments.countByRequestId(payment.getRequestId()) != 1) {
+            throw error("Mã giao dịch thanh toán bị trùng và cần đối soát.");
+        }
+        if (payment.getPayUrl() == null) {
+            var link = payOSClient.create(payment, parseOrderCode(payment));
+            payment.setPayUrl(link.checkoutUrl());
+            payment.setQrCodeUrl(link.qrCode());
+        }
+        return payment;
     }
-  }
 
-  private boolean isTripCancelled(Booking booking) {
-    String status = transport.findTripStatus(booking.getTripCode())
-        .orElseThrow(() -> new BusinessException(
-            HttpStatus.SERVICE_UNAVAILABLE, "TRANSPORT_UNAVAILABLE", "Không xác minh được chuyến xe."));
-    return "CANCELLED".equals(status);
-  }
+    private Payment createPayment(Booking booking) {
+        var payment = new Payment();
+        payment.setId("PAY-" + booking.getId());
+        payment.setBookingId(booking.getId());
+        // Cột request_id bắt buộc có giá trị ngay khi thêm dòng để lấy order_sequence.
+        payment.setRequestId(payment.getId());
+        payment.setAmount(booking.getAmount());
+        payment.setStatus("PENDING");
+        payment.setPaymentMethod(PaymentMethod.PAYOS);
+        entityManager.persist(payment);
+        entityManager.flush();
 
-  private BusinessException cancelledTrip() {
-    return new BusinessException(HttpStatus.CONFLICT, "TRIP_CANCELLED", "Chuyến xe đã bị hủy.");
-  }
+        if (payment.getOrderSequence() > MAX_PAYOS_ORDER_CODE - PAYOS_ORDER_CODE_BASE) {
+            throw new IllegalStateException("Đã hết dải mã giao dịch PayOS.");
+        }
+        payment.setRequestId(Long.toString(PAYOS_ORDER_CODE_BASE + payment.getOrderSequence()));
+        return payment;
+    }
 
-  private BusinessException error(String message) {
-    return new BusinessException(HttpStatus.CONFLICT, "PAYMENT_CONFLICT", message);
-  }
+    private long parseOrderCode(Payment payment) {
+        try {
+            return Long.parseLong(payment.getRequestId());
+        } catch (NumberFormatException exception) {
+            throw error("Mã giao dịch không dùng được với PayOS.");
+        }
+    }
+
+    // Đối chiếu trực tiếp với PayOS khi Webhook chưa về
+    public void reconcile(String id) {
+        var payment = payments.findById(id).orElseThrow();
+        if (!"PENDING".equals(payment.getStatus())) {
+            return;
+        }
+
+        try {
+            long orderCode = Long.parseLong(payment.getRequestId());
+            if (payments.countByRequestId(payment.getRequestId()) != 1) {
+                log.warn("Bỏ qua đối chiếu PayOS do mã giao dịch bị trùng, paymentId={}", id);
+                return;
+            }
+            var info = payOSClient.getPaymentLinkInformation(orderCode);
+            if ("PAID".equals(info.status())) {
+                recordSuccess(payment.getBookingId(), info.amount(), payment.getRequestId(), PaymentMethod.PAYOS);
+            }
+        } catch (NumberFormatException ignored) {
+            // Các giao dịch có mã cũ không phải số không thuộc PayOS.
+        } catch (Exception exception) {
+            log.warn("Đối chiếu PayOS thất bại, paymentId={}: {}", id, exception.getMessage());
+        }
+    }
+
+    // Giả lập thanh toán thành công trong môi trường test mà không cần chuyển tiền thật
+    public Booking simulateSuccess(String bookingId, String userId) {
+        var owned = bookings.findById(bookingId)
+                .filter(booking -> booking.getUserId().equals(userId))
+                .orElseThrow(() -> error("Không tìm thấy đơn đặt vé."));
+        var payment = payments.findByBookingId(owned.getId())
+                .orElseThrow(() -> error("Không tìm thấy giao dịch thanh toán cho đơn này."));
+        recordSuccess(owned.getId(), payment.getAmount().longValueExact(),
+                "SIM-" + owned.getId(), PaymentMethod.SIMULATED);
+        return bookings.findById(owned.getId()).orElseThrow();
+    }
+
+    private void recordSuccess(String bookingId, long amountPaid, String providerTxnId, PaymentMethod method) {
+        var before = payments.findByBookingId(bookingId)
+                .orElseThrow(() -> error("Không tìm thấy giao dịch."));
+        var oldBooking = bookings.findById(before.getBookingId()).orElseThrow();
+        inventory.lock(oldBooking.getTripCode());
+        var booking = bookings.lock(oldBooking.getId()).orElseThrow();
+        var payment = payments.lock(before.getId()).orElseThrow();
+        entityManager.refresh(booking, LockModeType.PESSIMISTIC_WRITE);
+        entityManager.refresh(payment, LockModeType.PESSIMISTIC_WRITE);
+
+        if ("SUCCESS".equals(payment.getStatus()) || "REVIEW_REQUIRED".equals(payment.getStatus())) {
+            return;
+        }
+
+        if (payment.getAmount().compareTo(BigDecimal.valueOf(amountPaid)) != 0) {
+            throw error("Số tiền giao dịch không khớp.");
+        }
+
+        // Giữ khóa kho trong lúc xác minh chuyến và phát vé.
+        var held = seats.findByBookingId(booking.getId());
+        boolean canIssue = "HELD".equals(booking.getStatus())
+                && booking.getExpiresAt().isAfter(Instant.now())
+                && held.size() == booking.getSeatCodes().split(",").length;
+        var tripConflict = canIssue || method == PaymentMethod.SIMULATED
+                ? tripPaymentConflict(booking)
+                : Optional.<BusinessException>empty();
+        if (method == PaymentMethod.SIMULATED && tripConflict.isPresent()) {
+            throw tripConflict.get();
+        }
+
+        payment.setPaymentMethod(method);
+        payment.setProviderTxnId(providerTxnId != null ? providerTxnId : payment.getRequestId());
+        payment.setCompletedAt(Instant.now());
+
+        if (!canIssue || !booking.getExpiresAt().isAfter(Instant.now()) || tripConflict.isPresent()) {
+            payment.setStatus("REVIEW_REQUIRED");
+            booking.setStatus("PAYMENT_REVIEW");
+            seats.deleteByBookingIdAndStatus(booking.getId(), "HELD");
+            return;
+        }
+
+        payment.setStatus("SUCCESS");
+        booking.setStatus("PAID");
+        held.forEach(seat -> seat.setStatus("SOLD"));
+        tickets.issue(booking);
+    }
+
+    // Tiếp nhận và xử lý Webhook từ PayOS
+    public void notifyPayOS(JsonNode body) {
+        if (body == null) {
+            return;
+        }
+        try {
+            var data = payOSClient.verifyWebhook(body);
+            if (data == null) {
+                return;
+            }
+            var matches = payments.findTop2ByRequestId(Long.toString(data.orderCode()));
+            if (matches.size() > 1) {
+                log.warn("Bỏ qua webhook PayOS do mã giao dịch cũ bị trùng, orderCode={}", data.orderCode());
+            }
+            if (matches.size() == 1) {
+                recordSuccess(matches.getFirst().getBookingId(), data.amount(), data.reference(), PaymentMethod.PAYOS);
+            }
+        } catch (Exception exception) {
+            if (exception instanceof BusinessException business && business.getStatus() == HttpStatus.SERVICE_UNAVAILABLE) {
+                throw business;
+            }
+            // Cho phép PayOS kiểm tra định tuyến bằng payload thử.
+            log.warn("Bỏ qua Webhook PayOS: {}", exception.getMessage());
+        }
+    }
+
+    private Optional<BusinessException> tripPaymentConflict(Booking booking) {
+        String status = transport.findTripStatus(booking.getTripCode())
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.SERVICE_UNAVAILABLE, "TRANSPORT_UNAVAILABLE", "Không xác minh được chuyến xe."));
+        return switch (status) {
+            case "CANCELLED" -> Optional.of(new BusinessException(
+                    HttpStatus.CONFLICT, "TRIP_CANCELLED", "Chuyến xe đã bị hủy."));
+            case "COMPLETED" -> Optional.of(new BusinessException(
+                    HttpStatus.CONFLICT, "TRIP_COMPLETED", "Chuyến xe đã hoàn tất."));
+            default -> Optional.empty();
+        };
+    }
+
+    private BusinessException error(String message) {
+        return new BusinessException(HttpStatus.CONFLICT, "PAYMENT_CONFLICT", message);
+    }
 }

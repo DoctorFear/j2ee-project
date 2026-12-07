@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import lombok.*;
+import org.hibernate.annotations.Generated;
 
 @Entity
 @Table(name = "payments")
@@ -13,6 +14,11 @@ import lombok.*;
 @NoArgsConstructor
 public class Payment {
   @Id private String id;
+
+  @Setter(AccessLevel.NONE)
+  @Generated
+  @Column(nullable = false, insertable = false, updatable = false)
+  private Long orderSequence;
 
   @Column(nullable = false, unique = true)
   private String bookingId;
