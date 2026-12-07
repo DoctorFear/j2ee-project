@@ -284,6 +284,9 @@ public class AuthenticationService : IAuthService
         if (string.IsNullOrEmpty(googleId) || string.IsNullOrEmpty(email) || !emailVerified)
             return ApiResponse<LoginResponseDto>.Fail("Tài khoản Google chưa xác minh email.");
 
+        if (email.Length > User.EmailMaxLength)
+            return ApiResponse<LoginResponseDto>.Fail($"Email tối đa {User.EmailMaxLength} ký tự.");
+
         // 2. Tìm user theo GoogleId trước
         var user = await _userRepository.GetByGoogleIdAsync(googleId);
 

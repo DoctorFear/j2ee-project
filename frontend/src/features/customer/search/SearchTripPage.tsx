@@ -14,7 +14,7 @@ import TripCard from "./components/TripCard";
 import SortBar from "./components/SortBar";
 import ScheduleModal from "./components/ScheduleModal";
 import PolicyModal from "@/features/customer/booking/components/PolicyModal";
-import { atStop } from "@/features/customer/model/trip";
+import { atStop, segment } from "@/features/customer/model/trip";
 import { time } from "@/lib/format";
 import "@/features/customer/search/search.css";
 
@@ -36,7 +36,7 @@ export default function SearchTripPage({ header }: { header: ReactNode }) {
       (range) =>
           results.filter(
               (t) =>
-                  Math.floor(Number(time(atStop(t, origin)).split(":")[0]) / 6) ===
+                  Math.floor(Number(time(atStop(t, segment(t, origin, destination)!.origin)).split(":")[0]) / 6) ===
                   range,
           ).length,
   );

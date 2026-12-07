@@ -1,12 +1,11 @@
 // Hộp thoại thông tin vé điện tử
 import { Banknote, BusFront, Info, LocateFixed, MapPin, Receipt, TriangleAlert, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { bookingApi } from "@/features/customer/api/bookingApi";
+import { bookingApi, type CustomerTicket } from "@/features/customer/api/bookingApi";
 import type { RefundStatus } from "@/features/customer/types/order";
 import Modal from "@/features/customer/components/Modal";
-import type { Ticket } from "@/features/customer/types/ticket";
 import type { Trip } from "@/features/customer/types/trip";
-import { atStop, station } from "@/features/customer/model/trip";
+import { station } from "@/features/customer/model/trip";
 import { ticketJourneyLabel, tripStatusNotice } from "@/features/customer/model/ticket";
 import { dateTime, money } from "@/lib/format";
 
@@ -18,7 +17,7 @@ const paymentStatusLabels: Record<string, string> = {
   CANCELLED: "Đã hủy thanh toán",
   EXPIRED: "Đã hết hạn thanh toán",
 };
-const paymentMethodLabels: Record<Ticket["paymentMethod"], string> = {
+const paymentMethodLabels: Record<CustomerTicket["paymentMethod"], string> = {
   PAYOS: "VietQR / PayOS",
   MOMO: "MoMo",
   SIMULATED: "Thanh toán giả lập",
@@ -33,7 +32,7 @@ export default function TicketDetailModal({
   now,
   onClose,
 }: {
-  ticket: Ticket;
+  ticket: CustomerTicket;
   trip: Trip;
   now: number;
   onClose: () => void;
@@ -76,7 +75,7 @@ export default function TicketDetailModal({
   }
   const canCancel = Date.parse(trip.departureAt) - now >= 5 * 3600000;
   const statusNotice = tripStatusNotice(ticket);
-  const pickupTime = dateTime(new Date(new Date(atStop(trip, ticket.originId)).getTime() - 900000).toISOString());
+  const pickupTime = dateTime(new Date(new Date(ticket.pickupAt).getTime() - 900000).toISOString());
   return (
     <Modal
       title="Thông tin chi tiết vé"
@@ -139,7 +138,7 @@ export default function TicketDetailModal({
             </div>
             <div className="info-cell">
               <span className="c-label">Thời gian khởi hành</span>
-              <span className="c-val">{dateTime(atStop(trip, ticket.originId))}</span>
+              <span className="c-val">{dateTime(ticket.pickupAt)}</span>
             </div>
             <div className="info-cell">
               <span className="c-label">Số lượng vé</span>

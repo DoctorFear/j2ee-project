@@ -4,6 +4,8 @@ namespace AuthService.Api.Entities;
 
 public class User
 {
+    public const int EmailMaxLength = 150;
+
     public int Id { get; set; }
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;

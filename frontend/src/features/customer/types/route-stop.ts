@@ -5,4 +5,6 @@ export type RouteStop = {
   distanceKm: number;
   offsetMinutes: number;
   active: boolean;
+  allowPickup?: boolean;
+  allowDropOff?: boolean;
 };

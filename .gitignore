@@ -47,3 +47,7 @@ frontend/scripts/check-ui.mjs
 
 # Script khởi động cá nhân
 /run-backend.ps1
+
+# AGENT
+AGENTS.md
+/docs/knowledge

@@ -1,4 +1,5 @@
 // Tra cứu phương tiện, bến xe và chặng của chuyến
+import type { RouteStop } from "@/features/customer/types/route-stop";
 import type { Trip } from "@/features/customer/types/trip";
 import type { CustomerJourney } from "@/features/customer/types/journey";
 import { stations } from "@/features/customer/demo/stations";
@@ -14,21 +15,23 @@ export const vehicle = (trip: Trip) =>
   (trip as CustomerJourney).vehicle ||
   vehicleTypes.find((item) => item.id === trip.vehicleTypeId)!;
 export function segment(trip: Trip, originId: string, destinationId: string) {
-  const origin = trip.stops.find((s) => s.stationId === originId);
-  const destination = trip.stops.find((s) => s.stationId === destinationId);
-  return origin &&
-    destination &&
-    origin.active &&
-    destination.active &&
-    (origin as { allowPickup?: boolean }).allowPickup !== false &&
-    (destination as { allowDropOff?: boolean }).allowDropOff !== false &&
-    origin.order < destination.order
-    ? { origin, destination }
-    : null;
+  const now = Date.now();
+  let firstValid: { origin: RouteStop; destination: RouteStop } | null = null;
+  for (const origin of trip.stops) {
+    if (origin.stationId !== originId || !origin.active || origin.allowPickup === false) continue;
+    const destination = trip.stops.find(
+      (stop) => stop.stationId === destinationId && stop.order > origin.order &&
+        stop.active && stop.allowDropOff !== false,
+    );
+    if (destination) {
+      const part = { origin, destination };
+      if (Date.parse(atStop(trip, origin)) > now) return part;
+      firstValid ??= part;
+    }
+  }
+  return firstValid;
 }
 
-// Tính giờ ghé trạm từ thời gian tích lũy
-export const atStop = (trip: Trip, id: string) =>
-  new Date(
-    new Date(trip.departureAt).getTime() + trip.stops.find((s) => s.stationId === id)!.offsetMinutes * 60000
-  ).toISOString();
+// Tính giờ theo lần dừng cụ thể trong lộ trình.
+export const atStop = (trip: Trip, stop: RouteStop) =>
+  new Date(Date.parse(trip.departureAt) + stop.offsetMinutes * 60000).toISOString();

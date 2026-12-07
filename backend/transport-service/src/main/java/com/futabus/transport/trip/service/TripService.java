@@ -36,6 +36,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -50,6 +51,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -181,7 +184,7 @@ public class TripService {
         return tripMapper.toTripResponse(trip);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public TripResponse changeSaleStatus(Long id, SaleStatus target) {
         Trip trip = getLockedTrip(id);
         requireStatus(trip, TripStatus.SCHEDULED);
@@ -202,6 +205,7 @@ public class TripService {
                 throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PRICE_TOO_LOW);
             }
             requireFuturePickup(trip);
+            validateDispatch(trip, false);
         }
         trip.setSaleStatus(target);
 
@@ -331,10 +335,7 @@ public class TripService {
                 routeId, status, saleStatus, departureDate, fromDepartureAt, toDepartureAt);
         Sort sort = Sort.by(Sort.Direction.ASC, "departureAt");
 
-        return tripRepository.findAll(spec, sort)
-                .stream()
-                .map(tripMapper::toTripResponse)
-                .toList();
+        return toTripResponses(tripRepository.findAll(spec, sort));
     }
 
     @Transactional(readOnly = true)
@@ -357,7 +358,7 @@ public class TripService {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE);
         }
 
-        return tripRepository.findAll(spec, pageable).map(tripMapper::toTripResponse);
+        return toTripPage(tripRepository.findAll(spec, pageable));
     }
 
     @Transactional(readOnly = true)
@@ -385,7 +386,7 @@ public class TripService {
         if (limit.getOffset() > Integer.MAX_VALUE) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE);
         }
-        return tripRepository.findAll(filter, limit).map(tripMapper::toTripResponse);
+        return toTripPage(tripRepository.findAll(filter, limit));
     }
 
     @Transactional(readOnly = true)
@@ -393,7 +394,33 @@ public class TripService {
         Trip trip = tripRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(TripErrorCode.TRANSPORT_TRIP_NOT_FOUND));
 
-        return tripMapper.toTripResponse(trip);
+        return toTripResponses(List.of(trip)).getFirst();
+    }
+
+    private Page<TripResponse> toTripPage(Page<Trip> trips) {
+        return new PageImpl<>(toTripResponses(trips.getContent()), trips.getPageable(), trips.getTotalElements());
+    }
+
+    private List<TripResponse> toTripResponses(List<Trip> trips) {
+        var tripIds = trips.stream()
+                .filter(trip -> RESERVED_STATUSES.contains(trip.getStatus()))
+                .map(Trip::getId)
+                .toList();
+        Map<Long, List<TripDriver>> crews = tripIds.isEmpty()
+                ? Map.of()
+                : tripDriverRepository.findByTripIdIn(tripIds).stream()
+                        .collect(Collectors.groupingBy(assignment -> assignment.getTrip().getId()));
+
+        return trips.stream().map(trip -> {
+            var response = tripMapper.toTripResponse(trip);
+            var crew = crews.getOrDefault(trip.getId(), List.of());
+            var day = resolveDepartureTime(trip).toLocalDate();
+            response.setDispatchReady(RESERVED_STATUSES.contains(trip.getStatus())
+                    && isVehicleActive(trip.getVehicle())
+                    && hasOnePrimaryDriver(crew)
+                    && crew.stream().allMatch(assignment -> driverEligibilityError(assignment.getDriver(), day) == null));
+            return response;
+        }).toList();
     }
 
     @Transactional
@@ -429,7 +456,7 @@ public class TripService {
     private Vehicle lockVehicle(Long id) {
         Vehicle vehicle = vehicleRepository.findLockedById(id)
                 .orElseThrow(() -> new BusinessException(ResourceErrorCode.TRANSPORT_VEHICLE_NOT_FOUND));
-        if (vehicle.getStatus() != VehicleStatus.ACTIVE) {
+        if (!isVehicleActive(vehicle)) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_VEHICLE_REQUIRED);
         }
         return vehicle;
@@ -442,13 +469,14 @@ public class TripService {
 
     private void validateDriver(Trip trip, Driver driver, boolean departing) {
         var day = resolveDepartureTime(trip).toLocalDate();
-        if (driver.licenseExpiredOn(day)) {
-            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DRIVER_LICENSE_EXPIRED,
+        TripErrorCode eligibilityError = driverEligibilityError(driver, day);
+        if (eligibilityError == TripErrorCode.TRANSPORT_TRIP_DRIVER_LICENSE_EXPIRED) {
+            throw new BusinessException(eligibilityError,
                     "GPLX của %s hết hạn ngày %s, chuyến khởi hành ngày %s."
                             .formatted(driver.getFullName(), driver.getLicenseExpiryOn(), day));
         }
-        if (driver.getStatus() != DriverStatus.ACTIVE) {
-            throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_DRIVER_INELIGIBLE);
+        if (eligibilityError != null) {
+            throw new BusinessException(eligibilityError);
         }
         checkConflicts(trip, tripRepository.findByDriverAndStatuses(driver.getId(), RESERVED_STATUSES), departing);
     }
@@ -459,10 +487,7 @@ public class TripService {
         }
         Vehicle vehicle = lockVehicle(trip.getVehicle().getId());
         List<TripDriver> crew = tripDriverRepository.findByTripIdOrderByDriverIdAsc(trip.getId());
-        long primaryDriverCount = crew.stream()
-                .filter(assignment -> assignment.getRole() == RoleDriver.PRIMARY)
-                .count();
-        if (primaryDriverCount != 1) {
+        if (!hasOnePrimaryDriver(crew)) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PRIMARY_REQUIRED);
         }
 
@@ -473,6 +498,21 @@ public class TripService {
         for (TripDriver assignment : crew) {
             validateDriver(trip, lockDriver(assignment.getDriver().getId()), departing);
         }
+    }
+
+    private boolean isVehicleActive(Vehicle vehicle) {
+        return vehicle != null && vehicle.getStatus() == VehicleStatus.ACTIVE;
+    }
+
+    private boolean hasOnePrimaryDriver(List<TripDriver> crew) {
+        return crew.stream().filter(assignment -> assignment.getRole() == RoleDriver.PRIMARY).count() == 1;
+    }
+
+    private TripErrorCode driverEligibilityError(Driver driver, LocalDate day) {
+        if (driver.licenseExpiredOn(day)) {
+            return TripErrorCode.TRANSPORT_TRIP_DRIVER_LICENSE_EXPIRED;
+        }
+        return driver.getStatus() == DriverStatus.ACTIVE ? null : TripErrorCode.TRANSPORT_TRIP_DRIVER_INELIGIBLE;
     }
 
     private void checkConflicts(Trip trip, List<Trip> candidates, boolean departing) {

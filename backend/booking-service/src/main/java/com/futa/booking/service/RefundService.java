@@ -70,7 +70,7 @@ public class RefundService {
   }
 
   // Hoàn vé mô phỏng trong cùng giao dịch với việc hủy vé và trả ghế
-  @Transactional
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public void process(String code) {
     var ticket = tickets.findById(code).orElseThrow();
     inventory.lock(ticket.getTripCode());
@@ -84,7 +84,7 @@ public class RefundService {
 
     boolean simulatedPayment = payments.findByBookingId(ticket.getBookingId())
         .filter(payment -> "SUCCESS".equals(payment.getStatus()))
-        .map(payment -> payment.getPaymentMethod() == PaymentMethod.SIMULATED)
+        .map(payment -> payment.getPaymentMethod() == PaymentMethod.SIMULATED && !payment.hasPayosCheckout())
         .orElse(false);
     if (!simulatedPayment || !"PAID".equals(ticket.getStatus())) {
       refund.setStatus("REVIEW_REQUIRED");

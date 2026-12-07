@@ -11,5 +11,6 @@ public interface TripMapper {
     @Mapping(target = "vehicleId", source = "vehicle.id")
     @Mapping(target = "hasAssignments", ignore = true)
     @Mapping(target = "bookedSeats", ignore = true)
+    @Mapping(target = "dispatchReady", ignore = true)
     TripResponse toTripResponse(Trip trip);
 }

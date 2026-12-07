@@ -51,6 +51,9 @@ public class TripResponse {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     Boolean hasAssignments;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Boolean dispatchReady;
+
     TripStatus status;
 
     SaleStatus saleStatus;

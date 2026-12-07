@@ -1,12 +1,12 @@
 // Bảng tổng kết ghế, giá vé và phương thức thanh toán
 import { CircleCheck, LockKeyhole, Wallet } from "lucide-react";
 import type { Trip } from "@/features/customer/types/trip";
-import { atStop, vehicle } from "@/features/customer/model/trip";
+import { vehicle } from "@/features/customer/model/trip";
 import { dateTime, money } from "@/lib/format";
 // Tổng hợp số ghế và tiền thanh toán từ chặng đang chọn
 export default function PriceSummary({
   trip,
-  origin,
+  pickupAt,
   selected,
   price,
   disabled,
@@ -14,7 +14,7 @@ export default function PriceSummary({
   error,
 }: {
   trip: Trip;
-  origin: string;
+  pickupAt: string | null;
   selected: string[];
   price: number;
   disabled: boolean;
@@ -37,7 +37,7 @@ export default function PriceSummary({
       </div>
       <div className="summary-item">
         <span className="label">Thời gian đón khách</span>
-        <span className="val">{dateTime(atStop(trip, origin))}</span>
+        <span className="val">{pickupAt ? dateTime(pickupAt) : "—"}</span>
       </div>
       <div className="summary-item">
         <span className="label">Số lượng ghế</span>

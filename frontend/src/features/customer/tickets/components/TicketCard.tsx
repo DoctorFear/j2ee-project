@@ -5,7 +5,7 @@ import type { CustomerTicket } from "@/features/customer/api/bookingApi";
 import { ticketJourneyLabel, tripStatusNotice } from "@/features/customer/model/ticket";
 import type { Trip } from "@/features/customer/types/trip";
 import { localDate } from "@/lib/localDate";
-import { atStop, station, vehicle } from "@/features/customer/model/trip";
+import { station, vehicle } from "@/features/customer/model/trip";
 import { dateTime, money } from "@/lib/format";
 // Gom các vé cùng đơn nhưng vẫn giữ thao tác riêng cho từng QR
 export default function TicketCard({
@@ -60,7 +60,7 @@ export default function TicketCard({
             </div>
             <div className="meta-item">
               <span className="meta-label">Giờ xuất bến</span>
-              <span className="meta-val">{dateTime(atStop(trip, ticket.originId))}</span>
+              <span className="meta-val">{dateTime(ticket.pickupAt)}</span>
             </div>
             <div className="meta-item">
               <span className="meta-label">Điểm lên xe</span>

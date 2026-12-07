@@ -77,7 +77,7 @@ export default function useTripSearch() {
     .filter((t) => {
       const part = segment(t, origin, destination);
       if (!part || !t.bookable || t.saleStatus !== "OPEN") return false;
-      const pickup = atStop(t, origin);
+      const pickup = atStop(t, part.origin);
       const price = fare(t, origin, destination);
       const hour = Number(time(pickup).split(":")[0]);
       const seats = vehicle(t).seats.filter(
@@ -109,8 +109,8 @@ export default function useTripSearch() {
             b.soldSeats.length -
             b.heldSeats.length -
             (vehicle(a).seats.length - a.soldSeats.length - a.heldSeats.length)
-          : new Date(atStop(a, origin)).getTime() -
-            new Date(atStop(b, origin)).getTime(),
+          : Date.parse(atStop(a, segment(a, origin, destination)!.origin)) -
+            Date.parse(atStop(b, segment(b, origin, destination)!.origin)),
     );
 
   // Cập nhật một tiêu chí lọc và giữ các lựa chọn còn lại

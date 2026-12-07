@@ -1,6 +1,7 @@
 // Lịch gửi email vé sau giao dịch thanh toán
 package com.futa.booking.scheduler;
 
+import com.futa.booking.entity.PaymentMethod;
 import com.futa.booking.service.MailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -40,8 +41,8 @@ public class BookingJobs {
   // Tra cứu giao dịch chưa nhận được Webhook từ PayOS
   @Scheduled(fixedDelay = 60000)
   public void payments() {
-    for (var payment : payments.findByStatusAndPayosCheckoutAttemptedTrueOrderById("PENDING")) {
-      paymentService.reconcile(payment.getId());
+    for (String id : payments.findPayosReconciliationIds(PaymentMethod.SIMULATED)) {
+      paymentService.reconcile(id);
     }
   }
 }

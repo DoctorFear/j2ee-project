@@ -15,8 +15,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
 @Service
@@ -46,6 +49,7 @@ public class PaymentService {
     private final TransportClient transport;
     private final CatalogService catalog;
     private final EntityManager entityManager;
+    private final ObjectMapper mapper;
 
     // Giữ lại payment và mã của đơn nếu PayOS chưa trả được link.
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BusinessException.class)
@@ -76,6 +80,9 @@ public class PaymentService {
                 payment.setQrCodeUrl(link.qrCode());
             } catch (BusinessException exception) {
                 // PayOS có thể đã tạo link dù yêu cầu bị mất phản hồi.
+                if ("PAYMENT_NOT_CONFIGURED".equals(exception.getCode()) && payment.hasPayosCheckout()) {
+                    throw payosCheckoutStarted();
+                }
                 if (!"PAYMENT_NOT_CONFIGURED".equals(exception.getCode())) {
                     payment.setPayosCheckoutAttempted(true);
                 }
@@ -116,7 +123,7 @@ public class PaymentService {
         payments.findByBookingId(booking.getId())
                 .filter(payment -> "PENDING".equals(payment.getStatus()))
                 .ifPresent(payment -> {
-                    if (!payment.isPayosCheckoutAttempted() || cancelProviderCheckout(payment)) {
+                    if (!payment.hasPayosCheckout() || cancelProviderCheckout(payment)) {
                         payment.setStatus(booking.getStatus());
                     }
                 });
@@ -136,7 +143,8 @@ public class PaymentService {
     // Đối chiếu trực tiếp với PayOS khi Webhook chưa về
     public void reconcile(String id) {
         var payment = payments.findById(id).orElse(null);
-        if (payment == null || !"PENDING".equals(payment.getStatus()) || !payment.isPayosCheckoutAttempted()) {
+        if (payment == null || !payment.hasPayosCheckout()
+                || (!"PENDING".equals(payment.getStatus()) && !isSimulatedSuccess(payment))) {
             return;
         }
 
@@ -149,7 +157,7 @@ public class PaymentService {
             var info = payOSClient.getPaymentLinkInformation(orderCode);
             if ("PAID".equals(info.status())) {
                 recordSuccess(payment.getBookingId(), info.amount(), payment.getRequestId(), PaymentMethod.PAYOS);
-            } else {
+            } else if ("PENDING".equals(payment.getStatus())) {
                 reconcileClosedBooking(payment, info.status());
             }
         } catch (NumberFormatException ignored) {
@@ -199,7 +207,9 @@ public class PaymentService {
         entityManager.refresh(payment, LockModeType.PESSIMISTIC_WRITE);
 
         boolean simulated = method == PaymentMethod.SIMULATED;
-        if ("SUCCESS".equals(payment.getStatus()) && (!simulated || "PAID".equals(booking.getStatus()))) {
+        boolean payosAfterSimulation = !simulated && isSimulatedSuccess(payment);
+        if (!payosAfterSimulation && "SUCCESS".equals(payment.getStatus())
+                && (!simulated || "PAID".equals(booking.getStatus()))) {
             return;
         }
         if (simulated && !"PENDING".equals(payment.getStatus())) {
@@ -211,6 +221,13 @@ public class PaymentService {
 
         if (payment.getAmount().compareTo(BigDecimal.valueOf(amountPaid)) != 0) {
             throw error("Số tiền giao dịch không khớp.");
+        }
+
+        if (payosAfterSimulation) {
+            // Đơn cũ đã có kết quả phát vé. Ghi nhận tiền thật để đối soát riêng.
+            recordPayment(payment, providerTxnId, method);
+            payment.setStatus("REVIEW_REQUIRED");
+            return;
         }
 
         // Giữ khóa kho trong lúc xác minh chuyến và phát vé.
@@ -232,11 +249,12 @@ public class PaymentService {
             if (tripConflict.isPresent()) {
                 throw tripConflict.get();
             }
+            if (payment.hasPayosCheckout()) {
+                throw payosCheckoutStarted();
+            }
         }
 
-        payment.setPaymentMethod(method);
-        payment.setProviderTxnId(providerTxnId != null ? providerTxnId : payment.getRequestId());
-        payment.setCompletedAt(Instant.now());
+        recordPayment(payment, providerTxnId, method);
 
         if (!holdStillValid || tripConflict.isPresent()) {
             payment.setStatus("REVIEW_REQUIRED");
@@ -249,6 +267,16 @@ public class PaymentService {
         booking.setStatus("PAID");
         held.forEach(seat -> seat.setStatus("SOLD"));
         tickets.issue(booking);
+    }
+
+    private boolean isSimulatedSuccess(Payment payment) {
+        return "SUCCESS".equals(payment.getStatus()) && payment.getPaymentMethod() == PaymentMethod.SIMULATED;
+    }
+
+    private void recordPayment(Payment payment, String providerTxnId, PaymentMethod method) {
+        payment.setPaymentMethod(method);
+        payment.setProviderTxnId(providerTxnId != null ? providerTxnId : payment.getRequestId());
+        payment.setCompletedAt(Instant.now());
     }
 
     // Tiếp nhận và xử lý Webhook từ PayOS
@@ -289,6 +317,10 @@ public class PaymentService {
         if ("COMPLETED".equals(status)) {
             return Optional.of(new BusinessException(HttpStatus.CONFLICT, "TRIP_COMPLETED", "Chuyến xe đã hoàn tất."));
         }
+        if (!trip.path("dispatchReady").asBoolean(false)) {
+            return Optional.of(new BusinessException(HttpStatus.CONFLICT, "TRIP_NOT_DISPATCHABLE",
+                    "Chuyến xe chưa đủ điều kiện điều hành. Vui lòng thử lại sau."));
+        }
         var validSeats = catalog.currentSeatLayout(trip).stream()
                 .map(Journey.Seat::code)
                 .collect(Collectors.toSet());
@@ -301,12 +333,10 @@ public class PaymentService {
 
     private Optional<BusinessException> segmentPaymentConflict(Booking booking, JsonNode trip) {
         var stops = catalog.currentStops(trip);
-        var origin = stops.stream()
-                .filter(stop -> stop.stationId().equals(booking.getOriginId()))
-                .findFirst().orElse(null);
-        var destination = stops.stream()
-                .filter(stop -> stop.stationId().equals(booking.getDestinationId()))
-                .findFirst().orElse(null);
+        // Dùng các mốc đã lưu của đơn để xác định đúng lần xe ghé qua mỗi trạm.
+        var snapshot = mapper.readValue(booking.getTripSnapshot(), Journey.class);
+        var origin = bookedStop(stops, booking.getOriginId(), snapshot.departureAt(), booking.getPickupAt());
+        var destination = bookedStop(stops, booking.getDestinationId(), snapshot.departureAt(), booking.getArrivalAt());
         if (!CatalogService.allowsSegment(origin, destination)) {
             return Optional.of(new BusinessException(HttpStatus.CONFLICT, "INVALID_SEGMENT",
                     "Điểm đón trả của đơn không còn phục vụ hành khách."));
@@ -326,6 +356,21 @@ public class PaymentService {
             }
         }
         return Optional.empty();
+    }
+
+    private Journey.Stop bookedStop(List<Journey.Stop> stops, String stationId, Instant departure, Instant bookedAt) {
+        return stops.stream()
+                .filter(stop -> stop.stationId().equals(stationId))
+                // MySQL lưu mốc đặt vé với độ chính xác micro giây.
+                .filter(stop -> Duration.between(CatalogService.stopTime(departure, stop), bookedAt)
+                        .abs().compareTo(Duration.ofNanos(1000)) < 0)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private BusinessException payosCheckoutStarted() {
+        return new BusinessException(HttpStatus.CONFLICT, "PAYOS_CHECKOUT_STARTED",
+                "Đơn đã mở phiên PayOS hoặc đang chờ xác minh phiên PayOS.");
     }
 
     private BusinessException paymentWindowClosed() {

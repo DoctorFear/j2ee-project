@@ -129,8 +129,8 @@ Collection đăng nhập Admin trước khi ghi dữ liệu Transport. Mỗi l�
 
 ## Kiểm tra thanh toán và hoàn vé local
 
-1. Giữ ghế trên chuyến đang mở bán còn ít nhất 5 giờ trước giờ xuất bến. Mở phiên thanh toán để Booking tạo bản ghi giao dịch. Khi PayOS chưa có cấu hình, hộp thoại thanh toán báo lỗi tạo link và vẫn có nút giả lập.
-2. Chọn **Thanh toán thành công (Giả lập)** trong cửa sổ thanh toán hoặc gọi `POST /bookings/{id}/simulate-pay` bằng Bearer token của chủ đơn. Vé mới có phương thức `SIMULATED`.
+1. Giữ ghế trên chuyến đang mở bán còn ít nhất 5 giờ trước giờ xuất bến. Mở phiên thanh toán để Booking tạo bản ghi giao dịch. Khi PayOS chưa có cấu hình và đơn chưa thử mở phiên PayOS, hộp thoại hiện nút giả lập.
+2. Chọn **Thanh toán thành công (Giả lập)** trong cửa sổ thanh toán hoặc gọi `POST /bookings/{id}/simulate-pay` bằng Bearer token của chủ đơn. Vé mới có phương thức `SIMULATED`. Nếu đơn đã thử mở phiên PayOS, API mô phỏng trả 409 `PAYOS_CHECKOUT_STARTED`.
 3. Gửi yêu cầu hủy vé từ màn chi tiết hoặc gọi `POST /tickets/{code}/cancel`. Dùng `GET /tickets/{code}/refund` để xem kết quả. Tác vụ xử lý định kỳ hoàn tiền mô phỏng, hủy vé và trả đúng ghế của vé đó trong cùng một giao dịch.
 
 Booking từ chối mở phiên hoặc thanh toán mô phỏng cho chuyến đã hoàn tất với HTTP 409 `TRIP_COMPLETED`. Nếu PayOS xác nhận đã nhận tiền sau khi chuyến hoàn tất, Booking đưa đơn vào `PAYMENT_REVIEW` và giải phóng ghế đang giữ. Khách vẫn có thể thanh toán đơn còn hạn khi điều phối chỉ tạm dừng bán. Booking xác minh lại sơ đồ ghế khi mở phiên và trước khi phát vé. Khi sơ đồ không còn chứa một ghế đã giữ, mô phỏng trả HTTP 409 `SEAT_LAYOUT_CHANGED` và tiền PayOS đã xác nhận được đưa vào đối soát.

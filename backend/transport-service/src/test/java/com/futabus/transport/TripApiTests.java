@@ -619,6 +619,37 @@ class TripApiTests {
     }
 
     @Test
+    void tripReadinessTracksVehicleAndDriverChanges() throws Exception {
+        var departure = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
+        String location = createTrip(tripBodyAt(departure));
+        mvc.perform(post("/trip-drivers").contentType(MediaType.APPLICATION_JSON)
+                .content(assignmentBody(idFromLocation(location), driver.getId()))).andExpect(status().isCreated());
+        mvc.perform(post(location + "/publish")).andExpect(status().isOk());
+        mvc.perform(get("/trips")).andExpect(jsonPath("$.data[0].dispatchReady").value(true));
+
+        driver.setStatus(DriverStatus.INACTIVE);
+        driverRepository.saveAndFlush(driver);
+        mvc.perform(get("/trips").param("page", "0").param("size", "1"))
+                .andExpect(jsonPath("$.data[0].dispatchReady").value(false));
+        mvc.perform(put(location + "/sale-status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"saleStatus\":\"OPEN\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("TRANSPORT_TRIP_DRIVER_INELIGIBLE"));
+
+        driver.setStatus(DriverStatus.ACTIVE);
+        driverRepository.saveAndFlush(driver);
+        mvc.perform(put("/vehicles/{id}/status", vehicle.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"MAINTENANCE\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(location)).andExpect(jsonPath("$.data.dispatchReady").value(false));
+
+        mvc.perform(put("/vehicles/{id}/status", vehicle.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/trips")).andExpect(jsonPath("$.data[0].dispatchReady").value(true));
+    }
+
+    @Test
     void publishedTripProtectsVehicleCapacityAndTypeButAllowsEditingPlate() throws Exception {
         var departure = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
         String location = createTrip(tripBodyAt(departure));

@@ -198,13 +198,17 @@ class TicketApiTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"CANCELLED, TRIP_CANCELLED", "COMPLETED, TRIP_COMPLETED"})
-    void rejectsCheckoutAndRecordsProviderPaymentForEndedTripAsReview(String tripStatus, String errorCode)
+    @CsvSource({
+        "CANCELLED, TRIP_CANCELLED",
+        "COMPLETED, TRIP_COMPLETED",
+        "SCHEDULED, TRIP_NOT_DISPATCHABLE"
+    })
+    void rejectsCheckoutAndRecordsProviderPaymentForUnavailableTripAsReview(String tripStatus, String errorCode)
         throws Exception {
         String path = startPayment();
         String bookingId = bookingId(path);
         String withoutPayment = holdSeats(List.of("A02"));
-        exposeTripStatus(tripStatus);
+        exposeTrip(tripStatus, false);
 
         for (String endpoint : List.of(path + "/pay", path + "/simulate-pay", withoutPayment + "/pay")) {
             var reply = send("POST", endpoint, "", token, null);
@@ -294,11 +298,63 @@ class TicketApiTests {
         exposeRunningTrip();
         exposeStations("ORIGIN");
 
-        request("POST", path + "/pay", "", true, 200);
+        openUnconfiguredCheckout(path);
         request("POST", path + "/simulate-pay", "", true, 200);
         assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAID");
         assertThat(payments.findByBookingId(bookingId(path)).orElseThrow().getStatus()).isEqualTo("SUCCESS");
         assertThat(tickets.findByBookingId(bookingId(path))).hasSize(1);
+    }
+
+    @Test
+    void sellsSegmentEndingAtSecondVisitToTheSameStation() throws Exception {
+        var departure = Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var stops = List.of(
+            new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false),
+            new Journey.Stop("MIDDLE", 2, BigDecimal.ONE, 30, true, true, true),
+            new Journey.Stop("ORIGIN", 3, BigDecimal.TEN, 60, true, false, true));
+        String path = holdLoopSegment(departure, stops, "MIDDLE", "ORIGIN");
+
+        openUnconfiguredCheckout(path);
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var ticket = request("GET", "/api/tickets/my", "", true, 200).get(0);
+        assertThat(Instant.parse(ticket.path("pickupAt").asText())).isEqualTo(departure.plusSeconds(1800));
+        assertThat(Instant.parse(ticket.path("arrivalAt").asText())).isEqualTo(departure.plusSeconds(3600));
+    }
+
+    @Test
+    void usesNextFuturePickupButDoesNotMoveItAfterHolding() throws Exception {
+        var departure = Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var stops = List.of(
+            new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false),
+            new Journey.Stop("ORIGIN", 2, BigDecimal.ONE, 30, true, true, false),
+            new Journey.Stop("ORIGIN", 3, BigDecimal.valueOf(2), 60, true, true, false),
+            new Journey.Stop("DESTINATION", 4, BigDecimal.TEN, 90, true, false, true));
+        String path = holdLoopSegment(departure, stops, "ORIGIN", "DESTINATION");
+        assertThat(bookings.findById(bookingId(path)).orElseThrow().getPickupAt())
+            .isEqualTo(departure.plusSeconds(1800));
+        openUnconfiguredCheckout(path);
+
+        exposeRunningTrip(Instant.now().minusSeconds(1860));
+        var reply = send("POST", path + "/simulate-pay", "", token, null);
+        assertThat(reply.statusCode()).isEqualTo(409);
+        assertThat(mapper.readTree(reply.body()).path("code").asText()).isEqualTo("PICKUP_PASSED");
+        assertThat(tickets.findByBookingId(bookingId(path))).isEmpty();
+    }
+
+    private String holdLoopSegment(Instant departure, List<Journey.Stop> stops, String origin, String destination)
+        throws Exception {
+        var original = catalog.all().getFirst();
+        var loop = new Journey(original.code(), original.routeName(), departure, departure.plusSeconds(5400),
+            original.status(), original.saleStatus(), original.ticketPrice(), stops, original.stations(),
+            original.vehicle(), original.soldSeats(), original.heldSeats(), true);
+        doReturn(loop).when(catalog).get(loop.code());
+        doReturn(List.of(loop)).when(catalog).all();
+        doReturn(stops.stream().map(this::transportStop).toList()).when(transport).list("route-stops?routeId=1");
+        exposeStations(null);
+        var body = (tools.jackson.databind.node.ObjectNode) mapper.readTree(holdBody(List.of("A01")));
+        body.put("originId", origin).put("destinationId", destination);
+        var held = request("POST", "/api/bookings/hold", body.toString(), true, 200);
+        return "/api/bookings/" + held.path("id").asText();
     }
 
     @Test
@@ -326,7 +382,7 @@ class TicketApiTests {
         request("DELETE", held + "/hold", "", true, 200);
         assertThat(request("POST", path, "", false, 200, "booking-test-key").booleanValue()).isFalse();
 
-        String paid = startPayment();
+        String paid = startSimulatedPayment();
         request("POST", paid + "/simulate-pay", "", true, 200);
         assertThat(request("POST", path, "", false, 200, "booking-test-key").booleanValue()).isTrue();
     }
@@ -396,7 +452,7 @@ class TicketApiTests {
     }
 
     @Test
-    void oldDuplicateOrderCodesCanSimulateWithoutAssigningProviderPaymentToEitherBooking() throws Exception {
+    void duplicateProviderOrderCodesCannotSettleEitherBooking() throws Exception {
         var paths = holdSeatsOnDifferentTrips();
         for (String path : paths) {
             request("POST", path + "/pay", "", true, 200);
@@ -414,8 +470,8 @@ class TicketApiTests {
             String bookingId = bookingId(path);
             assertThat(tickets.findByBookingId(bookingId)).isEmpty();
             assertThat(payments.findByBookingId(bookingId).orElseThrow().getStatus()).isEqualTo("PENDING");
-            request("POST", path + "/simulate-pay", "", true, 200);
-            assertSimulatedPaymentAndTicket(path);
+            assertCheckoutBlocksSimulation(path);
+            assertThat(tickets.findByBookingId(bookingId)).isEmpty();
         }
     }
 
@@ -423,8 +479,8 @@ class TicketApiTests {
         var first = catalog.all().getFirst();
         var second = mockBookableTrip("TRIP-" + UUID.randomUUID());
         doReturn(List.of(
-            mapper.createObjectNode().put("code", first.code()).put("status", "SCHEDULED").put("routeId", 1),
-            mapper.createObjectNode().put("code", second.code()).put("status", "SCHEDULED").put("routeId", 1)))
+            mapper.createObjectNode().put("code", first.code()).put("status", "SCHEDULED").put("routeId", 1).put("dispatchReady", true),
+            mapper.createObjectNode().put("code", second.code()).put("status", "SCHEDULED").put("routeId", 1).put("dispatchReady", true)))
             .when(transport).list("trips");
         return List.of(holdSeats(List.of("A01")), holdSeats(second.code(), List.of("A01")));
     }
@@ -443,7 +499,7 @@ class TicketApiTests {
 
     @Test
     void concurrentConfirmationsIssueOneTicketPerSeat() throws Exception {
-        String path = startPayment(List.of("A01", "A02"));
+        String path = startSimulatedPayment(List.of("A01", "A02"));
         awaitBeforeAcquiringInventoryLock(3);
 
         var replies = concurrentRequests(3, index -> path + "/simulate-pay", index -> "");
@@ -461,7 +517,7 @@ class TicketApiTests {
 
     @Test
     void onlyOneConcurrentCheckInSucceedsForTheSameTicket() throws Exception {
-        String path = startPayment();
+        String path = startSimulatedPayment();
         request("POST", path + "/simulate-pay", "", true, 200);
         var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
         String checkInPath = "/api/driver/trips/" + ticket.getTripCode() + "/check-in";
@@ -493,7 +549,7 @@ class TicketApiTests {
 
     @Test
     void concurrentManualTogglesApplyInOrderAndAllowAnotherScan() throws Exception {
-        String path = startPayment();
+        String path = startSimulatedPayment();
         request("POST", path + "/simulate-pay", "", true, 200);
         var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
         String tripPath = "/api/driver/trips/" + ticket.getTripCode();
@@ -517,7 +573,7 @@ class TicketApiTests {
 
     @Test
     void driverOperationsPreserveTransportUnavailableStatus() throws Exception {
-        String path = startPayment();
+        String path = startSimulatedPayment();
         request("POST", path + "/simulate-pay", "", true, 200);
         var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
         String tripPath = "/api/driver/trips/" + ticket.getTripCode();
@@ -541,7 +597,7 @@ class TicketApiTests {
 
     @Test
     void rejectsMalformedPhoneSuffixWithoutBoarding() throws Exception {
-        String path = startPayment();
+        String path = startSimulatedPayment();
         request("POST", path + "/simulate-pay", "", true, 200);
         var ticket = tickets.findByBookingId(bookingId(path)).getFirst();
         String admin = signedToken("test-admin", "Admin");
@@ -556,7 +612,7 @@ class TicketApiTests {
 
     @Test
     void requiresAnExplicitTicketWhenPhoneSuffixMatchesSeveralPaidTickets() throws Exception {
-        String path = startPayment(List.of("A01", "A02"));
+        String path = startSimulatedPayment(List.of("A01", "A02"));
         request("POST", path + "/simulate-pay", "", true, 200);
         var orderTickets = tickets.findByBookingId(bookingId(path));
         var first = orderTickets.getFirst();
@@ -580,7 +636,7 @@ class TicketApiTests {
 
     @Test
     void boardsTheOnlyPaidTicketThatMatchesThePhoneSuffix() throws Exception {
-        String path = startPayment(List.of("A01", "A02"));
+        String path = startSimulatedPayment(List.of("A01", "A02"));
         request("POST", path + "/simulate-pay", "", true, 200);
         var orderTickets = tickets.findByBookingId(bookingId(path));
         var cancelled = orderTickets.getFirst();
@@ -678,8 +734,7 @@ class TicketApiTests {
         }
 
         var pending = payments.findByBookingId(id).orElseThrow();
-        assertThat(payments.findByStatusAndPayosCheckoutAttemptedTrueOrderById("PENDING"))
-            .extracting(payment -> payment.getId()).contains(pending.getId());
+        assertThat(payments.findPayosReconciliationIds(PaymentMethod.SIMULATED)).contains(pending.getId());
         request("POST", path + "/simulate-pay", "", true, 409);
         assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo(closedStatus);
         assertThat(payments.findByBookingId(id).orElseThrow().getStatus()).isEqualTo("PENDING");
@@ -699,7 +754,7 @@ class TicketApiTests {
 
     @Test
     void simulatedPaymentRejectsOverdueHoldBeforeExpiryJobRuns() throws Exception {
-        String path = startPayment();
+        String path = startSimulatedPayment();
         String id = bookingId(path);
         var booking = bookings.findById(id).orElseThrow();
         booking.setExpiresAt(Instant.now().minusSeconds(1));
@@ -799,6 +854,90 @@ class TicketApiTests {
     }
 
     @Test
+    void blocksSimulationAfterOpeningPayosCheckoutAndAcceptsProviderPayment() throws Exception {
+        String path = startPayment();
+        assertCheckoutBlocksSimulation(path);
+        assertThat(tickets.findByBookingId(bookingId(path))).isEmpty();
+
+        confirmPayOS(bookingId(path));
+        assertPaidTicket(path, PaymentMethod.PAYOS);
+    }
+
+    @Test
+    void blocksSimulationWhenPayosMightHaveOpenedCheckoutWithoutReturningLink() throws Exception {
+        String path = holdSeats(List.of("A01"));
+        doThrow(new BusinessException(HttpStatus.BAD_GATEWAY, "PAYOS_REJECTED", "PayOS chưa phản hồi"))
+            .when(payOS).create(any(), anyLong());
+        request("POST", path + "/pay", "", true, 502);
+
+        assertCheckoutBlocksSimulation(path);
+        assertThat(reservations.findByBookingId(bookingId(path))).hasSize(1);
+        assertThat(tickets.findByBookingId(bookingId(path))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WEBHOOK", "POLL"})
+    void routesLegacySimulatedPaymentWithPayosCheckoutToReview(String confirmation) throws Exception {
+        String path = startSimulatedPayment();
+        String id = bookingId(path);
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var legacy = payments.findByBookingId(id).orElseThrow();
+        legacy.setPayUrl("https://example.test/old-checkout");
+        payments.saveAndFlush(legacy);
+        assertThat(payments.findPayosReconciliationIds(PaymentMethod.SIMULATED)).contains(legacy.getId());
+
+        var issued = tickets.findByBookingId(id).getFirst();
+        String ticketPath = "/api/tickets/" + issued.getCode();
+        request("POST", ticketPath + "/cancel", "", true, 200);
+        refundService.process(issued.getCode());
+        assertThat(request("GET", ticketPath + "/refund", "", true, 200)
+            .path("status").asText()).isEqualTo("REVIEW_REQUIRED");
+
+        if ("WEBHOOK".equals(confirmation)) {
+            confirmPayOS(id);
+        } else {
+            doReturn(new PayOSClient.PaymentInfo("PAID", AMOUNT)).when(payOS).getPaymentLinkInformation(anyLong());
+            paymentService.reconcile(legacy.getId());
+        }
+        confirmPayOS(id);
+        var payment = payments.findByBookingId(id).orElseThrow();
+        assertThat(payment.getStatus()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(payment.getPaymentMethod()).isEqualTo(PaymentMethod.PAYOS);
+        assertThat(payment.getProviderTxnId()).doesNotStartWith("SIM-");
+        assertThat(payments.findPayosReconciliationIds(PaymentMethod.SIMULATED)).doesNotContain(legacy.getId());
+        assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAID");
+        assertThat(tickets.findByBookingId(id)).extracting(ticket -> ticket.getCode()).containsExactly(issued.getCode());
+        assertThat(reservations.findByBookingId(id)).hasSize(1)
+            .allSatisfy(seat -> assertThat(seat.getStatus()).isEqualTo("SOLD"));
+    }
+
+    @Test
+    void recordsLegacyPayosReceiptEvenAfterSimulatedRefund() throws Exception {
+        String path = startSimulatedPayment();
+        String id = bookingId(path);
+        request("POST", path + "/simulate-pay", "", true, 200);
+        var issued = tickets.findByBookingId(id).getFirst();
+        String ticketPath = "/api/tickets/" + issued.getCode();
+        request("POST", ticketPath + "/cancel", "", true, 200);
+        refundService.process(issued.getCode());
+        assertThat(reservations.findByBookingId(id)).isEmpty();
+
+        confirmPayOS(id);
+        var payment = payments.findByBookingId(id).orElseThrow();
+        assertThat(payment.getStatus()).isEqualTo("REVIEW_REQUIRED");
+        assertThat(payment.getPaymentMethod()).isEqualTo(PaymentMethod.PAYOS);
+        assertThat(tickets.findByBookingId(id)).hasSize(1)
+            .allSatisfy(ticket -> assertThat(ticket.getStatus()).isEqualTo("CANCELLED"));
+        assertThat(reservations.findByBookingId(id)).isEmpty();
+    }
+
+    private void assertCheckoutBlocksSimulation(String path) throws Exception {
+        var result = send("POST", path + "/simulate-pay", "", token, null);
+        assertThat(result.statusCode()).isEqualTo(409);
+        assertThat(mapper.readTree(result.body()).path("code").asText()).isEqualTo("PAYOS_CHECKOUT_STARTED");
+    }
+
+    @Test
     void returnsPayOSAfterReconciliation() throws Exception {
         String bookingPath = startPayment();
         doReturn(new PayOSClient.PaymentInfo("PAID", AMOUNT)).when(payOS).getPaymentLinkInformation(anyLong());
@@ -808,7 +947,7 @@ class TicketApiTests {
 
     @Test
     void returnsSimulatedForSimulatedPaymentAndUnknownWithoutPayment() throws Exception {
-        String bookingPath = startPayment();
+        String bookingPath = startSimulatedPayment();
         request("POST", bookingPath + "/simulate-pay", "", true, 200);
         assertPaidTicket(bookingPath, PaymentMethod.SIMULATED);
 
@@ -842,7 +981,7 @@ class TicketApiTests {
 
     @Test
     void simulatedRefundCancelsOnlyItsTicketAndReleasesOnlyItsSeat() throws Exception {
-        String bookingPath = startPayment(List.of("A01", "A02"));
+        String bookingPath = startSimulatedPayment(List.of("A01", "A02"));
         String bookingId = bookingId(bookingPath);
         request("POST", bookingPath + "/simulate-pay", "", true, 200);
         var ticketViews = request("GET", "/api/tickets/my", "", true, 200);
@@ -898,7 +1037,7 @@ class TicketApiTests {
 
     @Test
     void doesNotCompleteSimulatedRefundWithoutItsSoldSeat() throws Exception {
-        String bookingPath = startPayment();
+        String bookingPath = startSimulatedPayment();
         request("POST", bookingPath + "/simulate-pay", "", true, 200);
         String code = request("GET", "/api/tickets/my", "", true, 200).get(0).path("code").asText();
         String path = "/api/tickets/" + code;
@@ -913,7 +1052,7 @@ class TicketApiTests {
 
     @Test
     void preservesCompletedJourneyWhenTransportStopsAndVerifiesItAgainAfterRecovery() throws Exception {
-        String bookingPath = startPayment();
+        String bookingPath = startSimulatedPayment();
         request("POST", bookingPath + "/simulate-pay", "", true, 200);
         var first = request("GET", "/api/tickets/my", "", true, 200).get(0);
         String ticketPath = "/api/tickets/" + first.path("code").asText();
@@ -942,7 +1081,7 @@ class TicketApiTests {
 
     @Test
     void reportsUnknownJourneyWhenTransportStopsBeforeTheFirstObservation() throws Exception {
-        String bookingPath = startPayment();
+        String bookingPath = startSimulatedPayment();
         request("POST", bookingPath + "/simulate-pay", "", true, 200);
         unavailableTransport();
 
@@ -965,7 +1104,12 @@ class TicketApiTests {
     }
 
     private void exposeTripStatus(String status) {
-        var trip = mapper.createObjectNode().put("code", catalog.all().getFirst().code()).put("routeId", 1).put("status", status);
+        exposeTrip(status, true);
+    }
+
+    private void exposeTrip(String status, boolean dispatchReady) {
+        var trip = mapper.createObjectNode().put("code", catalog.all().getFirst().code()).put("routeId", 1)
+            .put("status", status).put("dispatchReady", dispatchReady);
         doReturn(List.of(trip)).when(transport).list("trips");
     }
 
@@ -978,15 +1122,21 @@ class TicketApiTests {
 
     private void exposeStations(String inactiveStation) {
         var stations = catalog.all().getFirst().stops().stream()
-            .<JsonNode>map(stop -> mapper.createObjectNode()
-                .put("id", stop.stationId()).put("status", stop.stationId().equals(inactiveStation)
+            .map(Journey.Stop::stationId)
+            .distinct()
+            .<JsonNode>map(stationId -> mapper.createObjectNode()
+                .put("id", stationId).put("status", stationId.equals(inactiveStation)
                     ? "INACTIVE" : "ACTIVE"))
             .toList();
         doReturn(stations).when(transport).list("stations");
     }
 
     private void exposeRunningTrip() {
-        var departure = LocalDateTime.ofInstant(Instant.now().minusSeconds(60), ZoneId.of("Asia/Ho_Chi_Minh"));
+        exposeRunningTrip(Instant.now().minusSeconds(60));
+    }
+
+    private void exposeRunningTrip(Instant actualDeparture) {
+        var departure = LocalDateTime.ofInstant(actualDeparture, ZoneId.of("Asia/Ho_Chi_Minh"));
         var trip = mapper.createObjectNode()
             .put("code", catalog.all().getFirst().code()).put("routeId", 1)
             .put("status", "RUNNING").put("saleStatus", "CLOSED").put("dispatchReady", true)
@@ -1016,6 +1166,22 @@ class TicketApiTests {
         assertThat(payments.findByBookingId(bookingId(bookingPath)).orElseThrow().getPaymentMethod())
             .isEqualTo(PaymentMethod.PAYOS);
         return bookingPath;
+    }
+
+    private String startSimulatedPayment() throws Exception {
+        return startSimulatedPayment(List.of("A01"));
+    }
+
+    private String startSimulatedPayment(List<String> seatCodes) throws Exception {
+        String path = holdSeats(seatCodes);
+        openUnconfiguredCheckout(path);
+        return path;
+    }
+
+    private void openUnconfiguredCheckout(String path) throws Exception {
+        doThrow(new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "PAYMENT_NOT_CONFIGURED", "PayOS chưa cấu hình"))
+            .when(payOS).create(any(), anyLong());
+        request("POST", path + "/pay", "", true, 503);
     }
 
     private String holdSeats(List<String> seatCodes) throws Exception {

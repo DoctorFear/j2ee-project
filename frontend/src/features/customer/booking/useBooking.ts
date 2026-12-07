@@ -6,6 +6,7 @@ import type {
   BookingOrder,
   PaymentSession,
 } from "@/features/customer/types/order";
+import { ApiError } from "@/api/error";
 import { bookingApi } from "@/features/customer/api/bookingApi";
 import { useUser } from "@/features/auth";
 import { atStop, segment } from "@/features/customer/model/trip";
@@ -30,6 +31,7 @@ export default function useBooking(
   const [error, setError] = useState("");
   const [transitSelected, setTransitSelected] = useState(false);
   const [order, setOrder] = useState<BookingOrder | null>(null);
+  const [canSimulate, setCanSimulate] = useState(false);
   const [payment, setPayment] = useState<PaymentSession | null>(null);
   const [remaining, setRemaining] = useState(600);
   const [busy, setBusy] = useState(false);
@@ -62,7 +64,10 @@ export default function useBooking(
                       if (active) setPayment(session);
                     })
                     .catch((error) => {
-                      if (active) setError(error.message);
+                      if (active) {
+                        setError(error.message);
+                        setCanSimulate(error instanceof ApiError && error.errorCode === "PAYMENT_NOT_CONFIGURED");
+                      }
                     });
             } else sessionStorage.removeItem(key);
           })
@@ -97,6 +102,7 @@ export default function useBooking(
             toast.info("Phiên giữ chỗ đã kết thúc. Vui lòng chọn ghế lại.");
             setOrder(null);
             setPayment(null);
+            setCanSimulate(false);
             setSelected([]);
             sessionStorage.removeItem(key);
           }
@@ -121,6 +127,7 @@ export default function useBooking(
   }, [order?.id, order?.status, key]);
 
   const part = segment(trip, origin, destination);
+  const pickupAt = part ? atStop(trip, part.origin) : null;
   const price = order?.fare ?? fare(trip, origin, destination);
   const valid =
       contact.name.trim().length >= 2 &&
@@ -128,7 +135,7 @@ export default function useBooking(
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email);
   const available =
       (trip as CustomerJourney).bookable &&
-      new Date(atStop(trip, origin)) > new Date();
+      pickupAt !== null && Date.parse(pickupAt) > Date.now();
 
   // Bỏ chọn hoặc thêm ghế còn trống theo giới hạn mỗi đơn
   function toggle(seat: string) {
@@ -152,20 +159,15 @@ export default function useBooking(
   // Điều chỉnh điểm trả khi điểm đón mới nằm phía sau
   function changeOrigin(id: string) {
     if (order) return;
-    const stop = trip.stops.find((s) => s.stationId === id);
-    if (!stop) return;
     setOrigin(id);
-    if (
-        trip.stops.find((s) => s.stationId === destination)!.order <= stop.order
-    ) {
-      const next = trip.stops.find(
-          (s) =>
-              s.active &&
-              (s as { allowDropOff?: boolean }).allowDropOff !== false &&
-              s.order > stop.order,
-      );
-      if (next) setDestination(next.stationId);
-    }
+    const current = segment(trip, id, destination);
+    if (current && Date.parse(atStop(trip, current.origin)) > Date.now()) return;
+
+    const next = trip.stops.find((stop) => {
+      const part = segment(trip, id, stop.stationId);
+      return part && Date.parse(atStop(trip, part.origin)) > Date.now();
+    });
+    if (next) setDestination(next.stationId);
   }
 
   // Mở phiên thanh toán khi đủ thông tin đặt vé
@@ -180,6 +182,7 @@ export default function useBooking(
     )
       return;
     setBusy(true);
+    setCanSimulate(false);
     setError("");
     try {
       const current =
@@ -197,6 +200,7 @@ export default function useBooking(
       setPayment(session);
       toast.info( "Ghế được giữ tối đa 10 phút. Quét mã VietQR bằng App Ngân hàng hoặc Ví điện tử để thanh toán.");
     } catch (error) {
+      setCanSimulate(error instanceof ApiError && error.errorCode === "PAYMENT_NOT_CONFIGURED");
       setError(
           error instanceof Error
               ? error.message
@@ -209,7 +213,7 @@ export default function useBooking(
 
   // Giả lập thanh toán thành công ngay để kiểm thử
   async function simulatePayment() {
-    if (!order || busy) return;
+    if (!order || busy || !canSimulate) return;
     setBusy(true);
     setError("");
     try {
@@ -237,6 +241,7 @@ export default function useBooking(
       sessionStorage.removeItem(key);
       setOrder(null);
       setPayment(null);
+      setCanSimulate(false);
       setSelected([]);
       toast.success("Giao dịch đã được hủy thành công.");
     } catch (error) {
@@ -253,6 +258,7 @@ export default function useBooking(
   return {
     origin,
     destination,
+    pickupAt,
     selected,
     contact,
     setContact,
@@ -279,7 +285,7 @@ export default function useBooking(
       if (!order) setDestination(id);
     },
     startPayment,
-    simulatePayment,
+    simulatePayment: canSimulate ? simulatePayment : undefined,
     cancelPayment,
   };
 }

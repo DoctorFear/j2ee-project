@@ -53,7 +53,7 @@ export default function TripCard({
       <div className="ticket-main">
         <div className="timeline">
           <div className="point">
-            <h4>{time(atStop(trip, origin))}</h4>
+            <h4>{time(atStop(trip, part.origin))}</h4>
             <span>
               {station(origin, trip).name} ({station(origin, trip).province})
             </span>
@@ -68,7 +68,7 @@ export default function TripCard({
             </div>
           </div>
           <div className="point">
-            <h4>{time(atStop(trip, destination))}</h4>
+            <h4>{time(atStop(trip, part.destination))}</h4>
             <span>
               {station(destination, trip).name} (
               {station(destination, trip).province})

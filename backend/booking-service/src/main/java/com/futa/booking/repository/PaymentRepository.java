@@ -2,6 +2,7 @@
 package com.futa.booking.repository;
 
 import com.futa.booking.entity.Payment;
+import com.futa.booking.entity.PaymentMethod;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
@@ -18,7 +19,13 @@ public interface PaymentRepository extends JpaRepository<Payment, String> {
 
   long countByRequestId(String requestId);
 
-  List<Payment> findByStatusAndPayosCheckoutAttemptedTrueOrderById(String status);
+  @Query("""
+          select p.id from Payment p
+          where (p.payosCheckoutAttempted = true or (p.payUrl is not null and p.payUrl <> ''))
+            and (p.status = 'PENDING' or (p.status = 'SUCCESS' and p.paymentMethod = :simulated))
+          order by p.id
+          """)
+  List<String> findPayosReconciliationIds(@Param("simulated") PaymentMethod simulated);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select p from Payment p where p.id=:id")

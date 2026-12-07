@@ -49,4 +49,8 @@ public class Payment {
   private String qrCodeUrl;
 
   private Instant completedAt;
+  public boolean hasPayosCheckout() {
+    return payosCheckoutAttempted || (payUrl != null && !payUrl.isBlank());
+  }
+
 }

@@ -38,10 +38,10 @@ export default function ScheduleModal({
           {trip.stops.map((stop) => (
             <div
               className={`step-item ${stop.active ? "" : "inactive"}`}
-              key={stop.stationId}
+              key={stop.order}
             >
               <div className="step-time">
-                {time(atStop(trip, stop.stationId))}
+                {time(atStop(trip, stop))}
               </div>
               <div className="step-dot" />
               <div className="step-station-title">

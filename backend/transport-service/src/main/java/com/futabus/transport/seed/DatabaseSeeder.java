@@ -143,16 +143,15 @@ public class DatabaseSeeder implements ApplicationRunner {
         int refreshed = 0;
         for (int i = 0; i < definitions.size(); i++) {
             String code = prefix + String.format("%02d", i + 1);
-            var existingOpt = tripRepository.findByCode(code);
+            var existingOpt = tripRepository.findLockedByCode(code);
             if (existingOpt.isPresent()) {
                 Trip existing = existingOpt.get();
                 if (existing.getStatus() == TripStatus.SCHEDULED && existing.getPublishedAt().isAfter(now)) {
                     existing.setPublishedAt(now);
                 }
-                boolean canRefresh = existing.getStatus() == TripStatus.DRAFT
-                        || (existing.getStatus() == TripStatus.SCHEDULED
-                            && existing.getSaleStatus() != SaleStatus.CLOSED);
-                if (canRefresh && existing.getDepartureAt().toLocalDate().isBefore(today)) {
+                // Giữ lịch đã công bố để khớp giờ đón trên vé thuộc cùng mã chuyến.
+                if (existing.getStatus() == TripStatus.DRAFT
+                        && existing.getDepartureAt().toLocalDate().isBefore(today)) {
                     Duration duration = Duration.between(existing.getDepartureAt(), existing.getArrivalAt());
                     existing.setDepartureAt(definitions.get(i).departure());
                     existing.setArrivalAt(existing.getDepartureAt().plus(duration));

@@ -31,25 +31,19 @@ public class BookingService {
   public Booking hold(HoldRequest request, String userId) {
     inventory.lock(request.tripCode());
     var trip = catalog.get(request.tripCode());
-    var origin =
-            trip.stops().stream()
-                    .filter(s -> s.stationId().equals(request.originId()))
-                    .findFirst()
-                    .orElseThrow(() -> error("INVALID_SEGMENT", "Điểm đón không hợp lệ."));
-    var destination =
-            trip.stops().stream()
-                    .filter(s -> s.stationId().equals(request.destinationId()))
-                    .findFirst()
-                    .orElseThrow(() -> error("INVALID_SEGMENT", "Điểm trả không hợp lệ."));
-    Instant pickup = trip.departureAt().plusSeconds(origin.offsetMinutes() * 60L);
     if (!CatalogService.acceptsFare(trip.ticketPrice())) {
       throw error("INVALID_PRICE", "Giá chuyến chưa phù hợp thanh toán VietQR.");
     }
-    if (!trip.bookable() || !pickup.isAfter(Instant.now()))
+    if (!trip.bookable()) {
       throw error("TRIP_NOT_ON_SALE", "Chuyến chưa đủ điều kiện mở bán hoặc đã khởi hành.");
-    if (!CatalogService.allowsSegment(origin, destination))
-      throw error(
-              "INVALID_SEGMENT", "Điểm đón trả không đúng chiều hoặc không phục vụ hành khách.");
+    }
+    Instant now = Instant.now();
+    var segment = CatalogService.findSegment(trip, request.originId(), request.destinationId(), now)
+        .orElseThrow(() -> error("INVALID_SEGMENT", "Điểm đón trả không đúng chiều hoặc không phục vụ hành khách."));
+    Instant pickup = CatalogService.stopTime(trip.departureAt(), segment.origin());
+    if (!pickup.isAfter(now)) {
+      throw error("TRIP_NOT_ON_SALE", "Chuyến chưa đủ điều kiện mở bán hoặc đã khởi hành.");
+    }
     var codes = new HashSet<>(request.seatCodes());
     if (codes.size() != request.seatCodes().size()
             || trip.vehicle().seats().stream().filter(s -> codes.contains(s.code())).count()
@@ -72,7 +66,7 @@ public class BookingService {
     booking.setExpiresAt(Instant.now().plusSeconds(600));
     if (booking.getExpiresAt().isAfter(pickup)) booking.setExpiresAt(pickup);
     booking.setPickupAt(pickup);
-    booking.setArrivalAt(trip.departureAt().plusSeconds(destination.offsetMinutes() * 60L));
+    booking.setArrivalAt(CatalogService.stopTime(trip.departureAt(), segment.destination()));
     booking.setTripSnapshot(mapper.writeValueAsString(trip));
     booking.setSeatCodes(String.join(",", request.seatCodes()));
     bookings.saveAndFlush(booking);

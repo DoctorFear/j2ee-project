@@ -90,6 +90,7 @@ public class CatalogService {
               && acceptsFare(ticketPrice)
               && !seats.isEmpty()
               && timelineValid
+              && trip.path("dispatchReady").asBoolean(false)
               && hasFutureSegment(stops, departure, now)
               && effective
               && arrival.isAfter(departure)
@@ -157,6 +158,38 @@ public class CatalogService {
                 .toList();
     }
 
+    record Segment(
+            Journey.Stop origin,
+            Journey.Stop destination
+    ) {
+    }
+
+    static Optional<Segment> findSegment(Journey trip, String originId, String destinationId, Instant now) {
+        Segment firstValid = null;
+        for (var origin : trip.stops()) {
+            if (!origin.stationId().equals(originId) || !origin.active() || !origin.allowPickup()) {
+                continue;
+            }
+            var destination = trip.stops().stream()
+                    .filter(stop -> stop.stationId().equals(destinationId) && allowsSegment(origin, stop))
+                    .findFirst();
+            if (destination.isPresent()) {
+                var segment = new Segment(origin, destination.get());
+                if (stopTime(trip.departureAt(), origin).isAfter(now)) {
+                    return Optional.of(segment);
+                }
+                if (firstValid == null) {
+                    firstValid = segment;
+                }
+            }
+        }
+        return Optional.ofNullable(firstValid);
+    }
+
+    static Instant stopTime(Instant departure, Journey.Stop stop) {
+        return departure.plusSeconds(stop.offsetMinutes() * 60L);
+    }
+
     static boolean allowsSegment(Journey.Stop origin, Journey.Stop destination) {
         return origin != null && destination != null
                 && origin.active() && origin.allowPickup()
@@ -173,7 +206,7 @@ public class CatalogService {
         return stops.stream().anyMatch(stop -> stop.order() < lastDropOff
                 && stop.active()
                 && stop.allowPickup()
-                && departure.plus(Duration.ofMinutes(stop.offsetMinutes())).isAfter(now));
+                && stopTime(departure, stop).isAfter(now));
     }
 
     List<Journey.Seat> currentSeatLayout(JsonNode trip) {

@@ -184,6 +184,7 @@ function BookingContent({
             trip={trip}
             origin={model.origin}
             destination={model.destination}
+            pickupAt={model.pickupAt}
             onOrigin={model.changeOrigin}
             onDestination={model.setDestination}
             onTransferChange={model.setTransitSelected}
@@ -193,7 +194,7 @@ function BookingContent({
           <ContactForm contact={model.contact} onChange={model.setContact} />
           <PriceSummary
             trip={trip}
-            origin={model.origin}
+            pickupAt={model.pickupAt}
             selected={model.selected}
             price={model.price}
             disabled={model.disabled}

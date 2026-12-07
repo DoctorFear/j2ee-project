@@ -2,13 +2,14 @@
 import { useState } from "react";
 import { Building2, LocateFixed, MapPinned, MapPin, Bus } from "lucide-react";
 import type { Trip } from "@/features/customer/types/trip";
-import { atStop, station } from "@/features/customer/model/trip";
+import { atStop, segment, station } from "@/features/customer/model/trip";
 import { dateTime } from "@/lib/format";
 // Giữ điểm trả sau điểm đón và hiển thị thông tin trung chuyển
 export default function PickupDropSection({
   trip,
   origin,
   destination,
+  pickupAt,
   onOrigin,
   onDestination,
   onTransferChange,
@@ -16,6 +17,7 @@ export default function PickupDropSection({
   trip: Trip;
   origin: string;
   destination: string;
+  pickupAt: string | null;
   onOrigin: (id: string) => void;
   onDestination: (id: string) => void;
   onTransferChange: (value: boolean) => void;
@@ -32,17 +34,15 @@ export default function PickupDropSection({
         const id = pickup ? origin : destination;
         const type = pickup ? pickupType : dropType;
         const setType = pickup ? setPickupType : setDropType;
-        const candidates = trip.stops.filter(
-          (s) =>
-            s.active &&
-            (s as { allowPickup?: boolean; allowDropOff?: boolean })[
-              pickup ? "allowPickup" : "allowDropOff"
-            ] !== false &&
-            (pickup
-              ? s.order < trip.stops.at(-1)!.order
-              : s.order >
-                trip.stops.find((s) => s.stationId === origin)!.order),
-        );
+        const stationIds = [...new Set(trip.stops.map((stop) => stop.stationId))];
+        const candidates = stationIds.filter((stationId) => {
+          if (stationId === id) return true;
+          const destinations = pickup ? stationIds : [stationId];
+          return destinations.some((dropOff) => {
+            const part = segment(trip, pickup ? stationId : origin, dropOff);
+            return part && Date.parse(atStop(trip, part.origin)) > Date.now();
+          });
+        });
         return (
           <div className="point-block" key={String(pickup)}>
             <div className="point-title">
@@ -84,10 +84,10 @@ export default function PickupDropSection({
                     : onDestination(e.target.value)
                 }
               >
-                {candidates.map((s) => (
-                  <option key={s.stationId} value={s.stationId}>
-                    {station(s.stationId, trip).name} (
-                    {station(s.stationId, trip).address})
+                {candidates.map((stationId) => (
+                  <option key={stationId} value={stationId}>
+                    {station(stationId, trip).name} (
+                    {station(stationId, trip).address})
                   </option>
                 ))}
               </select>
@@ -100,14 +100,14 @@ export default function PickupDropSection({
                 </p>
               </div>
             )}
-            {pickup && (
+            {pickup && pickupAt && (
               <div className="notice-box">
                 Quý khách vui lòng có mặt tại Bến xe/Văn Phòng{" "}
                 <strong>{station(origin, trip).name}</strong> trước{" "}
                 <strong>
                   {dateTime(
                     new Date(
-                      new Date(atStop(trip, origin)).getTime() - 900000,
+                      Date.parse(pickupAt) - 900000,
                     ).toISOString(),
                   )}
                 </strong>{" "}
