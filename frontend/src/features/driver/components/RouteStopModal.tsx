@@ -1,5 +1,5 @@
-import React from "react";
-import { X, MapPin, Clock, ArrowDown } from "lucide-react";
+import { X, MapPin, Clock } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { DriverTripStop } from "../types/driver";
 
 interface RouteStopModalProps {
@@ -10,29 +10,31 @@ interface RouteStopModalProps {
   stops: DriverTripStop[];
 }
 
-export const RouteStopModal: React.FC<RouteStopModalProps> = ({
-  isOpen,
-  onClose,
-  tripCode,
-  routeName,
-  stops,
-}) => {
-  if (!isOpen) return null;
-
+export function RouteStopModal({ isOpen, onClose, tripCode, routeName, stops }: RouteStopModalProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        aria-describedby={undefined}
+        showCloseButton={false}
+        className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-2xl bg-white p-0 sm:max-w-lg"
+      >
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
           <div>
-            <div className="text-xs font-bold text-orange-600 uppercase tracking-wider">
+            <div className="text-xs font-bold text-orange-700 uppercase tracking-wider">
               Lộ trình trạm dừng • {tripCode}
             </div>
-            <h3 className="text-base font-bold text-slate-800 m-0">{routeName}</h3>
+            <DialogTitle className="text-base font-bold text-slate-800 m-0">{routeName}</DialogTitle>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng"
             className="w-8 h-8 rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors"
           >
             <X size={18} />
@@ -50,15 +52,15 @@ export const RouteStopModal: React.FC<RouteStopModalProps> = ({
                 const isLast = idx === stops.length - 1;
 
                 return (
-                  <div key={stop.stationId || idx} className="relative flex flex-col gap-1">
+                  <div key={stop.stopOrder} className="relative flex flex-col gap-1">
                     {/* Stepper Dot */}
                     <div
                       className={`absolute -left-[30px] top-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold ${
                         isFirst
                           ? "bg-emerald-500 border-emerald-200 text-white"
                           : isLast
-                          ? "bg-rose-500 border-rose-200 text-white"
-                          : "bg-white border-slate-400 text-slate-600"
+                            ? "bg-rose-500 border-rose-200 text-white"
+                            : "bg-white border-slate-400 text-slate-600"
                       }`}
                     >
                       {stop.stopOrder}
@@ -91,6 +93,7 @@ export const RouteStopModal: React.FC<RouteStopModalProps> = ({
                           {new Date(stop.estimatedTime).toLocaleTimeString("vi-VN", {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Ho_Chi_Minh",
                           })}
                         </span>
                       )}
@@ -138,7 +141,7 @@ export const RouteStopModal: React.FC<RouteStopModalProps> = ({
             Đóng bảng lộ trình
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
-};
+}

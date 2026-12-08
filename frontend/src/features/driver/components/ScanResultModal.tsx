@@ -1,5 +1,5 @@
 // Popup Bottom Sheet: Chi tiết kết quả sau khi soát vé thành công
-import React from "react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { CheckCircle2 } from "lucide-react";
 import type { CheckInResult } from "../types/driver";
 
@@ -12,8 +12,17 @@ export function ScanResultModal({ result, onClose }: ScanResultModalProps) {
   if (!result) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-md p-6 text-white shadow-2xl space-y-4 animate-in slide-in-from-bottom-5">
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        aria-describedby={undefined}
+        showCloseButton={false}
+        className="top-auto bottom-4 max-h-[calc(100dvh-2rem)] max-w-md translate-y-0 overflow-y-auto rounded-3xl border-slate-800 bg-slate-900 text-white"
+      >
         <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto"></div>
 
         <div className="flex items-center gap-3">
@@ -22,7 +31,7 @@ export function ScanResultModal({ result, onClose }: ScanResultModalProps) {
           </div>
           <div>
             <span className="text-[11px] font-extrabold text-emerald-400 uppercase tracking-wider">Hợp lệ</span>
-            <h3 className="text-lg font-black text-white m-0">Soát vé thành công!</h3>
+            <DialogTitle className="text-lg font-black text-white m-0">Soát vé thành công!</DialogTitle>
           </div>
         </div>
 
@@ -51,11 +60,11 @@ export function ScanResultModal({ result, onClose }: ScanResultModalProps) {
         <button
           type="button"
           onClick={onClose}
-          className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors cursor-pointer shadow-md"
+          className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm transition-colors cursor-pointer shadow-md"
         >
           Tiếp tục soát vé khác
         </button>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

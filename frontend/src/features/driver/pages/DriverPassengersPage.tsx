@@ -1,16 +1,9 @@
 // Màn hình 2: Danh sách đón/trả khách theo chuỗi trạm dừng (/driver/trips/:code/passengers)
-import React, { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { useToast } from "@/components/shared/toast/toast-context";
 import "@/features/driver/driver.css";
 import { useParams, Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  Search,
-  QrCode,
-  RefreshCw,
-  AlertCircle,
-  Users,
-  MapPin,
-} from "lucide-react";
+import { ArrowLeft, Search, QrCode, RefreshCw, AlertCircle, Users, MapPin } from "lucide-react";
 import { DriverHeader } from "../components/DriverHeader";
 import { PassengerCard } from "../components/PassengerCard";
 import { driverApi } from "../api/driverApi";
@@ -31,56 +24,58 @@ function normalizeVietnamese(text: string | undefined | null): string {
 export default function DriverPassengersPage() {
   const { code: tripCode } = useParams<{ code: string }>();
 
-  const [summary, setSummary] = useState<DriverTripSummary | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"ALL" | "PICKUP" | "DROPOFF">("ALL");
+  return tripCode ? <Passengers key={tripCode} tripCode={tripCode} /> : null;
+}
 
-  const loadData = async () => {
-    if (!tripCode) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await driverApi.getSummary(tripCode);
-      setSummary(data);
-    } catch (err: any) {
-      console.error("Lỗi khi tải danh sách hành khách:", err);
-      setError("Không thể tải danh sách hành khách của chuyến này.");
-    } finally {
-      setLoading(false);
-    }
-  };
+function Passengers({ tripCode }: { tripCode: string }) {
+  const toast = useToast();
+  const [revision, setRevision] = useState(0);
+  const [response, setResponse] = useState<{ revision: number; summary?: DriverTripSummary; error?: string }>();
+  const summary = response?.revision === revision ? response.summary : undefined;
+  const error = response?.revision === revision ? response.error : undefined;
+  const loading = response?.revision !== revision;
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<"ALL" | "PICKUP" | "DROPOFF">("ALL");
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const refresh = () => setRevision((value) => value + 1);
 
   useEffect(() => {
-    loadData();
-  }, [tripCode]);
-
-  // Xử lý đổi trạng thái 1 chạm (hỏi xác nhận nếu hoàn tác bỏ soát)
-  const handleToggle = async (ticketCode: string) => {
-    if (!tripCode) return;
-    const current = summary?.passengers.find((p) => p.ticketCode === ticketCode);
-    if (current?.boarded && !window.confirm(`Xác nhận hoàn tác trạng thái đã lên xe của vé ${ticketCode}?`)) {
-      return;
-    }
-    try {
-      const updated = await driverApi.toggleBoarded(tripCode, ticketCode);
-      setSummary((prev) => {
-        if (!prev) return null;
-        const newPassengers = prev.passengers.map((p) =>
-          p.ticketCode === ticketCode ? { ...p, boarded: updated.boarded, boardedAt: updated.boardedAt } : p
-        );
-        const newBoardedCount = newPassengers.filter((p) => p.boarded).length;
-        return {
-          ...prev,
-          totalBoarded: newBoardedCount,
-          passengers: newPassengers,
-        };
+    const controller = new AbortController();
+    const { signal } = controller;
+    driverApi
+      .getSummary(tripCode, signal)
+      .then((summary) => {
+        if (!signal.aborted) setResponse({ revision, summary });
+      })
+      .catch((error) => {
+        if (!signal.aborted) {
+          setResponse({
+            revision,
+            error: error instanceof Error ? error.message : "Không tải được danh sách hành khách.",
+          });
+        }
       });
-    } catch (err: any) {
-      alert("Lỗi khi cập nhật trạng thái hành khách: " + (err?.message || "Không có quyền thực hiện"));
+    return () => controller.abort();
+  }, [tripCode, revision]);
+
+  async function handleToggle(ticketCode: string) {
+    if (pending.current || loading) return;
+    const current = summary?.passengers.find((passenger) => passenger.ticketCode === ticketCode);
+    if (!current) return;
+    if (current.boarded && !window.confirm(`Xác nhận hoàn tác trạng thái đã lên xe của vé ${ticketCode}?`)) return;
+    pending.current = true;
+    setSaving(true);
+    try {
+      await driverApi.toggleBoarded(tripCode, ticketCode);
+      refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không cập nhật được trạng thái hành khách.");
+    } finally {
+      pending.current = false;
+      setSaving(false);
     }
-  };
+  }
 
   // Lọc hành khách theo tab đang chọn và từ khóa không dấu tiếng Việt
   const filteredPassengers = useMemo(() => {
@@ -117,9 +112,7 @@ export default function DriverPassengersPage() {
       const stationId = isDropOffMode ? p.dropOffStationId : p.pickupStationId;
       const stationName = isDropOffMode ? p.dropOffStationName : p.pickupStationName;
       const order = isDropOffMode ? p.dropOffStopOrder : p.pickupStopOrder;
-      const stationKey = order == null
-        ? stationId || stationName || "unknown"
-        : String(order) + ":" + stationId;
+      const stationKey = order == null ? stationId || stationName || "unknown" : String(order) + ":" + stationId;
       const stationLabel =
         stationName || (stationId ? `Trạm #${stationId}` : isDropOffMode ? "Điểm trả khách" : "Điểm đón khách");
 
@@ -149,6 +142,7 @@ export default function DriverPassengersPage() {
         <div className="flex items-center justify-between">
           <Link
             to="/driver/trips"
+            aria-label="Quay lại lịch ca trực"
             className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors shadow-2xs text-decoration-none"
           >
             <ArrowLeft size={18} />
@@ -157,7 +151,8 @@ export default function DriverPassengersPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={loadData}
+              onClick={refresh}
+              disabled={saving || loading}
               className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors shadow-2xs cursor-pointer"
               title="Làm mới danh sách"
             >
@@ -166,7 +161,7 @@ export default function DriverPassengersPage() {
 
             <Link
               to={`/driver/trips/${encodeURIComponent(tripCode || "")}/scan`}
-              className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center gap-1.5 transition-colors text-decoration-none shadow-xs"
+              className="py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white! font-extrabold text-xs flex items-center gap-1.5 transition-colors text-decoration-none shadow-xs"
             >
               <QrCode size={15} /> Quét vé QR
             </Link>
@@ -183,7 +178,7 @@ export default function DriverPassengersPage() {
           </div>
           <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
             <div
-              className="bg-emerald-600 h-2.5 rounded-full transition-all duration-300"
+              className="bg-emerald-700 h-2.5 rounded-full transition-all duration-300"
               style={{
                 width: `${
                   summary?.totalPassengers
@@ -269,9 +264,7 @@ export default function DriverPassengersPage() {
                     <span className="text-xs font-extrabold text-slate-800 truncate">{group.stationLabel}</span>
                     <span
                       className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                        activeTab === "DROPOFF"
-                          ? "bg-sky-100 text-sky-700"
-                          : "bg-emerald-100 text-emerald-700"
+                        activeTab === "DROPOFF" ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700"
                       }`}
                     >
                       {activeTab === "DROPOFF" ? "Trạm trả" : "Trạm đón"}
@@ -288,6 +281,7 @@ export default function DriverPassengersPage() {
                       key={passenger.ticketCode}
                       passenger={passenger}
                       onToggle={handleToggle}
+                      disabled={saving}
                     />
                   ))}
                 </div>

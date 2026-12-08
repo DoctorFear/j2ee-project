@@ -1,5 +1,6 @@
 // API client cho các chức năng phân hệ Tài xế
 import { apiClient } from "@/api/client";
+import { http } from "@/api/http";
 import type {
   DriverProfile,
   DriverTrip,
@@ -11,23 +12,11 @@ import type {
 
 export const driverApi = {
   // Lấy hồ sơ tài xế đồng bộ từ danh sách tài xế của Admin
-  getProfile: (driverId?: number, phone?: string) => {
-    const params = new URLSearchParams();
-    if (driverId) params.append("driverId", driverId.toString());
-    if (phone) params.append("phone", phone);
-    const queryString = params.toString() ? `?${params.toString()}` : "";
-    return apiClient<DriverProfile>(`/driver/trips/profile${queryString}`);
-  },
+  getProfile: (signal?: AbortSignal) => apiClient<DriverProfile>("/driver/trips/profile", { signal }),
 
-  // Lấy lịch ca trực theo ngày
-  getTrips: (date?: string, driverId?: number, phone?: string) => {
-    const params = new URLSearchParams();
-    if (date) params.append("date", date);
-    if (driverId) params.append("driverId", driverId.toString());
-    if (phone) params.append("phone", phone);
-    const queryString = params.toString() ? `?${params.toString()}` : "";
-    return apiClient<DriverTrip[]>(`/driver/trips${queryString}`);
-  },
+  // Lấy lịch ca trực theo ngày của tài xế trong phiên hiện tại
+  getTrips: (date: string, signal?: AbortSignal) =>
+    apiClient<DriverTrip[]>("/driver/trips", { params: { date }, signal }),
 
   // Cập nhật trạng thái chuyến xe (RUNNING hoặc COMPLETED)
   updateTripStatus: (tripCode: string, status: "RUNNING" | "COMPLETED") => {
@@ -42,27 +31,30 @@ export const driverApi = {
   },
 
   // Lấy tóm tắt tiến độ lên xe
-  getSummary: (tripCode: string) => {
-    return apiClient<DriverTripSummary>(`/driver/trips/${encodeURIComponent(tripCode)}/summary`);
+  getSummary: (tripCode: string, signal?: AbortSignal) => {
+    return apiClient<DriverTripSummary>(`/driver/trips/${encodeURIComponent(tripCode)}/summary`, { signal });
   },
 
   // Tra cứu vé
   lookupTicket: (tripCode: string, ticketCode: string) => {
-    return apiClient<DriverPassenger>(`/driver/trips/${encodeURIComponent(tripCode)}/tickets/${encodeURIComponent(ticketCode)}`);
+    return apiClient<DriverPassenger>(
+      `/driver/trips/${encodeURIComponent(tripCode)}/tickets/${encodeURIComponent(ticketCode)}`
+    );
   },
 
   // Soát vé (QR, mã vé hoặc 4 số cuối SĐT)
-  checkIn: (tripCode: string, request: CheckInRequest) => {
-    return apiClient<CheckInResult>(`/driver/trips/${encodeURIComponent(tripCode)}/check-in`, {
-      method: "POST",
-      data: request,
-    });
+  checkIn: async (tripCode: string, request: CheckInRequest) => {
+    const response = await http.post<CheckInResult>(`/driver/trips/${encodeURIComponent(tripCode)}/check-in`, request);
+    return response.data;
   },
 
   // Đổi trạng thái 1 chạm giữa Chờ lên xe và Đã lên xe
   toggleBoarded: (tripCode: string, ticketCode: string) => {
-    return apiClient<DriverPassenger>(`/driver/trips/${encodeURIComponent(tripCode)}/passengers/${encodeURIComponent(ticketCode)}/toggle`, {
-      method: "POST",
-    });
+    return apiClient<DriverPassenger>(
+      `/driver/trips/${encodeURIComponent(tripCode)}/passengers/${encodeURIComponent(ticketCode)}/toggle`,
+      {
+        method: "POST",
+      }
+    );
   },
 };

@@ -25,8 +25,7 @@ export const DriverHeader: React.FC<DriverHeaderProps> = ({
     }
   };
 
-  const employeeCode =
-    driverCode || (user?.id ? `TX-${String(user.id).padStart(4, "0")}` : "TX-0001");
+  const employeeCode = driverCode || (user?.id ? `TX-${String(user.id).padStart(4, "0")}` : "TX-0001");
 
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-3 shadow-xs">
@@ -42,7 +41,7 @@ export const DriverHeader: React.FC<DriverHeaderProps> = ({
                 <ShieldCheck size={11} /> {employeeCode}
               </span>
             </div>
-            <p className="text-xs text-orange-600 font-semibold m-0">{subtitle}</p>
+            <p className="text-xs text-orange-700 font-semibold m-0">{subtitle}</p>
           </div>
         </div>
 

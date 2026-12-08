@@ -38,8 +38,8 @@ export interface DriverTrip {
   driverName?: string;
   driverPhone?: string;
   driverLicenseNumber?: string;
-  bookedCount: number;
-  boardedCount: number;
+  bookedCount: number | null;
+  boardedCount: number | null;
   stops: DriverTripStop[];
 }
 

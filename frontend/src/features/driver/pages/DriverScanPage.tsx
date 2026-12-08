@@ -1,20 +1,12 @@
 // Màn hình 3: Quét mã QR soát vé & Nhập vé tay (/driver/trips/:code/scan)
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import "@/features/driver/driver.css";
 import { useParams, Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  Zap,
-  Volume2,
-  VolumeX,
-  Keyboard,
-  XCircle,
-  Camera,
-  Upload,
-} from "lucide-react";
+import { ArrowLeft, Zap, Volume2, VolumeX, Keyboard, XCircle, Camera, Upload } from "lucide-react";
 import jsQR from "jsqr";
 import { driverApi } from "../api/driverApi";
-import type { CheckInResult, DriverTripSummary } from "../types/driver";
+import { ApiError } from "@/api/error";
+import type { CheckInRequest, CheckInResult, DriverTripSummary } from "../types/driver";
 import { playScanBeep, decodeQrFromImage } from "../utils/qrUtils";
 import { ManualCheckInModal } from "../components/ManualCheckInModal";
 import { ScanResultModal } from "../components/ScanResultModal";
@@ -22,156 +14,189 @@ import { ScanResultModal } from "../components/ScanResultModal";
 export default function DriverScanPage() {
   const { code: tripCode } = useParams<{ code: string }>();
 
+  return tripCode ? <DriverScanner key={tripCode} tripCode={tripCode} /> : null;
+}
+
+function DriverScanner({ tripCode }: { tripCode: string }) {
   const [summary, setSummary] = useState<DriverTripSummary | null>(null);
-  const [flashOn, setFlashOn] = useState<boolean>(false);
-  const [soundOn, setSoundOn] = useState<boolean>(true);
+  const [summaryError, setSummaryError] = useState("");
+  const [flashOn, setFlashOn] = useState(false);
+  const [canUseFlash, setCanUseFlash] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [cameraRevision, setCameraRevision] = useState(0);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  const lastQr = useRef("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Quản lý Camera stream
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [cameraActive, setCameraActive] = useState<boolean>(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const isScanningRef = useRef<boolean>(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Quản lý Modal & Kết quả soát vé
-  const [showManualModal, setShowManualModal] = useState<boolean>(false);
+  const [showManualModal, setShowManualModal] = useState(false);
   const [scanResult, setScanResult] = useState<CheckInResult | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
 
-  const loadSummary = async () => {
-    if (!tripCode) return;
-    try {
-      const data = await driverApi.getSummary(tripCode);
-      setSummary(data);
-    } catch (err) {
-      console.error("Lỗi khi tải tóm tắt chuyến:", err);
-    }
-  };
-
   useEffect(() => {
-    loadSummary();
+    mounted.current = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    driverApi
+      .getSummary(tripCode, signal)
+      .then((value) => {
+        if (!signal.aborted) setSummary(value);
+      })
+      .catch((error) => {
+        if (!signal.aborted)
+          setSummaryError(error instanceof Error ? error.message : "Không tải được tiến độ soát vé.");
+      });
+    return () => {
+      mounted.current = false;
+      controller.abort();
+    };
   }, [tripCode]);
 
-  // Khởi động Camera thật từ Webcam / Camera thiết bị
-  const startCamera = async () => {
-    setCameraError(null);
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error("Trình duyệt không hỗ trợ API Camera.");
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.muted = true;
-        await videoRef.current.play();
-        setCameraActive(true);
-      }
-    } catch (err: any) {
-      console.warn("Không thể bật camera:", err);
-      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
-        setCameraError("Bạn chưa cấp quyền truy cập Camera cho trình duyệt.");
-      } else {
-        setCameraError("Không thể mở camera (" + (err.message || "Thiết bị bận") + ").");
-      }
-    }
-  };
-
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-  };
-
   useEffect(() => {
-    startCamera();
-    return () => {
-      stopCamera();
+    const video = videoRef.current;
+    let active = true;
+    let stream: MediaStream | undefined;
+    const stop = () => {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (video?.srcObject === stream && video) video.srcObject = null;
     };
-  }, []);
 
-  // Xử lý Check-in chung
-  const executeCheckIn = async (param: { ticketCode?: string; qrToken?: string; last4Phone?: string }) => {
-    if (!tripCode) return;
-    setScanError(null);
-    setScanResult(null);
-
-    try {
-      let res: CheckInResult;
+    async function startCamera() {
       try {
-        res = await driverApi.checkIn(tripCode, param);
-      } catch (err: any) {
-        if (param.qrToken) {
-          // Thử lại với ticketCode nếu chuỗi quét được là mã vé
-          res = await driverApi.checkIn(tripCode, { ticketCode: param.qrToken });
-        } else {
-          throw err;
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Trình duyệt không hỗ trợ camera.");
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+        if (!active || !video) {
+          stop();
+          return;
         }
+        video.srcObject = stream;
+        await video.play();
+        if (!active) return;
+        const track = stream.getVideoTracks()[0];
+        const capabilities = track?.getCapabilities() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+        trackRef.current = track ?? null;
+        setCanUseFlash(Boolean(capabilities?.torch));
+        setCameraActive(true);
+      } catch (error) {
+        stop();
+        if (!active) return;
+        const message = error instanceof Error ? error.message : "Không tìm thấy thiết bị.";
+        setCameraError(
+          error instanceof Error && error.name === "NotAllowedError"
+            ? "Bạn chưa cấp quyền truy cập Camera cho trình duyệt."
+            : `Không thể mở camera (${message}).`
+        );
       }
-      playScanBeep(soundOn);
-      setScanResult(res);
-      await loadSummary();
-    } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || "Vé không hợp lệ hoặc đã được sử dụng!";
-      setScanError(msg);
     }
-  };
 
-  // Vòng lặp nhận diện mã QR thời gian thực bằng jsQR
-  useEffect(() => {
-    if (!cameraActive) return;
-
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    let animationFrameId: number;
-    let lastScanTime = 0;
-
-    const scanFrame = async (timestamp: number) => {
-      // Quét mỗi 100ms để giữ hiệu năng nhẹ nhàng và UI mượt 60fps
-      if (timestamp - lastScanTime >= 100) {
-        lastScanTime = timestamp;
-
-        if (videoRef.current && videoRef.current.readyState >= 2 && !isScanningRef.current) {
-          const video = videoRef.current;
-          if (video.videoWidth > 0 && video.videoHeight > 0) {
-            const maxW = 800;
-            const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
-            canvas.width = Math.round(video.videoWidth * scale);
-            canvas.height = Math.round(video.videoHeight * scale);
-
-            if (ctx) {
-              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-              const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-              const code = jsQR(imageData.data, imageData.width, imageData.height, {
-                inversionAttempts: "attemptBoth",
-              });
-
-              if (code && code.data && code.data.trim()) {
-                const raw = code.data.trim();
-                isScanningRef.current = true;
-                await executeCheckIn({ qrToken: raw });
-                setTimeout(() => {
-                  isScanningRef.current = false;
-                }, 2500);
-              }
-            }
-          }
-        }
-      }
-      animationFrameId = requestAnimationFrame(scanFrame);
-    };
-
-    animationFrameId = requestAnimationFrame(scanFrame);
-
+    void startCamera();
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      active = false;
+      stop();
+      trackRef.current = null;
     };
-  }, [cameraActive, tripCode, soundOn]);
+  }, [cameraRevision]);
+
+  const executeCheckIn = useCallback(
+    async (param: CheckInRequest) => {
+      if (pending.current || !mounted.current) return;
+      pending.current = true;
+      setScanError(null);
+      try {
+        let result: CheckInResult;
+        try {
+          result = await driverApi.checkIn(tripCode, param);
+        } catch (error) {
+          // Booking chỉ nhận dạng chuỗi QR theo token; một số ảnh cũ chứa mã vé.
+          if (
+            !param.qrToken ||
+            !(error instanceof ApiError) ||
+            error.status !== 400 ||
+            error.message !== "Không tìm thấy vé với mã QR này!"
+          )
+            throw error;
+          result = await driverApi.checkIn(tripCode, { ticketCode: param.qrToken });
+        }
+        if (!mounted.current) return;
+        playScanBeep(soundOn);
+        setScanResult(result);
+        setShowManualModal(false);
+        try {
+          const updated = await driverApi.getSummary(tripCode);
+          if (mounted.current) {
+            setSummary(updated);
+            setSummaryError("");
+          }
+        } catch {
+          if (mounted.current) setSummaryError("Đã soát vé. Chưa cập nhật được tiến độ lên xe.");
+        }
+      } catch (error) {
+        if (mounted.current) {
+          setScanError(error instanceof Error ? error.message : "Không thể soát vé.");
+          setShowManualModal(false);
+        }
+      } finally {
+        pending.current = false;
+      }
+    },
+    [soundOn, tripCode]
+  );
+
+  useEffect(() => {
+    if (!cameraActive || showManualModal || scanResult) return;
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return;
+    let frame: number;
+    let checkedAt = 0;
+
+    function scanFrame(timestamp: number) {
+      frame = requestAnimationFrame(scanFrame);
+      const video = videoRef.current;
+      if (
+        !context ||
+        !video ||
+        video.readyState < 2 ||
+        !video.videoWidth ||
+        !video.videoHeight ||
+        pending.current ||
+        timestamp - checkedAt < 100
+      )
+        return;
+      checkedAt = timestamp;
+      const scale = Math.min(1, 800 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const code =
+        jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: "attemptBoth" })?.data.trim() ?? "";
+      if (code && code !== lastQr.current) void executeCheckIn({ qrToken: code });
+      lastQr.current = code;
+    }
+
+    frame = requestAnimationFrame(scanFrame);
+    return () => cancelAnimationFrame(frame);
+  }, [cameraActive, executeCheckIn, scanResult, showManualModal]);
+
+  async function toggleFlash() {
+    const track = trackRef.current;
+    if (!track || !canUseFlash) return;
+    const torch = !flashOn;
+    try {
+      const constraints: MediaTrackConstraintSet & { torch: boolean } = { torch };
+      await track.applyConstraints({ advanced: [constraints] });
+      if (mounted.current) setFlashOn(torch);
+    } catch {
+      if (mounted.current) setScanError("Không bật hoặc tắt được đèn camera.");
+    }
+  }
 
   // Giả lập quét 1 vé chưa lên xe để test nhanh
   const handleSimulatedScan = () => {
@@ -190,13 +215,18 @@ export default function DriverScanPage() {
   // Quét mã QR từ file ảnh người dùng tải lên
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || pending.current) return;
 
     setScanError(null);
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onerror = () => {
+      if (mounted.current) setScanError("Không đọc được tệp ảnh.");
+    };
+    reader.onload = () => {
+      if (!mounted.current || typeof reader.result !== "string") return;
       const img = new Image();
       img.onload = () => {
+        if (!mounted.current) return;
         const decoded = decodeQrFromImage(img);
         if (decoded) {
           executeCheckIn({ qrToken: decoded });
@@ -207,7 +237,7 @@ export default function DriverScanPage() {
       img.onerror = () => {
         setScanError("Tệp ảnh không hợp lệ.");
       };
-      img.src = event.target?.result as string;
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
 
@@ -219,7 +249,8 @@ export default function DriverScanPage() {
       {/* Top Bar */}
       <header className="p-4 flex items-center justify-between border-b border-slate-800 bg-slate-900/80 backdrop-blur-md z-20">
         <Link
-          to={`/driver/trips/${encodeURIComponent(tripCode || "")}/passengers`}
+          to={`/driver/trips/${encodeURIComponent(tripCode)}/passengers`}
+          aria-label="Quay lại danh sách hành khách"
           className="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 transition-colors text-decoration-none"
         >
           <ArrowLeft size={20} />
@@ -233,7 +264,9 @@ export default function DriverScanPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setFlashOn(!flashOn)}
+            onClick={() => void toggleFlash()}
+            disabled={!canUseFlash}
+            aria-pressed={flashOn}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
               flashOn ? "bg-amber-400 text-slate-950 font-bold" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
             }`}
@@ -245,6 +278,7 @@ export default function DriverScanPage() {
           <button
             type="button"
             onClick={() => setSoundOn(!soundOn)}
+            aria-pressed={soundOn}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
               soundOn ? "bg-slate-800 text-emerald-400" : "bg-slate-800 text-slate-500"
             }`}
@@ -256,14 +290,14 @@ export default function DriverScanPage() {
       </header>
 
       {/* Camera Viewfinder Area */}
-      <main className="flex-1 flex flex-col items-center justify-center p-6 relative">
+      <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 relative">
         <div className="text-center mb-5 space-y-1">
           <p className="text-xs text-slate-200 font-semibold m-0">Hướng camera vào mã QR vé điện tử của hành khách</p>
           <p className="text-[11px] text-emerald-400 m-0">Hệ thống đang tự động nhận diện QR thời gian thực...</p>
         </div>
 
         {/* Khung ngắm Camera kèm video stream thật */}
-        <div className="relative w-72 h-72 sm:w-80 sm:h-80 rounded-3xl border-2 border-emerald-500/60 bg-emerald-950/40 overflow-hidden flex items-center justify-center shadow-[0_0_50px_rgba(16,185,129,0.2)]">
+        <div className="relative w-full max-w-72 aspect-square sm:max-w-80 rounded-3xl border-2 border-emerald-500/60 bg-emerald-950/40 overflow-hidden flex items-center justify-center shadow-[0_0_50px_rgba(16,185,129,0.2)]">
           <video
             ref={videoRef}
             playsInline
@@ -281,8 +315,11 @@ export default function DriverScanPage() {
               {cameraError && (
                 <button
                   type="button"
-                  onClick={startCamera}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                  onClick={() => {
+                    setCameraError("");
+                    setCameraRevision((value) => value + 1);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors cursor-pointer"
                 >
                   Thử lại bật Camera
                 </button>
@@ -303,14 +340,8 @@ export default function DriverScanPage() {
         </div>
 
         {/* Nút bổ trợ: Tải ảnh QR & Giả lập duyệt */}
-        <div className="flex items-center gap-2.5 mt-5">
-          <input
-            type="file"
-            ref={fileInputRef}
-            accept="image/*"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
+        <div className="flex flex-wrap justify-center items-center gap-2.5 mt-5">
+          <input type="file" ref={fileInputRef} accept="image/*" onChange={handleFileUpload} className="hidden" />
 
           <button
             type="button"
@@ -320,19 +351,24 @@ export default function DriverScanPage() {
             <Upload size={14} className="text-emerald-400" /> Tải ảnh QR lên
           </button>
 
-          <button
-            type="button"
-            onClick={handleSimulatedScan}
-            className="py-2 px-3.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-700/60"
-            title="Duyệt thử 1 vé chưa lên xe để test nhanh"
-          >
-            <Zap size={14} className="text-amber-400" /> Giả lập duyệt 1 vé
-          </button>
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={handleSimulatedScan}
+              className="py-2 px-3.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-700/60"
+              title="Duyệt thử 1 vé chưa lên xe để test nhanh"
+            >
+              <Zap size={14} className="text-amber-400" /> Giả lập duyệt 1 vé
+            </button>
+          )}
         </div>
 
         {/* Lỗi quét nếu có */}
         {scanError && (
-          <div className="mt-4 p-3 px-4 rounded-xl bg-rose-950/80 border border-rose-600/60 text-rose-200 text-xs font-semibold flex items-center gap-2 animate-in fade-in max-w-sm text-center">
+          <div
+            role="alert"
+            className="mt-4 p-3 px-4 rounded-xl bg-rose-950/80 border border-rose-600/60 text-rose-200 text-xs font-semibold flex items-center gap-2 animate-in fade-in max-w-sm text-center"
+          >
             <XCircle size={18} className="text-rose-400 shrink-0" />
             <span>{scanError}</span>
           </div>
@@ -345,7 +381,7 @@ export default function DriverScanPage() {
           <div>
             <div className="text-[11px] font-bold text-slate-400 uppercase">Tiến độ lên xe</div>
             <div className="text-lg font-black text-white">
-              {summary?.totalBoarded || 0} / {summary?.totalPassengers || 0}{" "}
+              {summary?.totalBoarded ?? "—"} / {summary?.totalPassengers ?? "—"}{" "}
               <span className="text-xs text-slate-400 font-bold">khách</span>
             </div>
           </div>
@@ -353,25 +389,27 @@ export default function DriverScanPage() {
           <button
             type="button"
             onClick={() => setShowManualModal(true)}
-            className="py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+            className="py-2.5 px-4 rounded-xl bg-orange-700 hover:bg-orange-800 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
           >
             <Keyboard size={16} /> Nhập vé tay / SĐT
           </button>
         </div>
+        {summaryError && (
+          <p role="status" className="text-xs text-slate-300">
+            {summaryError}
+          </p>
+        )}
       </footer>
 
       {/* Modal nhập vé tay */}
       <ManualCheckInModal
-        isOpen={showManualModal}
+        isOpen={showManualModal && !scanResult}
         onClose={() => setShowManualModal(false)}
         onSubmit={executeCheckIn}
       />
 
       {/* Popup kết quả soát vé */}
-      <ScanResultModal
-        result={scanResult}
-        onClose={() => setScanResult(null)}
-      />
+      <ScanResultModal result={scanResult} onClose={() => setScanResult(null)} />
     </div>
   );
 }

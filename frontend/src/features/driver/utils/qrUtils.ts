@@ -7,7 +7,10 @@ import jsQR from "jsqr";
 export function playScanBeep(enabled = true): void {
   if (!enabled) return;
   try {
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const AudioContextClass =
+      window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return;
+    const ctx = new AudioContextClass();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
@@ -15,8 +18,16 @@ export function playScanBeep(enabled = true): void {
     gain.gain.setValueAtTime(0.2, ctx.currentTime);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.15);
+    osc.onended = () => {
+      void ctx.close().catch(() => {});
+    };
+    void ctx
+      .resume()
+      .then(() => {
+        osc.start();
+        osc.stop(ctx.currentTime + 0.15);
+      })
+      .catch(() => ctx.close().catch(() => {}));
   } catch {
     // Trình duyệt có thể chặn âm thanh nếu chưa có tương tác từ người dùng
   }

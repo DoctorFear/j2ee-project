@@ -1,34 +1,35 @@
 // Thẻ chuyến xe trong lịch ca trực tài xế
 import React from "react";
 import { Link } from "react-router-dom";
-import {
-  Clock,
-  MapPin,
-  Users,
-  QrCode,
-  Route as RouteIcon,
-  Play,
-  CheckCircle2,
-} from "lucide-react";
+import { Clock, MapPin, Users, QrCode, Route as RouteIcon, Play, CheckCircle2 } from "lucide-react";
 import type { DriverTrip, DriverTripStop } from "../types/driver";
 
 interface DriverTripCardProps {
   trip: DriverTrip;
+  saving: boolean;
   onStartTrip: (code: string) => void;
   onCompleteTrip: (code: string) => void;
   onViewStops: (modalData: { code: string; routeName: string; stops: DriverTripStop[] }) => void;
 }
 
-export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops }: DriverTripCardProps) {
+export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops, saving }: DriverTripCardProps) {
   const isScheduled = trip.tripStatus === "SCHEDULED";
   const isRunning = trip.tripStatus === "RUNNING";
   const canCheckIn = isScheduled || isRunning;
 
   const depTime = trip.departureAt
-    ? new Date(trip.departureAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+    ? new Date(trip.departureAt).toLocaleTimeString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "--:--";
   const arrTime = trip.arrivalAt
-    ? new Date(trip.arrivalAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+    ? new Date(trip.arrivalAt).toLocaleTimeString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Ho_Chi_Minh",
+      })
     : "--:--";
 
   const renderStatusBadge = (status: string) => {
@@ -36,26 +37,20 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
       case "RUNNING":
         return (
           <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1 animate-pulse">
-            <span className="w-2 h-2 rounded-full bg-emerald-600"></span> Đang chạy
+            <span className="w-2 h-2 rounded-full bg-emerald-700"></span> Đang chạy
           </span>
         );
       case "COMPLETED":
         return (
-          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-            Đã hoàn thành
-          </span>
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Đã hoàn thành</span>
         );
       case "CANCELLED":
         return (
-          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">
-            Đã hủy chuyến
-          </span>
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">Đã hủy chuyến</span>
         );
       default:
         return (
-          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
-            Sắp xuất bến
-          </span>
+          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Sắp xuất bến</span>
         );
     }
   };
@@ -80,11 +75,10 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
       <div className="p-4 space-y-3.5">
         {/* Tuyến đường & Giờ chạy */}
         <div>
-          <h3 className="text-base font-extrabold text-slate-800 m-0">
-            {trip.routeName || "Chuyến xe liên tỉnh"}
-          </h3>
+          <h3 className="text-base font-extrabold text-slate-800 m-0">{trip.routeName || "Chuyến xe liên tỉnh"}</h3>
           <div className="text-xs text-slate-500 font-medium mt-0.5">
-            Loại xe: <span className="font-bold text-slate-700">{trip.vehicleType || "Giường nằm"}</span> • {trip.capacity || 34} chỗ
+            Loại xe: <span className="font-bold text-slate-700">{trip.vehicleType || "Giường nằm"}</span> •{" "}
+            {trip.capacity} chỗ
           </div>
         </div>
 
@@ -117,26 +111,24 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
             <span className="font-bold text-slate-600">
               Đã đặt:{" "}
               <strong className="text-slate-900">
-                {trip.bookedCount || 0}/{trip.capacity || 34}
+                {trip.bookedCount ?? "—"}/{trip.capacity}
               </strong>{" "}
               ghế
             </span>
             <span className="font-bold text-emerald-700">
               Đã soát vé:{" "}
               <strong>
-                {trip.boardedCount || 0}/{trip.bookedCount || 0}
+                {trip.boardedCount ?? "—"}/{trip.bookedCount ?? "—"}
               </strong>{" "}
               khách
             </span>
           </div>
           <div className="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden flex">
             <div
-              className="bg-emerald-600 h-2 transition-all duration-300"
+              className="bg-emerald-700 h-2 transition-all duration-300"
               style={{
                 width: `${
-                  trip.capacity
-                    ? Math.min(100, Math.round(((trip.boardedCount || 0) / trip.capacity) * 100))
-                    : 0
+                  trip.capacity ? Math.min(100, Math.round(((trip.boardedCount ?? 0) / trip.capacity) * 100)) : 0
                 }%`,
               }}
               title="Đã soát vé"
@@ -148,7 +140,9 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
                   trip.capacity
                     ? Math.min(
                         100,
-                        Math.round((Math.max(0, (trip.bookedCount || 0) - (trip.boardedCount || 0)) / trip.capacity) * 100)
+                        Math.round(
+                          (Math.max(0, (trip.bookedCount ?? 0) - (trip.boardedCount ?? 0)) / trip.capacity) * 100
+                        )
                       )
                     : 0
                 }%`,
@@ -163,8 +157,9 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
           {isScheduled && (
             <button
               type="button"
+              disabled={saving}
               onClick={() => onStartTrip(trip.tripCode)}
-              className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="flex-1 py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Play size={14} /> Bắt đầu xuất bến
             </button>
@@ -173,6 +168,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
           {isRunning && (
             <button
               type="button"
+              disabled={saving}
               onClick={() => onCompleteTrip(trip.tripCode)}
               className="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
@@ -207,7 +203,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops 
           {canCheckIn && (
             <Link
               to={`/driver/trips/${encodeURIComponent(trip.tripCode)}/scan`}
-              className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors text-decoration-none shadow-xs"
+              className="py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white! font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors text-decoration-none shadow-xs"
             >
               <QrCode size={15} /> Quét vé QR
             </Link>

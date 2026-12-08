@@ -1,13 +1,9 @@
 // Màn hình 1: Lịch trình ca trực của tài xế (/driver/trips)
-import React, { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "@/features/driver/driver.css";
-import {
-  Calendar,
-  AlertCircle,
-  RefreshCw,
-} from "lucide-react";
-import { useUser } from "@/features/auth";
-import { sessionApi } from "@/features/auth/session-api";
+import { Calendar, AlertCircle, RefreshCw } from "lucide-react";
+import { useClock, vietnamLocalDateTime } from "@/lib/useClock";
+import { useToast } from "@/components/shared/toast/toast-context";
 import { DriverHeader } from "./components/DriverHeader";
 import { DriverTripCard } from "./components/DriverTripCard";
 import { RouteStopModal } from "./components/RouteStopModal";
@@ -15,15 +11,22 @@ import { driverApi } from "./api/driverApi";
 import type { DriverProfile, DriverTrip, DriverTripStop } from "./types/driver";
 
 export default function DriverPage() {
-  const { user } = useUser();
-
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
-  });
+  const toast = useToast();
+  const now = useClock();
+  const today = vietnamLocalDateTime(now).slice(0, 10);
+  const [date, setSelectedDate] = useState("");
+  const selectedDate = date || today;
+  const [revision, setRevision] = useState(0);
   const [driverProfile, setDriverProfile] = useState<DriverProfile | null>(null);
-  const [trips, setTrips] = useState<DriverTrip[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [schedule, setSchedule] = useState<{ key: string; trips: DriverTrip[]; error?: string }>();
+  const runningAction = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const scheduleKey = `${selectedDate}:${revision}`;
+  const current = schedule?.key === scheduleKey ? schedule : undefined;
+  const trips = current?.trips ?? [];
+  const loading = !current;
+  const error = current?.error;
+  const reload = () => setRevision((value) => value + 1);
 
   // Modal xem lộ trình trạm dừng
   const [selectedModalTrip, setSelectedModalTrip] = useState<{
@@ -34,89 +37,85 @@ export default function DriverPage() {
 
   // Tạo danh sách 5 ngày để tài xế cuộn ngang chọn
   const dateTabs = Array.from({ length: 5 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    const dateStr = d.toISOString().split("T")[0];
+    const day = new Date(`${today}T12:00:00+07:00`);
+    day.setUTCDate(day.getUTCDate() + i);
+    const dateStr = vietnamLocalDateTime(day).slice(0, 10);
     const label =
       i === 0
         ? "Hôm nay"
         : i === 1
-        ? "Ngày mai"
-        : d.toLocaleDateString("vi-VN", { weekday: "short", day: "numeric", month: "numeric" });
-    return { dateStr, label, dayNumber: d.getDate() };
+          ? "Ngày mai"
+          : day.toLocaleDateString("vi-VN", {
+              weekday: "short",
+              day: "numeric",
+              month: "numeric",
+              timeZone: "Asia/Ho_Chi_Minh",
+            });
+    return { dateStr, label, dayNumber: Number(dateStr.slice(-2)) };
   });
 
-  const loadTrips = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      let phone = user?.phoneNumber;
-      if (!phone) {
-        try {
-          const profile = await sessionApi.getProfile();
-          phone = profile.phoneNumber;
-        } catch {
-          // ignore
-        }
-      }
-
-      const [profileData, tripsData] = await Promise.all([
-        driverApi.getProfile(undefined, phone).catch(() => null),
-        driverApi.getTrips(selectedDate, undefined, phone),
-      ]);
-      if (profileData && profileData.id) {
-        setDriverProfile(profileData);
-      }
-
-      const rawTrips = tripsData || [];
-      // Ghép tổng vé và số vé đã soát từ Booking
-      const enrichedTrips = await Promise.all(
-        rawTrips.map(async (trip) => {
-          try {
-            const summary = await driverApi.getSummary(trip.tripCode);
-            return {
-              ...trip,
-              bookedCount: summary?.totalPassengers ?? trip.bookedCount ?? 0,
-              boardedCount: summary?.totalBoarded ?? trip.boardedCount ?? 0,
-            };
-          } catch {
-            return trip;
-          }
-        })
-      );
-
-      setTrips(enrichedTrips);
-    } catch (err: any) {
-      console.error("Lỗi khi tải lịch ca trực:", err);
-      setError("Không thể tải danh sách chuyến xe. Vui lòng kiểm tra lại kết nối.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    driverApi
+      .getProfile(signal)
+      .then((profile) => {
+        if (!signal.aborted && profile?.id) setDriverProfile(profile);
+      })
+      .catch(() => {
+        // Lịch di chuyển vẫn có thể hiển thị khi phần tên tài xế không tải được.
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
-    loadTrips();
-  }, [selectedDate, user?.phoneNumber]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    driverApi
+      .getTrips(selectedDate, signal)
+      .then((trips) =>
+        Promise.all(
+          trips.map(async (trip) => {
+            try {
+              const summary = await driverApi.getSummary(trip.tripCode, signal);
+              return { ...trip, bookedCount: summary.totalPassengers, boardedCount: summary.totalBoarded };
+            } catch {
+              return { ...trip, bookedCount: null, boardedCount: null };
+            }
+          })
+        )
+      )
+      .then((trips) => {
+        if (!signal.aborted) setSchedule({ key: scheduleKey, trips });
+      })
+      .catch((error) => {
+        if (!signal.aborted) {
+          setSchedule({
+            key: scheduleKey,
+            trips: [],
+            error: error instanceof Error ? error.message : "Không tải được lịch ca trực.",
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [selectedDate, scheduleKey]);
 
-  const handleStartTrip = async (tripCode: string) => {
-    if (!window.confirm(`Xác nhận bắt đầu xuất bến cho chuyến ${tripCode}?`)) return;
+  async function updateTrip(tripCode: string, status: "RUNNING" | "COMPLETED") {
+    if (runningAction.current) return;
+    const operation = status === "RUNNING" ? "bắt đầu xuất bến" : "hoàn thành";
+    if (!window.confirm(`Xác nhận ${operation} chuyến ${tripCode}?`)) return;
+    runningAction.current = true;
+    setSaving(true);
     try {
-      await driverApi.updateTripStatus(tripCode, "RUNNING");
-      await loadTrips();
-    } catch (err: any) {
-      alert("Lỗi khi cập nhật trạng thái chuyến: " + err.message);
+      await driverApi.updateTripStatus(tripCode, status);
+      reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không cập nhật được trạng thái chuyến.");
+    } finally {
+      runningAction.current = false;
+      setSaving(false);
     }
-  };
-
-  const handleCompleteTrip = async (tripCode: string) => {
-    if (!window.confirm(`Xác nhận hoàn thành chuyến xe ${tripCode}?`)) return;
-    try {
-      await driverApi.updateTripStatus(tripCode, "COMPLETED");
-      await loadTrips();
-    } catch (err: any) {
-      alert("Lỗi khi cập nhật trạng thái chuyến: " + err.message);
-    }
-  };
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col pb-12 font-sans antialiased">
@@ -145,11 +144,11 @@ export default function DriverPage() {
                   onClick={() => setSelectedDate(tab.dateStr)}
                   className={`py-2 px-1 rounded-xl text-center transition-all cursor-pointer ${
                     active
-                      ? "bg-emerald-600 text-white font-extrabold shadow-xs"
+                      ? "bg-emerald-700 text-white font-extrabold shadow-xs"
                       : "bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold"
                   }`}
                 >
-                  <div className="text-[10px] uppercase opacity-90 truncate">{tab.label}</div>
+                  <div className="text-[10px] uppercase truncate">{tab.label}</div>
                   <div className="text-base leading-tight mt-0.5">{tab.dayNumber}</div>
                 </button>
               );
@@ -169,7 +168,7 @@ export default function DriverPage() {
             <p className="text-sm font-semibold m-0">{error}</p>
             <button
               type="button"
-              onClick={loadTrips}
+              onClick={reload}
               className="px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700"
             >
               Thử lại
@@ -182,7 +181,8 @@ export default function DriverPage() {
             </div>
             <h3 className="text-base font-bold text-slate-700 m-0">Không có ca trực nào trong ngày này</h3>
             <p className="text-xs text-slate-500 m-0 max-w-xs mx-auto">
-              Trung tâm điều hành chưa phân công chuyến xe cho bạn vào ngày đã chọn. Vui lòng chuyển ngày khác để xem ca trực.
+              Trung tâm điều hành chưa phân công chuyến xe cho bạn vào ngày đã chọn. Vui lòng chuyển ngày khác để xem ca
+              trực.
             </p>
           </div>
         ) : (
@@ -191,8 +191,9 @@ export default function DriverPage() {
               <DriverTripCard
                 key={trip.tripCode}
                 trip={trip}
-                onStartTrip={handleStartTrip}
-                onCompleteTrip={handleCompleteTrip}
+                onStartTrip={(code) => void updateTrip(code, "RUNNING")}
+                onCompleteTrip={(code) => void updateTrip(code, "COMPLETED")}
+                saving={saving}
                 onViewStops={setSelectedModalTrip}
               />
             ))}

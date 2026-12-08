@@ -77,6 +77,11 @@ export default defineConfig(({ mode }) => {
           target: "http://localhost:8080",
           changeOrigin: true,
         },
+        "^/driver(?:/|$)": {
+          target: "http://localhost:8080",
+          changeOrigin: true,
+          bypass: bypassHtml,
+        },
         "/api": {
           target: "http://localhost:8080",
           changeOrigin: true,
