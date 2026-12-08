@@ -32,7 +32,8 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class DatabaseSeeder {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final Pattern DEMO_TRIP_CODE = Pattern.compile("DEMO-[0-9]{8}-[A-Z]{2}-(DI|VE)");
+    private static final Pattern TIMETABLE_TRIP_CODE = Pattern.compile(
+            "(DEMO-[0-9]{8}-[A-Z]{2}|FUTA-[0-9]{8}-[A-Z]{2}[1-9][0-9]*)-(DI|VE)");
     private static final List<String> DEMO_CONTACTS = List.of(
             "Nguyễn Hà Linh", "Trần Quốc Bảo", "Lê Thảo Nguyên", "Phạm Minh Khang",
             "Võ Thu Hà", "Huỳnh Gia Hân", "Đặng Tuấn Kiệt", "Bùi Ngọc Trâm",
@@ -83,11 +84,6 @@ public class DatabaseSeeder {
             var fixedJourneys = catalogJourneys.stream()
                     .filter(journey -> journey.code().startsWith("SEED-"))
                     .collect(Collectors.toMap(Journey::code, journey -> journey));
-            for (String suffix : List.of("01", "09", "11", "12", "17")) {
-                if (!fixedJourneys.containsKey("SEED-" + suffix)) {
-                    throw new IllegalStateException("Transport chua tao du bo chuyen seed");
-                }
-            }
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                 inventory.lockTrip("SEED-BOOKINGS");
                 seedFixedBookings(fixedJourneys);
@@ -110,29 +106,41 @@ public class DatabaseSeeder {
                 .filter(id -> id.matches("SEED(-[0-9]{8})?-BOOKING-[0-9]{2}"))
                 .map(id -> id.substring(id.length() - 2))
                 .collect(Collectors.toSet());
-        createIfMissing(existingSeedSlots, "01", journeys.get("SEED-01"), List.of("A01", "B01"), false, 0, 7);
+        createIfMissing(existingSeedSlots, "01", journeys.get("SEED-01"), List.of("A01", "B01"), false, 0, null);
         createIfMissing(existingSeedSlots, "02", journeys.get("SEED-09"), List.of("A05"), false, 0, 4);
-        createIfMissing(existingSeedSlots, "03", journeys.get("SEED-17"), List.of("A10", "B10", "A11"), false, 0, 7);
-        createIfMissing(existingSeedSlots, "04", journeys.get("SEED-11"), List.of("A16", "B16"), true, 1, 3);
+        createIfMissing(existingSeedSlots, "03", journeys.get("SEED-17"), List.of("A10", "B10", "A11"), false, 0, null);
+        createIfMissing(existingSeedSlots, "04", journeys.get("SEED-11"), List.of("A16", "B16"), true, 1, null);
         createIfMissing(existingSeedSlots, "05", journeys.get("SEED-12"),
-                List.of("A01", "A02", "A03", "B01", "B02"), false, 0, 2);
+                List.of("A01", "A02", "A03", "B01", "B02"), false, 0, null);
     }
 
     private void createIfMissing(Set<String> existingSeedSlots, String suffix, Journey trip, List<String> codes,
-            boolean cancelled, int originIndex, int destinationIndex) {
+            boolean cancelled, int originIndex, Integer destinationIndex) {
         if (existingSeedSlots.contains(suffix)) return;
+        if (trip == null || "DRAFT".equals(trip.status()) || "CANCELLED".equals(trip.status())) {
+            log.warn("DatabaseSeeder: bo qua don mau {} vi chuyen co dinh khong kha dung.", suffix);
+            return;
+        }
+        int destination = destinationIndex == null ? trip.stops().size() - 1 : destinationIndex;
+        if (originIndex >= destination || destination >= trip.stops().size()
+                || !trip.stops().get(originIndex).allowPickup() || !trip.stops().get(destination).allowDropOff()) {
+            log.warn("DatabaseSeeder: bo qua don mau {} vi diem don tra khong phu hop tren {}.", suffix, trip.code());
+            return;
+        }
         if (codes.stream().anyMatch(code -> trip.vehicle().seats().stream().noneMatch(s -> s.code().equals(code)))) {
-            throw new IllegalStateException("Ma ghe seed khong khop so do xe");
+            log.warn("DatabaseSeeder: bo qua don mau {} vi so do ghe da thay doi tren {}.", suffix, trip.code());
+            return;
         }
         inventory.lock(trip.code());
         if (reservations.findByTripCode(trip.code()).stream().anyMatch(s -> codes.contains(s.getSeatCode()))) {
-            throw new IllegalStateException("Ghe seed da duoc su dung");
+            log.warn("DatabaseSeeder: bo qua don mau {} vi ghe da duoc su dung tren {}.", suffix, trip.code());
+            return;
         }
         Instant created = Instant.now().minusSeconds(3600);
         Instant beforeTrip = trip.departureAt().minusSeconds(86400);
         if (created.isAfter(beforeTrip)) created = beforeTrip;
         createBooking("SEED-BOOKING-" + suffix, "SEED-T" + suffix + "-", trip, codes, cancelled,
-                trip.stops().get(originIndex), trip.stops().get(destinationIndex),
+                trip.stops().get(originIndex), trip.stops().get(destination),
                 new SeedContact(name, phone, email), created, false);
     }
 
@@ -142,7 +150,7 @@ public class DatabaseSeeder {
         Instant from = today.minusDays(4).atStartOfDay(VIETNAM).toInstant();
         Instant until = today.plusDays(3).atStartOfDay(VIETNAM).toInstant();
         for (Journey trip : journeys) {
-            if (!DEMO_TRIP_CODE.matcher(trip.code()).matches() || trip.departureAt().isBefore(from)
+            if (!TIMETABLE_TRIP_CODE.matcher(trip.code()).matches() || trip.departureAt().isBefore(from)
                     || !trip.departureAt().isBefore(until)) continue;
             boolean completed = "COMPLETED".equals(trip.status());
             if (!completed && (!trip.bookable() || !trip.departureAt().isAfter(now))) continue;
@@ -165,7 +173,9 @@ public class DatabaseSeeder {
 
     private void seedTimetableOrder(Journey trip, Journey.Stop origin, Journey.Stop destination,
             boolean completed, int group, Instant now) {
-        String id = "DEMO-BOOKING-" + trip.code().substring("DEMO-".length()) + "-" + group;
+        int separator = trip.code().indexOf('-');
+        String id = trip.code().substring(0, separator) + "-BOOKING-" + trip.code().substring(separator + 1)
+                + "-" + group;
         if (bookings.existsById(id)) return;
 
         Set<String> occupied = reservations.findByTripCode(trip.code()).stream()

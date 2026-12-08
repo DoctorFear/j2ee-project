@@ -8,6 +8,14 @@ namespace AuthService.Api.Data.Seed;
 
 public static class DatabaseSeeder
 {
+    private const int TimetableDriverOffset = 100;
+    // Transport tạo bốn tài xế cho mỗi khung giờ trong 17 khung giờ.
+    private const int TimetableDriverCount = 68;
+    private static readonly string[] TimetablePhonePrefixes = ["0903", "0909", "0912", "0938", "0977", "0987", "0913", "0942"];
+    private static readonly string[] FamilyNames = ["Nguyễn", "Trần", "Lê", "Phạm", "Huỳnh", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ"];
+    private static readonly string[] MiddleNames = ["Văn", "Hữu", "Minh", "Quốc", "Thanh", "Đức", "Công", "Ngọc"];
+    private static readonly string[] GivenNames = ["Hùng", "Nam", "Sơn", "Thành", "Hải", "Phúc", "Tuấn", "Long", "Khoa", "Dũng", "Trung", "Hiếu"];
+
     public static async Task SeedAsync(AuthDbContext context, IPasswordHasher passwordHasher)
     {
         var seedUsers = new List<User>
@@ -129,6 +137,25 @@ public static class DatabaseSeeder
             });
         }
 
+        for (int index = TimetableDriverOffset; index < TimetableDriverOffset + TimetableDriverCount; index++)
+        {
+            int num = index + 1;
+            // Cùng quy tắc với số điện thoại của tài xế FUTA trong Transport.
+            int phoneSuffix = (index * 7919 + 123457) % 900000 + 100000;
+            string familyName = FamilyNames[index % FamilyNames.Length];
+            string middleName = MiddleNames[(index / 3) % MiddleNames.Length];
+            string givenName = GivenNames[(index * 5 + index / 12) % GivenNames.Length];
+            seedUsers.Add(new User
+            {
+                Username = $"driver{num}",
+                Email = $"driver{num}@futabus.vn",
+                FullName = $"{familyName} {middleName} {givenName}",
+                PhoneNumber = $"{TimetablePhonePrefixes[index % TimetablePhonePrefixes.Length]}{phoneSuffix:D6}",
+                PasswordHash = driverPasswordHash,
+                Role = UserRole.Driver
+            });
+        }
+
         bool hasChanges = false;
         foreach (var user in seedUsers)
         {
@@ -138,7 +165,7 @@ public static class DatabaseSeeder
                 await context.Users.AddAsync(user);
                 hasChanges = true;
             }
-            else if (user.Role == UserRole.Driver &&
+            else if (user.Role == UserRole.Driver && existing.Role == UserRole.Driver &&
                      (existing.FullName != user.FullName || existing.PhoneNumber != user.PhoneNumber))
             {
                 existing.FullName = user.FullName;

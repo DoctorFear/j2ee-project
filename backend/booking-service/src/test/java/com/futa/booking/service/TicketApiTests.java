@@ -848,8 +848,12 @@ class TicketApiTests {
         var zone = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
         String futureCode = dateFormat.format(future.atZone(zone).toLocalDate()) + "-BD-DI";
         String pastCode = dateFormat.format(past.atZone(zone).toLocalDate()) + "-CT-VE";
+        String timetableFutureCode = dateFormat.format(future.atZone(zone).toLocalDate()) + "-BD1-DI";
+        String timetablePastCode = dateFormat.format(past.atZone(zone).toLocalDate()) + "-CT2-VE";
         seedTrips.add(datedJourney("DEMO-" + futureCode, template, future, "SCHEDULED", true));
         seedTrips.add(datedJourney("DEMO-" + pastCode, template, past, "COMPLETED", false));
+        seedTrips.add(datedJourney("FUTA-" + timetableFutureCode, template, future, "SCHEDULED", true));
+        seedTrips.add(datedJourney("FUTA-" + timetablePastCode, template, past, "COMPLETED", false));
         doReturn(seedTrips).when(catalog).all();
         doReturn(List.of(mapper.createObjectNode().put("code", "SEED-01"))).when(transport).list("trips");
 
@@ -863,7 +867,14 @@ class TicketApiTests {
         var historicalTicket = tickets.findByBookingId("DEMO-BOOKING-" + pastCode + "-1").getFirst();
         assertThat(historicalTicket.isBoarded()).isTrue();
         assertThat(historicalTicket.getBoardedAt()).isBefore(Instant.now());
+        var timetableUpcoming = bookings.findById("FUTA-BOOKING-" + timetableFutureCode + "-1").orElseThrow();
+        assertThat(timetableUpcoming.getTripCode()).isEqualTo("FUTA-" + timetableFutureCode);
+        assertThat(reservations.findByBookingId(timetableUpcoming.getId()))
+                .isNotEmpty().allMatch(seat -> "SOLD".equals(seat.getStatus()));
+        var timetableHistoricalTicket = tickets.findByBookingId("FUTA-BOOKING-" + timetablePastCode + "-1").getFirst();
+        assertThat(timetableHistoricalTicket.isBoarded()).isTrue();
         var before = bookings.findByIdStartingWith("DEMO-BOOKING-");
+        var timetableBefore = bookings.findByIdStartingWith("FUTA-BOOKING-");
 
         newSeeder("7").seed();
 
@@ -872,6 +883,11 @@ class TicketApiTests {
         assertThat(after.getQrToken()).isEqualTo(historicalTicket.getQrToken());
         assertThat(after.getBoardedAt()).isEqualTo(historicalTicket.getBoardedAt());
         assertThat(after.getUserId()).isEqualTo("6");
+        assertThat(bookings.findByIdStartingWith("FUTA-BOOKING-")).hasSameSizeAs(timetableBefore);
+        var timetableAfter = tickets.findById(timetableHistoricalTicket.getCode()).orElseThrow();
+        assertThat(timetableAfter.getQrToken()).isEqualTo(timetableHistoricalTicket.getQrToken());
+        assertThat(timetableAfter.getBoardedAt()).isEqualTo(timetableHistoricalTicket.getBoardedAt());
+        assertThat(timetableAfter.getUserId()).isEqualTo("6");
     }
 
     private Journey datedJourney(String code, Journey template, Instant departure, String status, boolean bookable) {

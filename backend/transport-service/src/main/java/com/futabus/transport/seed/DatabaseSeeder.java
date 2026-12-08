@@ -1,4 +1,4 @@
-// Khởi tạo tuyến, phương tiện và chuyến xe phục vụ môi trường local
+// Khởi tạo bến xe, tuyến, phương tiện, tài xế và chuyến xe gần với vận hành thực tế cho môi trường local
 package com.futabus.transport.seed;
 
 import com.futabus.transport.resource.entity.*;
@@ -27,6 +27,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Dữ liệu mẫu mô phỏng vận hành thực tế:
+ * - Bến xe / điểm đón có địa chỉ thật (cần đối chiếu lại khi địa giới hành chính thay đổi).
+ * - Tuyến có điểm dừng dọc đường, quãng đường và thời gian chạy sát thực tế.
+ * - Mỗi tuyến có nhiều khung giờ/ngày, loại xe và giá vé khác nhau (giường nằm, limousine, ghế ngồi).
+ * - Mỗi khung giờ có xe riêng (biển số 51B), cặp tài xế riêng (tên, SĐT, GPLX hạng E).
+ * - Giữ lại nhóm chuyến SEED-xx để test các trạng thái biên (DRAFT, PAUSED, CLOSED, CANCELLED, RUNNING...).
+ */
 @Component
 @Profile("local")
 @ConditionalOnProperty(prefix = "futa.seed", name = "enabled", havingValue = "true", matchIfMissing = true)
@@ -34,6 +42,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class DatabaseSeeder implements ApplicationRunner {
+    private static final String LOCK_NAME = "futa_transport_seed_lock";
+    private static final String FIXED_PREFIX = "SEED-";
+    private static final String TIMETABLE_PREFIX = "FUTA-";
+    // Tài xế của lịch chạy theo ngày bắt đầu từ chỉ số này để không trùng nhóm chuyến SEED-xx
+    private static final int TIMETABLE_DRIVER_OFFSET = 100;
+    private static final String[] FIXED_DRIVER_NAMES = { "Nguyễn Văn Minh", "Trần Quốc Hùng", "Lê Hoàng Nam",
+            "Phạm Thanh Sơn", "Võ Đức Thành", "Đặng Văn Hải", "Bùi Hữu Phúc", "Nguyễn Minh Tuấn" };
+
+    private static final String[] PHONE_PREFIXES = { "0903", "0909", "0912", "0938", "0977", "0987", "0913", "0942" };
+    private static final String[] FAMILY_NAMES = {
+            "Nguyễn", "Trần", "Lê", "Phạm", "Huỳnh", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ" };
+    private static final String[] MIDDLE_NAMES = {
+            "Văn", "Hữu", "Minh", "Quốc", "Thanh", "Đức", "Công", "Ngọc" };
+    private static final String[] GIVEN_NAMES = {
+            "Hùng", "Nam", "Sơn", "Thành", "Hải", "Phúc", "Tuấn", "Long", "Khoa", "Dũng", "Trung", "Hiếu" };
+
     StationRepository stationRepository;
     StationAddressRepository stationAddressRepository;
     RouteRepository routeRepository;
@@ -50,97 +74,64 @@ public class DatabaseSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments arguments) {
-        Integer locked = jdbcTemplate.queryForObject("SELECT GET_LOCK('futa_transport_seed_lock', 30)", Integer.class);
+        Integer locked = jdbcTemplate.queryForObject("SELECT GET_LOCK('" + LOCK_NAME + "', 30)", Integer.class);
         if (!Integer.valueOf(1).equals(locked)) {
             throw new IllegalStateException("Khong lay duoc khoa khoi tao du lieu mau Transport");
         }
+        try {
+            seed();
+        } finally {
+            jdbcTemplate.queryForObject("SELECT RELEASE_LOCK('" + LOCK_NAME + "')", Integer.class);
+        }
+    }
+
+    private void seed() {
         LocalDateTime now = LocalDateTime.now(transportClock).withSecond(0).withNano(0);
         LocalDate today = now.toLocalDate();
-        String prefix = "SEED-";
 
-        Station mienTay = station("Bến xe Miền Tây (TP. Hồ Chí Minh)", "395 Kinh Dương Vương, TP. Hồ Chí Minh",
-                StationType.TERMINAL, StationStatus.ACTIVE);
-        Station anSuong = station("Bến xe An Sương (TP. Hồ Chí Minh)", "Quốc lộ 22, TP. Hồ Chí Minh",
-                StationType.TERMINAL, StationStatus.ACTIVE);
-        Station phanThiet = station("Điểm đón Phan Thiết", "Quốc lộ 1A, Phan Thiết", StationType.ROAD_STOP,
-                StationStatus.ACTIVE);
-        Station nhaTrang = station("Bến xe phía Nam Nha Trang", "Đường 23/10, Nha Trang, Khánh Hòa",
-                StationType.TERMINAL, StationStatus.ACTIVE);
-        Station tuyHoa = station("Bến xe Nam Tuy Hòa", "Quốc lộ 1A, Tuy Hòa, Phú Yên", StationType.TERMINAL,
-                StationStatus.ACTIVE);
-        Station quyNhon = station("Văn phòng Quy Nhơn", "207 Tây Sơn, Quy Nhơn, Bình Định", StationType.OFFICE,
-                StationStatus.ACTIVE);
-        Station daLat = station("Bến xe liên tỉnh Đà Lạt", "01 Tô Hiến Thành, Đà Lạt, Lâm Đồng", StationType.TERMINAL,
-                StationStatus.ACTIVE);
-        Station daNang = station("Bến xe trung tâm Đà Nẵng", "185 Tôn Đức Thắng, Đà Nẵng", StationType.TERMINAL,
-                StationStatus.ACTIVE);
-        Station inactive = station("Văn phòng Phú Tài (tạm ngưng)", "Quốc lộ 1A, khu vực Phú Tài, Quy Nhơn",
-                StationType.OFFICE, StationStatus.INACTIVE);
-        Station anNhon = station("Bến xe An Nhơn (Bình Định)", "Quốc lộ 1A, An Nhơn, Bình Định", StationType.TERMINAL,
-                StationStatus.ACTIVE);
+        Map<String, Station> stations = seedStations();
+        Catalog catalog = seedRoutes(stations);
 
-        var mainStations = List.of(mienTay, anSuong, phanThiet, nhaTrang, tuyHoa, inactive, quyNhon, anNhon);
-        int[] km = { 0, 20, 200, 430, 540, 630, 650, 670 };
-        int[] minutes = { 0, 45, 240, 480, 600, 735, 780, 825 };
-        Route outbound = route("SEED-HCM-BD", "TP. Hồ Chí Minh → Bình Định", 350000, RouteStatus.ACTIVE, mainStations,
-                km, minutes);
-        Route inbound = reverseRoute(
-                "SEED-BD-HCM", "Bình Định → TP. Hồ Chí Minh", 350000, mainStations, km, minutes);
-        Route nt = route("SEED-HCM-NT", "TP. Hồ Chí Minh → Nha Trang", 280000, RouteStatus.ACTIVE,
-                List.of(mienTay, anSuong, phanThiet, nhaTrang), new int[] { 0, 20, 200, 430 },
-                new int[] { 0, 45, 240, 480 });
-        Route dl = route("SEED-HCM-DL", "TP. Hồ Chí Minh → Đà Lạt", 320000, RouteStatus.ACTIVE,
-                List.of(mienTay, anSuong, daLat), new int[] { 0, 20, 310 }, new int[] { 0, 45, 420 });
-        Route dn = route("SEED-HCM-DN", "TP. Hồ Chí Minh → Đà Nẵng", 520000, RouteStatus.ACTIVE,
-                List.of(mienTay, nhaTrang, anNhon, daNang), new int[] { 0, 430, 670, 970 },
-                new int[] { 0, 480, 825, 1170 });
-        Route paused = route("SEED-HCM-BD-INACTIVE", "TP. Hồ Chí Minh → Bình Định (ngưng khai thác)", 350000,
-                RouteStatus.INACTIVE, List.of(mienTay, anNhon), new int[] { 0, 670 }, new int[] { 0, 825 });
+        // Nhóm chuyến cố định phục vụ test trạng thái biên; giá vé lấy đúng theo định nghĩa
         var definitions = List.of(
-                new SeedTrip(outbound, now.plusHours(2), ServiceType.BERTH, 34, 330000, TripStatus.SCHEDULED,
-                        SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, now.plusHours(7), ServiceType.LIMOUSINE, 22, 460000, TripStatus.SCHEDULED,
-                        SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(1, 30), ServiceType.BERTH, 34, 310000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(7, 0), ServiceType.SEAT, 45, 270000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(10, 15), ServiceType.LIMOUSINE, 22, 490000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(13, 45), ServiceType.BERTH, 34, 350000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(18, 30), ServiceType.LIMOUSINE, 22, 520000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(22, 15), ServiceType.BERTH, 34, 390000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(inbound, today.plusDays(1).atTime(8, 30), ServiceType.BERTH, 34, 360000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(inbound, today.plusDays(1).atTime(20, 0), ServiceType.LIMOUSINE, 22, 470000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(nt, today.plusDays(2).atTime(9, 0), ServiceType.BERTH, 34, 280000, TripStatus.SCHEDULED,
-                        SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(dl, today.plusDays(2).atTime(15, 30), ServiceType.LIMOUSINE, 22, 360000,
-                        TripStatus.SCHEDULED, SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(dn, today.plusDays(2).atTime(18, 0), ServiceType.BERTH, 34, 520000, TripStatus.SCHEDULED,
-                        SaleStatus.OPEN, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(12, 0), ServiceType.BERTH, 34, 350000, TripStatus.DRAFT,
-                        SaleStatus.NOT_OPEN, VehicleStatus.MAINTENANCE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(14, 0), ServiceType.LIMOUSINE, 22, 450000,
-                        TripStatus.SCHEDULED, SaleStatus.PAUSED, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(1).atTime(16, 0), ServiceType.SEAT, 45, 290000,
+                open(catalog.bd().outbound(), now.plusHours(2), ServiceType.BERTH, 34, 380000),
+                open(catalog.bd().outbound(), now.plusHours(7), ServiceType.LIMOUSINE, 22, 480000),
+                open(catalog.bd().outbound(), today.plusDays(1).atTime(7, 30), ServiceType.LIMOUSINE, 22, 480000),
+                open(catalog.bd().outbound(), today.plusDays(1).atTime(17, 30), ServiceType.BERTH, 34, 390000),
+                open(catalog.bd().outbound(), today.plusDays(1).atTime(20, 30), ServiceType.BERTH, 34, 380000),
+                open(catalog.bd().outbound(), today.plusDays(1).atTime(22, 15), ServiceType.BERTH, 34, 400000),
+                open(catalog.bd().outbound(), today.plusDays(1).atTime(13, 45), ServiceType.BERTH, 34, 380000),
+                open(catalog.bd().outbound(), today.plusDays(1).atTime(18, 30), ServiceType.LIMOUSINE, 22, 480000),
+                open(catalog.bd().inbound(), today.plusDays(1).atTime(8, 30), ServiceType.BERTH, 34, 380000),
+                open(catalog.bd().inbound(), today.plusDays(1).atTime(20, 0), ServiceType.LIMOUSINE, 22, 480000),
+                open(catalog.nt().outbound(), today.plusDays(2).atTime(9, 0), ServiceType.BERTH, 34, 290000),
+                open(catalog.dl().outbound(), today.plusDays(2).atTime(15, 30), ServiceType.LIMOUSINE, 22, 360000),
+                open(catalog.dn().outbound(), today.plusDays(2).atTime(18, 0), ServiceType.BERTH, 34, 520000),
+                // Chuyến nháp, xe đang bảo dưỡng
+                new SeedTrip(catalog.bd().outbound(), today.plusDays(1).atTime(12, 0), ServiceType.BERTH, 34, 380000,
+                        TripStatus.DRAFT, SaleStatus.NOT_OPEN, VehicleStatus.MAINTENANCE),
+                // Tạm dừng bán vé
+                new SeedTrip(catalog.bd().outbound(), today.plusDays(1).atTime(14, 0), ServiceType.LIMOUSINE, 22,
+                        480000, TripStatus.SCHEDULED, SaleStatus.PAUSED, VehicleStatus.ACTIVE),
+                // Đã đóng bán vé
+                new SeedTrip(catalog.bd().outbound(), today.plusDays(1).atTime(16, 0), ServiceType.SEAT, 45, 300000,
                         TripStatus.SCHEDULED, SaleStatus.CLOSED, VehicleStatus.ACTIVE),
-                new SeedTrip(inbound, today.atTime(0, 30), ServiceType.BERTH, 34, 340000, TripStatus.COMPLETED,
-                        SaleStatus.CLOSED, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.atTime(0, 5), ServiceType.BERTH, 34, 370000, TripStatus.RUNNING,
-                        SaleStatus.CLOSED, VehicleStatus.ACTIVE),
-                new SeedTrip(outbound, today.plusDays(2).atTime(17, 0), ServiceType.LIMOUSINE, 22, 440000,
-                        TripStatus.CANCELLED, SaleStatus.CLOSED, VehicleStatus.ACTIVE),
-                new SeedTrip(paused, today.plusDays(1).atTime(11, 0), ServiceType.SEAT, 45, 290000, TripStatus.DRAFT,
-                        SaleStatus.NOT_OPEN, VehicleStatus.INACTIVE));
+                // Đã hoàn thành: khởi hành 20 giờ trước, tuyến chạy 14 giờ
+                new SeedTrip(catalog.bd().inbound(), now.minusHours(20), ServiceType.BERTH, 34, 380000,
+                        TripStatus.COMPLETED, SaleStatus.CLOSED, VehicleStatus.ACTIVE),
+                // Đang chạy: khởi hành 5 giờ trước
+                new SeedTrip(catalog.bd().outbound(), now.minusHours(5), ServiceType.BERTH, 34, 380000,
+                        TripStatus.RUNNING, SaleStatus.CLOSED, VehicleStatus.ACTIVE),
+                new SeedTrip(catalog.bd().outbound(), today.plusDays(2).atTime(17, 0), ServiceType.LIMOUSINE, 22,
+                        480000, TripStatus.CANCELLED, SaleStatus.CLOSED, VehicleStatus.ACTIVE),
+                new SeedTrip(catalog.paused(), today.plusDays(1).atTime(11, 0), ServiceType.SEAT, 45, 300000,
+                        TripStatus.DRAFT, SaleStatus.NOT_OPEN, VehicleStatus.INACTIVE));
+
         int inserted = 0;
         int refreshed = 0;
+        alignFixedDriverPhones(definitions.size() * 2);
         for (int i = 0; i < definitions.size(); i++) {
-            String code = prefix + String.format("%02d", i + 1);
+            String code = FIXED_PREFIX + String.format("%02d", i + 1);
             var existingOpt = tripRepository.findLockedByCode(code);
             if (existingOpt.isPresent()) {
                 Trip existing = existingOpt.get();
@@ -151,9 +142,9 @@ public class DatabaseSeeder implements ApplicationRunner {
                 // Giữ lịch đã công bố để khớp giờ đón trên vé thuộc cùng mã chuyến.
                 if (existing.getStatus() == TripStatus.DRAFT
                         && existing.getDepartureAt().toLocalDate().isBefore(today)) {
-                    Duration duration = Duration.between(existing.getDepartureAt(), existing.getArrivalAt());
+                    Duration shift = Duration.between(existing.getDepartureAt(), existing.getArrivalAt());
                     existing.setDepartureAt(definitions.get(i).departure());
-                    existing.setArrivalAt(existing.getDepartureAt().plus(duration));
+                    existing.setArrivalAt(existing.getDepartureAt().plus(shift));
                     existing.setEstimatedDepartureAt(existing.getDepartureAt());
                     existing.setEstimatedArrivalAt(existing.getArrivalAt());
                     refreshed++;
@@ -165,99 +156,208 @@ public class DatabaseSeeder implements ApplicationRunner {
             int duration = routeStopRepository.findByRouteIdOrderByStopOrderAsc(d.route().getId())
                     .getLast()
                     .getOffsetMinutes();
-            BigDecimal samplePrice = BigDecimal.valueOf(
-                    java.util.concurrent.ThreadLocalRandom.current().nextInt(10, 100) * 100L);
             List<Driver> crew = d.status() == TripStatus.DRAFT
                     ? List.of()
                     : List.of(driver(i * 2, today), driver(i * 2 + 1, today));
             saveTrip(code, d.route(), d.departure(), d.departure().plusMinutes(duration), vehicle,
-                    samplePrice, d.status(), d.saleStatus(), crew, now);
+                    BigDecimal.valueOf(d.price()), d.status(), d.saleStatus(), crew, now, 1);
             inserted++;
         }
-        int timetableTrips = seedTimetable(outbound, inbound, nt, dl, mienTay, anSuong, phanThiet, nhaTrang,
-                daLat, now);
-        log.info("DatabaseSeeder: tao {} chuyen co dinh, {} chuyen theo ngay, doi lich {} chuyen nhap.",
+        int timetableTrips = seedTimetable(catalog, now);
+        log.info("DatabaseSeeder: tao {} chuyen co dinh, {} chuyen theo lich ngay, doi lich {} chuyen nhap.",
                 inserted, timetableTrips, refreshed);
     }
 
-    private int seedTimetable(Route binhDinh, Route binhDinhReturn, Route nhaTrang, Route daLat,
-            Station mienTay, Station anSuong, Station phanThiet, Station nhaTrangStation,
-            Station daLatStation, LocalDateTime now) {
-        Route nhaTrangReturn = reverseRoute("DEMO-NT-HCM", "Nha Trang → TP. Hồ Chí Minh", 300000,
-                List.of(mienTay, anSuong, phanThiet, nhaTrangStation),
-                new int[] {0, 20, 200, 430}, new int[] {0, 45, 240, 480});
-        Route daLatReturn = reverseRoute("DEMO-DL-HCM", "Đà Lạt → TP. Hồ Chí Minh", 320000,
-                List.of(mienTay, anSuong, daLatStation),
-                new int[] {0, 20, 310}, new int[] {0, 45, 420});
+    // ------------------------------------------------------------------------------------------
+    // Bến xe, điểm đón
+    // ------------------------------------------------------------------------------------------
 
-        Station longThanh = station("Điểm đón Long Thành", "Quốc lộ 51, khu vực Long Thành, Đồng Nai",
-                StationType.ROAD_STOP, StationStatus.ACTIVE);
-        Station vungTau = station("Bến xe Vũng Tàu", "Đường Nam Kỳ Khởi Nghĩa, khu vực Vũng Tàu",
-                StationType.TERMINAL, StationStatus.ACTIVE);
-        Station caiBe = station("Điểm đón Cái Bè", "Quốc lộ 1, khu vực Cái Bè",
-                StationType.ROAD_STOP, StationStatus.ACTIVE);
-        Station canTho = station("Bến xe trung tâm Cần Thơ", "Đường Nguyễn Văn Linh, khu vực Cái Răng, Cần Thơ",
-                StationType.TERMINAL, StationStatus.ACTIVE);
+    private Map<String, Station> seedStations() {
+        Map<String, Station> s = new LinkedHashMap<>();
+        s.put("MIEN_DONG", station("Bến xe Miền Đông mới",
+                "501 Hoàng Hữu Nam, P. Long Bình, TP. Thủ Đức, TP. Hồ Chí Minh",
+                StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("MIEN_TAY", station("Bến xe Miền Tây",
+                "395 Kinh Dương Vương, P. An Lạc, Q. Bình Tân, TP. Hồ Chí Minh",
+                StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("AN_SUONG", station("Bến xe An Sương",
+                "Quốc lộ 22, X. Bà Điểm, H. Hóc Môn, TP. Hồ Chí Minh",
+                StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("CU_CHI", station("Điểm đón Củ Chi",
+                "Quốc lộ 22, H. Củ Chi, TP. Hồ Chí Minh", StationType.ROAD_STOP, StationStatus.ACTIVE));
+        s.put("TAY_NINH", station("Bến xe Tây Ninh",
+                "Đường 30 Tháng 4, TP. Tây Ninh, Tây Ninh", StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("DAU_GIAY", station("Điểm dừng chân Dầu Giây",
+                "Quốc lộ 1A, H. Thống Nhất, Đồng Nai", StationType.ROAD_STOP, StationStatus.ACTIVE));
+        s.put("PHAN_THIET", station("Điểm đón Phan Thiết",
+                "Quốc lộ 1A, TP. Phan Thiết, Bình Thuận", StationType.ROAD_STOP, StationStatus.ACTIVE));
+        s.put("NHA_TRANG", station("Bến xe phía Nam Nha Trang",
+                "Đường 23/10, X. Vĩnh Phương, TP. Nha Trang, Khánh Hòa",
+                StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("TUY_HOA", station("Bến xe Nam Tuy Hòa",
+                "Quốc lộ 1A, TP. Tuy Hòa, Phú Yên", StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("PHU_TAI", station("Văn phòng Phú Tài (tạm ngưng)",
+                "Quốc lộ 1A, khu vực Phú Tài, Quy Nhơn", StationType.OFFICE, StationStatus.INACTIVE));
+        s.put("QUY_NHON", station("Văn phòng Quy Nhơn",
+                "207 Tây Sơn, TP. Quy Nhơn, Bình Định", StationType.OFFICE, StationStatus.ACTIVE));
+        s.put("AN_NHON", station("Bến xe An Nhơn (Bình Định)",
+                "Quốc lộ 1A, TX. An Nhơn, Bình Định", StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("BAO_LOC", station("Điểm đón Bảo Lộc",
+                "Quốc lộ 20, TP. Bảo Lộc, Lâm Đồng", StationType.ROAD_STOP, StationStatus.ACTIVE));
+        s.put("DA_LAT", station("Bến xe liên tỉnh Đà Lạt",
+                "01 Tô Hiến Thành, TP. Đà Lạt, Lâm Đồng", StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("DA_NANG", station("Bến xe trung tâm Đà Nẵng",
+                "201 Tôn Đức Thắng, P. Hòa Minh, Q. Liên Chiểu, Đà Nẵng",
+                StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("LONG_THANH", station("Điểm đón Long Thành",
+                "Quốc lộ 51, H. Long Thành, Đồng Nai", StationType.ROAD_STOP, StationStatus.ACTIVE));
+        s.put("VUNG_TAU", station("Bến xe Vũng Tàu",
+                "192 Nam Kỳ Khởi Nghĩa, P. 3, TP. Vũng Tàu, Bà Rịa - Vũng Tàu",
+                StationType.TERMINAL, StationStatus.ACTIVE));
+        s.put("CAI_BE", station("Điểm đón Cái Bè",
+                "Quốc lộ 1, H. Cái Bè, Tiền Giang", StationType.ROAD_STOP, StationStatus.ACTIVE));
+        s.put("CAN_THO", station("Bến xe trung tâm Cần Thơ",
+                "Quốc lộ 1A, P. Hưng Thạnh, Q. Cái Răng, TP. Cần Thơ", StationType.TERMINAL, StationStatus.ACTIVE));
+        return s;
+    }
 
-        var coastalStops = List.of(mienTay, longThanh, vungTau);
-        int[] coastalKm = {0, 58, 113};
-        int[] coastalMinutes = {0, 75, 155};
-        Route vungTauRoute = route("DEMO-HCM-VT", "TP. Hồ Chí Minh → Vũng Tàu", 160000, RouteStatus.ACTIVE,
-                coastalStops, coastalKm, coastalMinutes);
-        Route vungTauReturn = reverseRoute("DEMO-VT-HCM", "Vũng Tàu → TP. Hồ Chí Minh", 160000,
-                coastalStops, coastalKm, coastalMinutes);
+    // ------------------------------------------------------------------------------------------
+    // Tuyến
+    // ------------------------------------------------------------------------------------------
 
-        var deltaStops = List.of(mienTay, caiBe, canTho);
-        int[] deltaKm = {0, 105, 169};
-        int[] deltaMinutes = {0, 145, 235};
-        Route canThoRoute = route("DEMO-HCM-CT", "TP. Hồ Chí Minh → Cần Thơ", 190000, RouteStatus.ACTIVE,
-                deltaStops, deltaKm, deltaMinutes);
-        Route canThoReturn = reverseRoute("DEMO-CT-HCM", "Cần Thơ → TP. Hồ Chí Minh", 190000,
-                deltaStops, deltaKm, deltaMinutes);
+    private Catalog seedRoutes(Map<String, Station> s) {
+        // TP.HCM - Bình Định: ~680 km, ~14 giờ, có dừng Phan Thiết, Nha Trang, Tuy Hòa
+        RoutePair bd = pair("FUTA-HCM-BD", "TP. Hồ Chí Minh → Bình Định",
+                "FUTA-BD-HCM", "Bình Định → TP. Hồ Chí Minh", 380000,
+                stops(s, "MIEN_DONG", "PHAN_THIET", "NHA_TRANG", "TUY_HOA", "PHU_TAI", "QUY_NHON", "AN_NHON"),
+                new int[] { 0, 190, 440, 560, 640, 660, 680 },
+                new int[] { 0, 240, 500, 630, 760, 790, 840 });
+        // TP.HCM - Nha Trang: ~440 km, ~8,5 giờ
+        RoutePair nt = pair("FUTA-HCM-NT", "TP. Hồ Chí Minh → Nha Trang",
+                "FUTA-NT-HCM", "Nha Trang → TP. Hồ Chí Minh", 290000,
+                stops(s, "MIEN_DONG", "PHAN_THIET", "NHA_TRANG"),
+                new int[] { 0, 190, 440 }, new int[] { 0, 240, 510 });
+        // TP.HCM - Đà Lạt: ~305 km qua Dầu Giây, Bảo Lộc, ~7 giờ
+        RoutePair dl = pair("FUTA-HCM-DL", "TP. Hồ Chí Minh → Đà Lạt",
+                "FUTA-DL-HCM", "Đà Lạt → TP. Hồ Chí Minh", 330000,
+                stops(s, "MIEN_DONG", "DAU_GIAY", "BAO_LOC", "DA_LAT"),
+                new int[] { 0, 55, 190, 305 }, new int[] { 0, 75, 240, 420 });
+        // TP.HCM - Đà Nẵng: ~960 km, ~21 giờ
+        RoutePair dn = pair("FUTA-HCM-DN", "TP. Hồ Chí Minh → Đà Nẵng",
+                "FUTA-DN-HCM", "Đà Nẵng → TP. Hồ Chí Minh", 520000,
+                stops(s, "MIEN_DONG", "NHA_TRANG", "QUY_NHON", "DA_NANG"),
+                new int[] { 0, 440, 660, 960 }, new int[] { 0, 500, 790, 1260 });
+        // TP.HCM - Vũng Tàu: ~105 km, ~2,5 giờ
+        RoutePair vt = pair("FUTA-HCM-VT", "TP. Hồ Chí Minh → Vũng Tàu",
+                "FUTA-VT-HCM", "Vũng Tàu → TP. Hồ Chí Minh", 170000,
+                stops(s, "MIEN_DONG", "LONG_THANH", "VUNG_TAU"),
+                new int[] { 0, 45, 105 }, new int[] { 0, 60, 150 });
+        // TP.HCM - Cần Thơ: ~170 km, ~4 giờ
+        RoutePair ct = pair("FUTA-HCM-CT", "TP. Hồ Chí Minh → Cần Thơ",
+                "FUTA-CT-HCM", "Cần Thơ → TP. Hồ Chí Minh", 170000,
+                stops(s, "MIEN_TAY", "CAI_BE", "CAN_THO"),
+                new int[] { 0, 105, 170 }, new int[] { 0, 140, 240 });
+        // TP.HCM - Tây Ninh: ~100 km, ~2,5 giờ
+        RoutePair tn = pair("FUTA-HCM-TN", "TP. Hồ Chí Minh → Tây Ninh",
+                "FUTA-TN-HCM", "Tây Ninh → TP. Hồ Chí Minh", 110000,
+                stops(s, "AN_SUONG", "CU_CHI", "TAY_NINH"),
+                new int[] { 0, 35, 100 }, new int[] { 0, 50, 150 });
+        // Tuyến ngưng khai thác để kiểm tra bộ lọc trạng thái
+        Route paused = route("FUTA-HCM-BD-INACTIVE", "TP. Hồ Chí Minh → Bình Định (ngưng khai thác)", 380000,
+                RouteStatus.INACTIVE, stops(s, "MIEN_DONG", "QUY_NHON"),
+                new int[] { 0, 660 }, new int[] { 0, 790 });
+        return new Catalog(bd, nt, dl, dn, vt, ct, tn, paused);
+    }
 
+    private List<Station> stops(Map<String, Station> stations, String... keys) {
+        List<Station> result = new ArrayList<>();
+        for (String key : keys) {
+            result.add(Objects.requireNonNull(stations.get(key), "Thieu tram " + key));
+        }
+        return result;
+    }
+
+    private RoutePair pair(String outCode, String outName, String inCode, String inName, int price,
+            List<Station> stations, int[] km, int[] minutes) {
+        Route outbound = route(outCode, outName, price, RouteStatus.ACTIVE, stations, km, minutes);
+        Route inbound = reverseRoute(inCode, inName, price, stations, km, minutes);
+        return new RoutePair(outbound, inbound);
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Lịch chạy theo ngày
+    // ------------------------------------------------------------------------------------------
+
+    private int seedTimetable(Catalog catalog, LocalDateTime now) {
+        int[] cursor = { 0 };
         var lines = List.of(
-                new DemoLine("BD", binhDinh, binhDinhReturn, LocalTime.of(22, 30), LocalTime.of(18, 0), 1,
-                        ServiceType.BERTH, 34, 385000),
-                new DemoLine("NT", nhaTrang, nhaTrangReturn, LocalTime.of(7, 15), LocalTime.of(18, 15), 0,
-                        ServiceType.BERTH, 34, 305000),
-                new DemoLine("DL", daLat, daLatReturn, LocalTime.of(8, 30), LocalTime.of(18, 0), 0,
-                        ServiceType.LIMOUSINE, 22, 360000),
-                new DemoLine("VT", vungTauRoute, vungTauReturn, LocalTime.of(8, 0), LocalTime.of(14, 30), 0,
-                        ServiceType.LIMOUSINE, 22, 160000),
-                new DemoLine("CT", canThoRoute, canThoReturn, LocalTime.of(21, 30), LocalTime.of(13, 15), 1,
-                        ServiceType.SEAT, 45, 190000));
+                // Đêm: giường nằm; ngày: limousine. Chiều về hôm sau vì xe cần nghỉ sau hành trình dài
+                line("BD", catalog.bd(), cursor,
+                        new Slot(LocalTime.of(7, 0), LocalTime.of(7, 0), 1, ServiceType.LIMOUSINE, 22, 480000),
+                        new Slot(LocalTime.of(19, 30), LocalTime.of(17, 0), 1, ServiceType.BERTH, 34, 380000),
+                        new Slot(LocalTime.of(21, 30), LocalTime.of(18, 30), 1, ServiceType.BERTH, 34, 385000)),
+                line("NT", catalog.nt(), cursor,
+                        new Slot(LocalTime.of(6, 30), LocalTime.of(17, 0), 0, ServiceType.BERTH, 34, 290000),
+                        new Slot(LocalTime.of(9, 30), LocalTime.of(20, 0), 0, ServiceType.LIMOUSINE, 22, 380000),
+                        new Slot(LocalTime.of(21, 30), LocalTime.of(21, 0), 1, ServiceType.BERTH, 34, 300000)),
+                line("DL", catalog.dl(), cursor,
+                        new Slot(LocalTime.of(6, 0), LocalTime.of(15, 0), 0, ServiceType.LIMOUSINE, 22, 360000),
+                        new Slot(LocalTime.of(8, 30), LocalTime.of(17, 30), 0, ServiceType.LIMOUSINE, 22, 360000),
+                        new Slot(LocalTime.of(22, 30), LocalTime.of(21, 30), 1, ServiceType.BERTH, 34, 300000)),
+                line("VT", catalog.vt(), cursor,
+                        new Slot(LocalTime.of(5, 30), LocalTime.of(10, 0), 0, ServiceType.LIMOUSINE, 22, 170000),
+                        new Slot(LocalTime.of(11, 0), LocalTime.of(15, 30), 0, ServiceType.LIMOUSINE, 22, 170000),
+                        new Slot(LocalTime.of(16, 30), LocalTime.of(20, 30), 0, ServiceType.LIMOUSINE, 22, 180000)),
+                line("CT", catalog.ct(), cursor,
+                        new Slot(LocalTime.of(5, 30), LocalTime.of(10, 30), 0, ServiceType.SEAT, 45, 170000),
+                        new Slot(LocalTime.of(7, 0), LocalTime.of(13, 30), 0, ServiceType.LIMOUSINE, 22, 230000),
+                        new Slot(LocalTime.of(13, 0), LocalTime.of(18, 30), 0, ServiceType.SEAT, 45, 170000)),
+                line("TN", catalog.tn(), cursor,
+                        new Slot(LocalTime.of(6, 0), LocalTime.of(10, 30), 0, ServiceType.SEAT, 45, 110000),
+                        new Slot(LocalTime.of(14, 0), LocalTime.of(18, 30), 0, ServiceType.SEAT, 45, 110000)));
 
-        Map<Long, Integer> durations = seedSegments(lines);
+        Map<Long, Integer> durations = seedSegments(catalog.allRoutes());
         int created = 0;
         LocalDate today = now.toLocalDate();
         for (LocalDate day = today.minusDays(4); !day.isAfter(today.plusDays(6)); day = day.plusDays(1)) {
-            for (int i = 0; i < lines.size(); i++) {
-                DemoLine line = lines.get(i);
-                created += seedLeg(line, i, day.atTime(line.outboundTime()), day, true, durations, now);
-                created += seedLeg(line, i, day.atTime(line.returnTime()), day.minusDays(line.returnDay()), false,
-                        durations, now);
+            for (TimetableLine line : lines) {
+                for (int k = 0; k < line.slots().size(); k++) {
+                    Slot slot = line.slots().get(k);
+                    int slotIndex = line.slotOffset() + k;
+                    String tag = line.code() + (k + 1);
+                    created += seedLeg(tag, line.routes().outbound(), slot, slotIndex,
+                            day.atTime(slot.outboundTime()), day, true, durations, now);
+                    created += seedLeg(tag, line.routes().inbound(), slot, slotIndex,
+                            day.atTime(slot.returnTime()), day.minusDays(slot.returnDay()), false, durations, now);
+                }
             }
         }
         return created;
     }
 
-    private int seedLeg(DemoLine line, int index, LocalDateTime departure, LocalDate rotationDay, boolean outbound,
-            Map<Long, Integer> durations, LocalDateTime now) {
-        String code = "DEMO-" + departure.format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + line.code()
+    private TimetableLine line(String code, RoutePair routes, int[] cursor, Slot... slots) {
+        TimetableLine line = new TimetableLine(code, routes, List.of(slots), cursor[0]);
+        cursor[0] += slots.length;
+        return line;
+    }
+
+    private int seedLeg(String tag, Route route, Slot slot, int slotIndex, LocalDateTime departure,
+            LocalDate rotationDay, boolean outbound, Map<Long, Integer> durations, LocalDateTime now) {
+        String code = TIMETABLE_PREFIX + departure.format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + tag
                 + (outbound ? "-DI" : "-VE");
-        Route route = outbound ? line.outbound() : line.inbound();
         int duration = durations.getOrDefault(route.getId(), 0);
         if (tripRepository.existsByCode(code) || route.getStatus() != RouteStatus.ACTIVE || duration <= 0) return 0;
         LocalDateTime arrival = departure.plusMinutes(duration);
-        if (departure.isBefore(now) && arrival.isAfter(now)) return 0;
 
+        // Mỗi khung giờ có 2 xe và 2 cặp tài xế luân phiên theo ngày chẵn/lẻ
         int rotation = Math.floorMod(rotationDay.toEpochDay(), 2);
-        String plate = "51B-980.%02d".formatted(index * 2 + rotation + 1);
-        Vehicle vehicle = vehicle(plate, line.type(), line.capacity(), VehicleStatus.ACTIVE);
-        int driverIndex = index * 4 + rotation * 2;
+        int vehicleIndex = slotIndex * 2 + rotation;
+        String plate = "51B-%03d.%02d".formatted(210 + vehicleIndex / 50, 11 + vehicleIndex % 50);
+        Vehicle vehicle = vehicle(plate, slot.type(), slot.capacity(), VehicleStatus.ACTIVE);
+        int driverIndex = TIMETABLE_DRIVER_OFFSET + vehicleIndex * 2;
         List<Driver> crew = List.of(driver(driverIndex, now.toLocalDate()), driver(driverIndex + 1, now.toLocalDate()));
-        if (vehicle.getStatus() != VehicleStatus.ACTIVE || vehicle.getType() != line.type()
-                || vehicle.getCapacity() != line.capacity()
+        if (vehicle.getStatus() != VehicleStatus.ACTIVE || vehicle.getType() != slot.type()
+                || vehicle.getCapacity() != slot.capacity()
                 || crew.stream().anyMatch(driver -> driver.getStatus() != DriverStatus.ACTIVE
                         || driver.licenseExpiredOn(departure.toLocalDate()))) return 0;
 
@@ -266,12 +366,25 @@ public class DatabaseSeeder implements ApplicationRunner {
                 || crew.stream().anyMatch(driver -> overlaps(
                         tripRepository.findByDriverAndStatuses(driver.getId(), timed), departure, arrival))) return 0;
 
-        boolean completed = !arrival.isAfter(now);
+        // Giá cuối tuần (thứ Sáu, Chủ nhật) cao hơn ngày thường
         int premium = departure.getDayOfWeek() == DayOfWeek.FRIDAY || departure.getDayOfWeek() == DayOfWeek.SUNDAY
                 ? 20000 : 0;
-        saveTrip(code, route, departure, arrival, vehicle, BigDecimal.valueOf(line.price() + premium),
-                completed ? TripStatus.COMPLETED : TripStatus.SCHEDULED,
-                completed ? SaleStatus.CLOSED : SaleStatus.OPEN, crew, now);
+
+        TripStatus status;
+        SaleStatus saleStatus;
+        if (!arrival.isAfter(now)) {
+            status = TripStatus.COMPLETED;
+            saleStatus = SaleStatus.CLOSED;
+        } else if (!departure.isAfter(now)) {
+            status = TripStatus.RUNNING;
+            saleStatus = SaleStatus.CLOSED;
+        } else {
+            status = TripStatus.SCHEDULED;
+            // Đóng bán vé khi còn dưới 30 phút trước giờ xuất bến
+            saleStatus = departure.isBefore(now.plusMinutes(30)) ? SaleStatus.CLOSED : SaleStatus.OPEN;
+        }
+        saveTrip(code, route, departure, arrival, vehicle, BigDecimal.valueOf(slot.price() + premium),
+                status, saleStatus, crew, now, 7);
         return 1;
     }
 
@@ -285,35 +398,38 @@ public class DatabaseSeeder implements ApplicationRunner {
         });
     }
 
-    private Map<Long, Integer> seedSegments(List<DemoLine> lines) {
+    private Map<Long, Integer> seedSegments(List<Route> routes) {
         Map<Long, Integer> durations = new HashMap<>();
         Set<List<Long>> pairs = new HashSet<>();
         for (StationSegment segment : stationSegmentRepository.findAll()) {
             pairs.add(List.of(segment.getFromStation().getId(), segment.getToStation().getId()));
         }
-        for (DemoLine line : lines) {
-            for (Route route : List.of(line.outbound(), line.inbound())) {
-                var stops = routeStopRepository.findByRouteIdOrderByStopOrderAsc(route.getId());
-                if (stops.size() < 2) continue;
-                durations.put(route.getId(), stops.getLast().getOffsetMinutes());
-                for (int i = 1; i < stops.size(); i++) {
-                    RouteStop from = stops.get(i - 1);
-                    RouteStop to = stops.get(i);
-                    BigDecimal distance = to.getDistanceKm().subtract(from.getDistanceKm());
-                    int minutes = to.getOffsetMinutes() - from.getOffsetMinutes();
-                    if (distance.signum() <= 0 || minutes <= 0 || !pairs.add(List.of(
-                            from.getStation().getId(), to.getStation().getId()))) continue;
-                    stationSegmentRepository.save(StationSegment.builder()
-                            .fromStation(from.getStation()).toStation(to.getStation())
-                            .distanceKm(distance).durationMinutes(minutes).build());
-                }
+        for (Route route : routes) {
+            var stops = routeStopRepository.findByRouteIdOrderByStopOrderAsc(route.getId());
+            if (stops.size() < 2) continue;
+            durations.put(route.getId(), stops.getLast().getOffsetMinutes());
+            for (int i = 1; i < stops.size(); i++) {
+                RouteStop from = stops.get(i - 1);
+                RouteStop to = stops.get(i);
+                BigDecimal distance = to.getDistanceKm().subtract(from.getDistanceKm());
+                int minutes = to.getOffsetMinutes() - from.getOffsetMinutes();
+                if (distance.signum() <= 0 || minutes <= 0 || !pairs.add(List.of(
+                        from.getStation().getId(), to.getStation().getId()))) continue;
+                stationSegmentRepository.save(StationSegment.builder()
+                        .fromStation(from.getStation()).toStation(to.getStation())
+                        .distanceKm(distance).durationMinutes(minutes).build());
             }
         }
         return durations;
     }
 
+    // ------------------------------------------------------------------------------------------
+    // Chuyến, tuyến, bến, xe, tài xế
+    // ------------------------------------------------------------------------------------------
+
     private void saveTrip(String code, Route route, LocalDateTime departure, LocalDateTime arrival, Vehicle vehicle,
-            BigDecimal price, TripStatus status, SaleStatus saleStatus, List<Driver> crew, LocalDateTime now) {
+            BigDecimal price, TripStatus status, SaleStatus saleStatus, List<Driver> crew, LocalDateTime now,
+            int publishLeadDays) {
         Trip trip = new Trip();
         trip.setCode(code);
         trip.setRoute(route);
@@ -327,7 +443,7 @@ public class DatabaseSeeder implements ApplicationRunner {
         trip.setStatus(status);
         trip.setSaleStatus(saleStatus);
         if (status != TripStatus.DRAFT) {
-            LocalDateTime publishedAt = departure.minusDays(code.startsWith("DEMO-") ? 7 : 1);
+            LocalDateTime publishedAt = departure.minusDays(publishLeadDays);
             trip.setPublishedAt(publishedAt.isAfter(now) ? now : publishedAt);
         }
         if (status == TripStatus.CANCELLED) {
@@ -408,9 +524,9 @@ public class DatabaseSeeder implements ApplicationRunner {
         return route;
     }
 
-    // Mỗi lượt có phương tiện riêng để tránh lịch xe bị chồng lấn
+    // Mỗi chuyến cố định có phương tiện riêng để tránh lịch xe bị chồng lấn
     private Vehicle vehicle(int index, SeedTrip definition) {
-        String plate = "77B-900.%02d".formatted(index + 1);
+        String plate = "51B-190.%02d".formatted(index + 1);
         return vehicle(plate, definition.type(), definition.capacity(), definition.vehicleStatus());
     }
 
@@ -424,28 +540,78 @@ public class DatabaseSeeder implements ApplicationRunner {
                         .build()));
     }
 
-    // Tạo cặp tài xế độc lập cho các chuyến đã được phân công
+    private void alignFixedDriverPhones(int count) {
+        for (int index = 0; index < count; index++) {
+            var existing = driverRepository.findByPhone(generatedDriverPhone(index));
+            String fixedPhone = fixedDriverPhone(index);
+            if (existing.isPresent() && driverLicense(index).equals(existing.get().getLicenseNumber())
+                    && driverRepository.findByPhone(fixedPhone).isEmpty()) {
+                // Giữ nguyên ID và phân công của tài xế được tạo bởi bộ seed trước.
+                existing.get().setPhone(fixedPhone);
+            }
+        }
+    }
+
+    // Tạo tài xế theo chỉ số: tên, số điện thoại và GPLX hạng E cố định theo chỉ số
     private Driver driver(int index, LocalDate today) {
-        String phone = String.format("0909%06d", index + 1);
-        String[] names = {
-                "Nguyễn Văn Minh", "Trần Quốc Hùng", "Lê Hoàng Nam", "Phạm Thanh Sơn",
-                "Võ Đức Thành", "Đặng Văn Hải", "Bùi Hữu Phúc", "Nguyễn Minh Tuấn"
-        };
+        // Auth dùng cùng số điện thoại cho driver(index + 1).
+        boolean fixed = index < TIMETABLE_DRIVER_OFFSET;
+        String phone = fixed ? fixedDriverPhone(index) : generatedDriverPhone(index);
+        String fullName = fixed ? FIXED_DRIVER_NAMES[index % FIXED_DRIVER_NAMES.length] + " " + (index / 8 + 1)
+                : FAMILY_NAMES[index % FAMILY_NAMES.length]
+                + " " + MIDDLE_NAMES[(index / 3) % MIDDLE_NAMES.length]
+                + " " + GIVEN_NAMES[(index * 5 + index / 12) % GIVEN_NAMES.length];
         return driverRepository.findByPhone(phone)
                 .orElseGet(() -> driverRepository.save(Driver.builder()
-                        .fullName(names[index % names.length] + " " + (index / 8 + 1))
+                        .fullName(fullName)
                         .phone(phone)
-                        .licenseNumber(String.format("SEED-GPLX-%04d", index + 1))
-                        .licenseClass("D")
-                        .licenseExpiryOn(today.plusYears(3))
+                        .licenseNumber(driverLicense(index))
+                        .licenseClass("E")
+                        .licenseExpiryOn(today.plusMonths(18 + (index % 5) * 6L))
                         .status(DriverStatus.ACTIVE)
                         .build()));
     }
 
-    private record DemoLine(
-            String code,
-            Route outbound,
-            Route inbound,
+    private static String fixedDriverPhone(int index) {
+        return "0909%06d".formatted(index + 1);
+    }
+
+    private static String generatedDriverPhone(int index) {
+        return PHONE_PREFIXES[index % PHONE_PREFIXES.length]
+                + "%06d".formatted((index * 7919 + 123457) % 900000 + 100000);
+    }
+
+    private static String driverLicense(int index) {
+        return "79%010d".formatted(3_100_000_000L + index * 137L);
+    }
+
+    private static SeedTrip open(Route route, LocalDateTime departure, ServiceType type, int capacity, int price) {
+        return new SeedTrip(route, departure, type, capacity, price, TripStatus.SCHEDULED, SaleStatus.OPEN,
+                VehicleStatus.ACTIVE);
+    }
+
+    private record RoutePair(Route outbound, Route inbound) {
+    }
+
+    private record Catalog(
+            RoutePair bd,
+            RoutePair nt,
+            RoutePair dl,
+            RoutePair dn,
+            RoutePair vt,
+            RoutePair ct,
+            RoutePair tn,
+            Route paused
+    ) {
+        List<Route> allRoutes() {
+            return List.of(bd.outbound(), bd.inbound(), nt.outbound(), nt.inbound(), dl.outbound(), dl.inbound(),
+                    dn.outbound(), dn.inbound(), vt.outbound(), vt.inbound(), ct.outbound(), ct.inbound(),
+                    tn.outbound(), tn.inbound(), paused);
+        }
+    }
+
+    // Một khung giờ chạy cố định hằng ngày của tuyến: giờ đi, giờ về, số ngày giữa lượt đi và lượt về
+    private record Slot(
             LocalTime outboundTime,
             LocalTime returnTime,
             int returnDay,
@@ -453,6 +619,9 @@ public class DatabaseSeeder implements ApplicationRunner {
             int capacity,
             int price
     ) {
+    }
+
+    private record TimetableLine(String code, RoutePair routes, List<Slot> slots, int slotOffset) {
     }
 
     private record SeedTrip(
