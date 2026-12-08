@@ -88,7 +88,7 @@ public class TripService {
 
         Trip savedTrip = tripRepository.save(trip);
 
-        return tripMapper.toTripResponse(savedTrip);
+        return toTripResponse(savedTrip);
     }
 
     @Transactional(isolation = Isolation.SERIALIZABLE)
@@ -105,7 +105,7 @@ public class TripService {
                 request.getTicketPrice());
         validateDraftCrew(trip);
 
-        return tripMapper.toTripResponse(trip);
+        return toTripResponse(trip);
     }
 
     private void applyDraftSchedule(
@@ -157,7 +157,7 @@ public class TripService {
         trip.setPublishedAt(LocalDateTime.now(transportClock));
         trip.setStatus(TripStatus.SCHEDULED);
 
-        return tripMapper.toTripResponse(trip);
+        return toTripResponse(trip);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -181,7 +181,7 @@ public class TripService {
             validateDraftCrew(trip);
         }
 
-        return tripMapper.toTripResponse(trip);
+        return toTripResponse(trip);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -209,7 +209,7 @@ public class TripService {
         }
         trip.setSaleStatus(target);
 
-        return tripMapper.toTripResponse(trip);
+        return toTripResponse(trip);
     }
 
     private void requireFuturePickup(Trip trip) {
@@ -250,7 +250,7 @@ public class TripService {
         }
         validateDispatch(trip, false);
 
-        return tripMapper.toTripResponse(trip);
+        return toTripResponse(trip);
     }
 
     @Transactional
@@ -278,7 +278,7 @@ public class TripService {
         trip.setCancelledAt(LocalDateTime.now(transportClock));
         trip.setCancelReason(reason.strip());
 
-        return tripMapper.toTripResponse(trip);
+        return toTripResponse(trip);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -394,6 +394,10 @@ public class TripService {
         Trip trip = tripRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(TripErrorCode.TRANSPORT_TRIP_NOT_FOUND));
 
+        return toTripResponse(trip);
+    }
+
+    private TripResponse toTripResponse(Trip trip) {
         return toTripResponses(List.of(trip)).getFirst();
     }
 

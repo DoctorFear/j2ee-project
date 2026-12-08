@@ -286,7 +286,9 @@ class TripApiTests {
                 .content("""
                         {"saleStatus":"OPEN"}
                         """))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.dispatchReady").value(true));
+        mvc.perform(get(location)).andExpect(jsonPath("$.data.dispatchReady").value(true));
 
         var cancel = post(location + "/cancel").contentType(MediaType.APPLICATION_JSON)
                 .content("""
