@@ -5,5 +5,5 @@ export const normalize = (s: string) =>
   s
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replaceAll("đ", "d")
-    .toLowerCase();
+    .toLowerCase()
+    .replaceAll("đ", "d");

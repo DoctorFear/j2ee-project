@@ -18,6 +18,7 @@ export function useRouteStopFilter() {
 
   return {
     q: params.get("q") ?? "",
+    selectedId: params.get("selected"),
     status: params.get("status") ?? "",
     routeId: params.get("routeId") ?? "",
     change,

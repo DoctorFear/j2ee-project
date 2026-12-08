@@ -5,7 +5,9 @@ import { stationCreateSchema, stationUpdateSchema } from "./schema";
 import { stationsApi } from "./api";
 import { txt, select, active } from "../shared/forms/fields";
 
-const fields = [txt("name"), txt("address"), select("type", ["TERMINAL", "OFFICE", "ROAD_STOP", "REST_STOP"])];
+export const stationsTypes = ["TERMINAL", "OFFICE", "ROAD_STOP", "REST_STOP"];
+
+const fields = [txt("name"), txt("address"), select("type", stationsTypes)];
 
 export const stationsModule: ModuleConfig<"stations"> = {
   CreateFormExtension: StatusImpact,

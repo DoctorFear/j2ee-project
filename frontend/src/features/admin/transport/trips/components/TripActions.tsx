@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Send, Clock, Ban, ShoppingCart } from "lucide-react";
 import { AdminField } from "@/components/shared/AdminField";
+import { useToast } from "@/components/shared/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -18,11 +19,12 @@ const transitions: Record<Trip["saleStatus"], Trip["saleStatus"][]> = {
 };
 
 export function TripActions({ trip }: { trip: Trip }) {
+  const toast = useToast();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Dialog states
+  const [publishDialog, setPublishDialog] = useState(false);
   const [saleDialog, setSaleDialog] = useState(false);
   const [newSaleStatus, setNewSaleStatus] = useState<Trip["saleStatus"]>(trip.saleStatus);
 
@@ -36,14 +38,15 @@ export function TripActions({ trip }: { trip: Trip }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: transportKeys.all });
 
   const handlePublish = async () => {
-    if (!confirm("Bạn có chắc chắn muốn phát hành chuyến xe này vào vận hành chính thức?")) return;
     setBusy(true);
     setError(null);
     try {
       await tripsApi.publish(trip.id);
-      refresh();
+      setPublishDialog(false);
+      toast.success("Đã phát hành chuyến.");
+      await refresh();
     } catch (e: unknown) {
-      alert(e instanceof Error ? e.message : "Không thể phát hành chuyến xe");
+      setError(e instanceof Error ? e.message : "Không thể phát hành chuyến xe.");
     } finally {
       setBusy(false);
     }
@@ -54,8 +57,9 @@ export function TripActions({ trip }: { trip: Trip }) {
     setError(null);
     try {
       await tripsApi.changeSaleStatus(trip.id, newSaleStatus);
-      refresh();
       setSaleDialog(false);
+      toast.success("Đã cập nhật trạng thái bán vé.");
+      await refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Không thể đổi trạng thái bán vé");
     } finally {
@@ -68,8 +72,9 @@ export function TripActions({ trip }: { trip: Trip }) {
     setError(null);
     try {
       await tripsApi.changeEstimate(trip.id, estDep || null, estArr || null);
-      refresh();
       setEstimateDialog(false);
+      toast.success("Đã cập nhật giờ ước tính.");
+      await refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Không thể cập nhật giờ ước tính");
     } finally {
@@ -86,8 +91,9 @@ export function TripActions({ trip }: { trip: Trip }) {
     setError(null);
     try {
       await tripsApi.cancel(trip.id, cancelReason.trim());
-      refresh();
       setCancelDialog(false);
+      toast.success("Đã hủy chuyến.");
+      await refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Không thể hủy chuyến xe");
     } finally {
@@ -103,7 +109,15 @@ export function TripActions({ trip }: { trip: Trip }) {
     <>
       <div className="flex flex-wrap items-center gap-2">
         {trip.status === "DRAFT" && (
-          <Button variant="default" size="sm" disabled={busy} onClick={handlePublish}>
+          <Button
+            variant="default"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              setPublishDialog(true);
+            }}
+          >
             <Send size={14} className="mr-1.5" />
             Phát hành chuyến
           </Button>
@@ -178,9 +192,32 @@ export function TripActions({ trip }: { trip: Trip }) {
         )}
       </div>
 
-      {/* Dialog Đổi trạng thái bán vé */}
+      {publishDialog && (
+        <Dialog open onOpenChange={(open) => !open && !busy && setPublishDialog(false)}>
+          <DialogContent className="admin-portal">
+            <DialogHeader>
+              <DialogTitle>Phát hành chuyến xe?</DialogTitle>
+              <DialogDescription>Chuyến {trip.code} sẽ được công bố để điều hành.</DialogDescription>
+            </DialogHeader>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" disabled={busy} onClick={() => setPublishDialog(false)}>
+                Hủy
+              </Button>
+              <Button disabled={busy} onClick={handlePublish}>
+                {busy ? "Đang phát hành…" : "Xác nhận phát hành"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {saleDialog && (
-        <Dialog open onOpenChange={(open) => !open && setSaleDialog(false)}>
+        <Dialog open onOpenChange={(open) => !open && !busy && setSaleDialog(false)}>
           <DialogContent className="admin-portal">
             <DialogHeader>
               <DialogTitle>Trạng thái mở bán vé</DialogTitle>
@@ -222,7 +259,7 @@ export function TripActions({ trip }: { trip: Trip }) {
 
       {/* Dialog Cập nhật giờ ước tính */}
       {estimateDialog && (
-        <Dialog open onOpenChange={(open) => !open && setEstimateDialog(false)}>
+        <Dialog open onOpenChange={(open) => !open && !busy && setEstimateDialog(false)}>
           <DialogContent className="admin-portal">
             <DialogHeader>
               <DialogTitle>Cập nhật giờ ước tính</DialogTitle>
@@ -271,12 +308,12 @@ export function TripActions({ trip }: { trip: Trip }) {
 
       {/* Dialog Hủy chuyến */}
       {cancelDialog && (
-        <Dialog open onOpenChange={(open) => !open && setCancelDialog(false)}>
+        <Dialog open onOpenChange={(open) => !open && !busy && setCancelDialog(false)}>
           <DialogContent className="admin-portal">
             <DialogHeader>
               <DialogTitle>Xác nhận hủy chuyến xe</DialogTitle>
               <DialogDescription>
-                Chuyến xe #{trip.id} ({trip.code}) sẽ chuyển sang trạng thái CANCELLED. Thao tác này không thể hoàn tác.
+                Chuyến xe #{trip.id} ({trip.code}) sẽ chuyển sang trạng thái Đã hủy. Thao tác này không thể hoàn tác.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">

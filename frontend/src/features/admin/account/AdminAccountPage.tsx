@@ -17,12 +17,12 @@ export default function AdminAccountPage() {
   });
 
   return (
-    <section aria-labelledby="admin-account-heading" aria-busy={profile.isFetching}>
+    <section className={styles.page} aria-labelledby="admin-account-heading" aria-busy={profile.isFetching}>
       <PageHeading
         className={`admin-page-heading ${styles.heading}`}
         titleId="admin-account-heading"
         title="Thông tin tài khoản"
-        description="Xem thông tin tài khoản quản trị đang đăng nhập."
+        description="Hồ sơ và thông tin liên hệ của quản trị viên."
         actions={
           <Button variant="outline" disabled={profile.isFetching} onClick={() => void profile.refetch()}>
             <RefreshCw size={16} className={profile.isFetching ? "animate-spin" : undefined} />

@@ -1,3 +1,5 @@
+import { normalize } from "@/lib/text";
+import { entityId } from "./entity-id";
 import { enumLabels } from "../constants/enum-labels";
 import { readField } from "./read-field";
 import type { EntityListState } from "../types/entity-list-state";
@@ -9,20 +11,19 @@ export function selectEntityRows<T extends TransportEntity>(
   state: EntityListState,
   resolveText: (field: string, value: unknown) => string
 ) {
-  const search = state.q.toLocaleLowerCase("vi");
+  const search = normalize(state.q.trim());
   const filtered = records.filter(
     (row) =>
       (!state.status || readField(row, "status") === state.status) &&
-      columns.some((field) => {
-        const value = readField(row, field);
-        return `${resolveText(field, value)} ${enumLabels[String(value)] ?? ""}`
-          .toLocaleLowerCase("vi")
-          .includes(search);
-      })
+      (String(entityId(row)) === search.replace(/^#/, "") ||
+        columns.some((field) => {
+          const value = readField(row, field);
+          return normalize(`${resolveText(field, value)} ${enumLabels[String(value)] ?? ""}`).includes(search);
+        }))
   );
   const sorted = [...filtered].sort((a, b) => {
-    const av = readField(a, state.sortKey);
-    const bv = readField(b, state.sortKey);
+    const av = state.sortKey === "id" ? entityId(a) : readField(a, state.sortKey);
+    const bv = state.sortKey === "id" ? entityId(b) : readField(b, state.sortKey);
     const result =
       typeof av === "number" && typeof bv === "number"
         ? av - bv

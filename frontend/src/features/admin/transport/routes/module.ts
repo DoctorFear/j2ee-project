@@ -19,7 +19,7 @@ export const routesModule: ModuleConfig<"routes"> = {
   title: transportTitles["routes"],
   singular: "tuyến",
   description: "Quản lý tuyến đường, phiên bản khai thác và giá cơ bản.",
-  columns: ["code", "name", "versionNo", "basePrice", "status"],
+  columns: ["name", "code", "versionNo", "basePrice", "status"],
   fields,
   updateFields: [...fields, select("status", active)],
   schema: routeSchema,

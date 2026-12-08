@@ -13,6 +13,7 @@ export interface Trip {
   ticketPrice: number;
   capacitySnapshot: number | null;
   hasAssignments?: boolean;
+  dispatchReady?: boolean;
   bookedSeats?: number | null;
   status: "DRAFT" | "SCHEDULED" | "RUNNING" | "COMPLETED" | "CANCELLED";
   saleStatus: "NOT_OPEN" | "OPEN" | "PAUSED" | "CLOSED";

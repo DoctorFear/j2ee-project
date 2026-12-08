@@ -10,13 +10,14 @@ import { ArrowRight, Bus, CalendarDays, CircleDollarSign, MapPin, Plus, RefreshC
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/AsyncState";
 import { DataTable } from "@/components/shared/DataTable";
-import { useAuthStore } from "@/features/auth";
+import { AdminField } from "@/components/shared/AdminField";
+import { NativeSelect } from "@/components/ui/native-select";
+import { StatusBadge } from "../transport/shared/components/StatusBadge";
 import { EntityValue } from "@/features/admin/transport/shared/components/EntityValue";
 import { formatMoney } from "@/features/admin/transport/shared/format/format-money";
 import { RecentStatistics } from "@/features/admin/dashboard/RecentStatistics";
 
 export default function DashboardPage() {
-  const user = useAuthStore((state) => state.user);
   const {
     trips,
     vehicles,
@@ -28,6 +29,10 @@ export default function DashboardPage() {
     aggregate,
     statuses,
     futureTrips,
+    needsAttention,
+    tripsInRange,
+    days,
+    setDays,
     lastSync,
     refresh,
   } = useDashboard();
@@ -35,27 +40,36 @@ export default function DashboardPage() {
     <>
       <PageHeading
         className="admin-page-heading"
-        title={"Tổng quan vận hành"}
-        description={<>Xin chào {user?.fullName || "quản trị viên"}, cùng theo dõi hoạt động vận tải hôm nay.</>}
-        eyebrow={<div className="mb-1 text-xs font-medium text-primary">TRUNG TÂM ĐIỀU HÀNH</div>}
+        title="Tổng quan vận hành"
+        description="Theo dõi lịch khởi hành, đội xe và doanh thu vận tải."
         actions={
-          <Button variant="outline" disabled={fetching} onClick={() => void refresh()}>
-            <RefreshCw size={15} className={fetching ? "animate-spin" : ""} />
-            Làm mới dữ liệu
-          </Button>
+          <div className="flex flex-wrap items-end gap-2">
+            <AdminField id="overview-period" label="Ngày khởi hành">
+              <NativeSelect id="overview-period" value={days} onChange={(event) => setDays(Number(event.target.value))}>
+                <option value={0}>Toàn bộ thời gian</option>
+                <option value={1}>Hôm nay</option>
+                <option value={7}>7 ngày gần đây</option>
+                <option value={30}>30 ngày gần đây</option>
+              </NativeSelect>
+            </AdminField>
+            <Button variant="outline" disabled={fetching} onClick={() => void refresh()}>
+              <RefreshCw size={15} className={fetching ? "motion-safe:animate-spin" : ""} />
+              Làm mới dữ liệu
+            </Button>
+          </div>
         }
       />
       <div className="admin-stat-grid">
         <StatCard
           label="Tổng số chuyến"
-          value={trips.isSuccess ? String(trips.data.length) : "—"}
+          value={trips.isSuccess ? tripsInRange.length.toLocaleString("vi-VN") : "—"}
           detail={
             trips.isSuccess
-              ? `${trips.data.filter((t) => t.status === "RUNNING").length} chuyến đang chạy`
+              ? `${tripsInRange.filter((t) => t.status === "RUNNING").length} chuyến đang chạy`
               : "Chưa có dữ liệu chuyến"
           }
           icon={<CalendarDays size={18} />}
-          color="bg-orange-500/10 text-orange-600"
+          color="bg-accent text-accent-foreground"
         />
         <StatCard
           label="Phương tiện hoạt động"
@@ -64,7 +78,7 @@ export default function DashboardPage() {
             vehicles.isSuccess ? `Trong tổng số ${vehicles.data.length} phương tiện` : "Chưa có dữ liệu phương tiện"
           }
           icon={<Bus size={18} />}
-          color="bg-blue-500/10 text-blue-600"
+          color="bg-muted text-muted-foreground"
         />
         <StatCard
           label="Đội ngũ tài xế"
@@ -75,7 +89,7 @@ export default function DashboardPage() {
               : "Chưa có dữ liệu tài xế"
           }
           icon={<Users size={18} />}
-          color="bg-emerald-500/10 text-emerald-600"
+          color="bg-muted text-muted-foreground"
         />
         <StatCard
           label="Tiền thu sau hoàn"
@@ -86,7 +100,7 @@ export default function DashboardPage() {
               : "Chưa có dữ liệu đối soát"
           }
           icon={<CircleDollarSign size={18} />}
-          color="bg-violet-500/10 text-violet-600"
+          color="bg-muted text-muted-foreground"
         />
       </div>
       {queries.some((query) => query.isError) && (
@@ -106,65 +120,40 @@ export default function DashboardPage() {
           )}
         </div>
       )}
-      <div className="admin-chart-grid">
-        <section className="admin-panel">
+      {needsAttention.length > 0 && (
+        <section className="admin-panel mb-5" aria-labelledby="dashboard-attention">
           <div className="admin-panel-heading">
             <div>
-              <h2>Thu & hoàn theo ngày khởi hành</h2>
-              <p>Thống kê hiện tại của chuyến · tối đa 14 ngày có dữ liệu</p>
+              <h2 id="dashboard-attention">Cần xử lý trước khi điều hành</h2>
+              <p>
+                {needsAttention.length.toLocaleString("vi-VN")} chuyến đã công bố chưa đủ điều kiện theo dữ liệu
+                Transport
+              </p>
             </div>
-            <Link to="/admin/trip-statistics" className="text-xs font-medium text-primary">
-              Chi tiết <ArrowRight size={13} />
-            </Link>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/admin/trips?status=SCHEDULED">Xem lịch chuyến</Link>
+            </Button>
           </div>
-          <div className="admin-chart-body">
-            {trips.isPending || statistics.isPending ? (
-              <LoadingState />
-            ) : trips.isError || statistics.isError ? (
-              <EmptyState message="Chưa tải được biểu đồ" detail="Thử tải lại dữ liệu thống kê và chuyến xe." />
-            ) : !aggregate.days.length ? (
-              <EmptyState
-                message="Chưa có thống kê theo chuyến"
-                detail="Biểu đồ sẽ xuất hiện khi có dữ liệu đối soát."
-              />
-            ) : (
-              <RevenueChart days={aggregate.days} />
-            )}
-          </div>
-          <div className="flex justify-center gap-5 border-t py-3 text-xs text-muted-foreground">
-            <span>
-              <i className="mr-2 inline-block h-2 w-2 rounded-sm bg-[#ef7647]" />
-              Tiền đã thu
-            </span>
-            <span>
-              <i className="mr-2 inline-block h-2 w-2 rounded-sm bg-[#90b5ac]" />
-              Tiền hoàn
-            </span>
-          </div>
+          <ul className="m-0 list-none divide-y border-t p-0">
+            {needsAttention.slice(0, 5).map((trip) => (
+              <li key={trip.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                <Link className="admin-record-link" to={`/admin/trips/${trip.id}`}>
+                  {trip.code}
+                  <small className="admin-record-meta">
+                    <EntityValue field="departureAt" value={trip.estimatedDepartureAt ?? trip.departureAt} />
+                  </small>
+                </Link>
+                <StatusBadge value="Kiểm tra xe và tổ lái" tone="warning" />
+              </li>
+            ))}
+          </ul>
         </section>
-        <section className="admin-panel">
-          <div className="admin-panel-heading">
-            <div>
-              <h2>Trạng thái chuyến xe</h2>
-              <p>Phân bố trên toàn bộ lịch chuyến</p>
-            </div>
-          </div>
-          <div className="admin-chart-body">
-            {trips.isPending ? (
-              <LoadingState />
-            ) : trips.isError || !statuses.length ? (
-              <EmptyState message="Chưa có dữ liệu trạng thái" detail="Thêm lịch chuyến để theo dõi vận hành." />
-            ) : (
-              <TripStatusChart groups={statuses} total={trips.data.length} />
-            )}
-          </div>
-        </section>
-      </div>
+      )}
       <section className="admin-panel mb-6">
         <div className="admin-panel-heading">
           <div>
             <h2>Lịch khởi hành sắp tới</h2>
-            <p>Các chuyến có giờ khởi hành trong tương lai, chưa hoàn thành hoặc hủy</p>
+            <p>Các chuyến đã công bố có giờ khởi hành trong tương lai</p>
           </div>
           <Button variant="outline" size="sm" asChild>
             <Link to="/admin/trips">
@@ -218,13 +207,67 @@ export default function DashboardPage() {
           />
         )}
       </section>
+      <div className="admin-chart-grid">
+        <section className="admin-panel">
+          <div className="admin-panel-heading">
+            <div>
+              <h2>Thu & hoàn theo ngày khởi hành</h2>
+              <p>Thống kê hiện tại của chuyến · tối đa 14 ngày có dữ liệu</p>
+            </div>
+            <Link to="/admin/trip-statistics" className="text-xs font-medium text-primary">
+              Chi tiết <ArrowRight size={13} />
+            </Link>
+          </div>
+          <div className="admin-chart-body">
+            {trips.isPending || statistics.isPending ? (
+              <LoadingState />
+            ) : trips.isError || statistics.isError ? (
+              <EmptyState message="Chưa tải được biểu đồ" detail="Thử tải lại dữ liệu thống kê và chuyến xe." />
+            ) : !aggregate.days.length ? (
+              <EmptyState
+                message="Chưa có thống kê theo chuyến"
+                detail="Biểu đồ sẽ xuất hiện khi có dữ liệu đối soát."
+              />
+            ) : (
+              <RevenueChart days={aggregate.days} />
+            )}
+          </div>
+          <div className="flex justify-center gap-5 border-t py-3 text-xs text-muted-foreground">
+            <span>
+              <i className="mr-2 inline-block h-2 w-2 rounded-sm bg-(--chart-collected)" />
+              Tiền đã thu
+            </span>
+            <span>
+              <i className="mr-2 inline-block h-2 w-2 rounded-sm bg-(--chart-refunded)" />
+              Tiền hoàn
+            </span>
+          </div>
+        </section>
+        <section className="admin-panel">
+          <div className="admin-panel-heading">
+            <div>
+              <h2>Trạng thái chuyến xe</h2>
+              <p>Theo khoảng ngày khởi hành đã chọn</p>
+            </div>
+          </div>
+          <div className="admin-chart-body">
+            {trips.isPending ? (
+              <LoadingState />
+            ) : trips.isError || !statuses.length ? (
+              <EmptyState message="Chưa có dữ liệu trạng thái" detail="Thêm lịch chuyến để theo dõi vận hành." />
+            ) : (
+              <TripStatusChart groups={statuses} total={tripsInRange.length} />
+            )}
+          </div>
+        </section>
+      </div>
       <RecentStatistics />
       <div className="grid gap-4 sm:grid-cols-3">
         {[
           {
             to: "routes",
             title: "Mạng lưới tuyến",
-            detail: routes.isSuccess ? `${routes.data.length} tuyến vận tải` : "Quản lý tuyến đường",
+            detail: routes.isSuccess ? `${routes.data.length} tuyến vận tải` : "Danh sách tuyến",
             icon: <MapPin size={18} />,
           },
           {
@@ -255,7 +298,6 @@ export default function DashboardPage() {
         ))}
       </div>
       <div className="mt-6 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-        <span>FUTA Transport · Hệ thống quản trị vận tải</span>
         <span>
           {queries.every((q) => q.isSuccess) && Number.isFinite(lastSync)
             ? `Tải dữ liệu lúc ${new Date(lastSync).toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`

@@ -708,6 +708,28 @@ class TripApiTests {
     }
 
     @Test
+    void managementPageSortsByIdBeforePagination() throws Exception {
+        String body = tripBody(route.getId(), vehicle.getId());
+        Long firstId = idFromLocation(createTrip(body.replace("2026-10-23", "2026-10-24")));
+        Long secondId = idFromLocation(createTrip(body.replace(TRIP_CODE, TRIP_CODE + "-SECOND")));
+
+        mvc.perform(get("/trips/management/page").param("sort", "id").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.rows[0].id").value(firstId.intValue()));
+
+        mvc.perform(get("/trips/management/page").param("sort", "id").param("size", "1")
+                        .param("descending", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].id").value(secondId.intValue()));
+
+        mvc.perform(get("/trips/management/page").param("sort", "id").param("size", "1")
+                        .param("descending", "true").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].id").value(firstId.intValue()));
+    }
+
+    @Test
     void findAllSupportsFiltersAndPagination() throws Exception {
         createTrip();
 

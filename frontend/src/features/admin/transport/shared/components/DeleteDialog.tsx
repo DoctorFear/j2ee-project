@@ -9,11 +9,13 @@ import type { ModuleConfig } from "@/features/admin/transport/shared/types/modul
 export function DeleteDialog({
   config,
   entity,
+  recordLabel,
   onClose,
   onDeleted,
 }: {
   config: ModuleConfig;
   entity: TransportEntity;
+  recordLabel?: string;
   onClose: () => void;
   onDeleted: () => void;
 }) {
@@ -29,12 +31,9 @@ export function DeleteDialog({
         <DialogHeader>
           <DialogTitle>Xóa {config.singular}?</DialogTitle>
           <DialogDescription>
-            Bạn đang xóa “{entityLabel(entity)}” (#{entityId(entity)}). Thao tác này không thể hoàn tác.
+            Bạn đang xóa “{recordLabel ?? entityLabel(entity)}” (#{entityId(entity)}). Thao tác này không thể hoàn tác.
           </DialogDescription>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          Các dữ liệu đang tham chiếu có thể ngăn việc xóa. Máy chủ sẽ kiểm tra ràng buộc trước khi thực hiện.
-        </p>
         {remove.error && (
           <p role="alert" className="text-sm text-destructive">
             {remove.error.message}

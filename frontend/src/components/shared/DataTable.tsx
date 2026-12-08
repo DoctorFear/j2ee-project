@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/AsyncState";
@@ -10,6 +10,7 @@ export interface Column<T> {
   label: string;
   sortable?: boolean;
   nowrap?: boolean;
+  align?: "right";
   render: (row: T) => ReactNode;
 }
 export function DataTable<T>({
@@ -21,6 +22,7 @@ export function DataTable<T>({
   sort,
   onSort,
   caption,
+  emptyDetail,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -30,34 +32,52 @@ export function DataTable<T>({
   sort?: { key: string; desc: boolean };
   onSort?: (key: string) => void;
   caption: string;
+  emptyDetail?: string;
 }) {
-  if (!rows.length) return <EmptyState />;
+  const [localIdSort, setLocalIdSort] = useState<{ key: "id"; desc: boolean }>();
+  if (!rows.length) return <EmptyState detail={emptyDetail} />;
+  const activeSort = onSort ? sort : localIdSort;
+  const displayedRows =
+    idLabel && !onSort && localIdSort
+      ? [...rows].sort((a, b) => {
+          const order = String(rowKey(a)).localeCompare(String(rowKey(b)), "vi", { numeric: true });
+          return localIdSort.desc ? -order : order;
+        })
+      : rows;
   const visibleColumns: Column<T>[] = idLabel
     ? [
-        { key: "record-id", label: idLabel, sortable: false, nowrap: true, render: (row) => `#${rowKey(row)}` },
+        {
+          key: "id",
+          label: idLabel,
+          nowrap: true,
+          render: (row) => <span className="text-xs tabular-nums text-muted-foreground">#{rowKey(row)}</span>,
+        },
         ...columns,
       ]
     : columns;
   return (
-    <Table>
+    <Table className="admin-data-table">
       <caption className="sr-only">{caption}</caption>
       <TableHeader>
         <TableRow className="bg-muted/60 hover:bg-muted/60">
           {visibleColumns.map((col) => (
             <TableHead
               key={col.key}
-              aria-sort={sort?.key === col.key ? (sort.desc ? "descending" : "ascending") : undefined}
-              className="h-11 whitespace-nowrap px-2 text-xs font-medium text-muted-foreground 2xl:px-3"
+              aria-sort={activeSort?.key === col.key ? (activeSort.desc ? "descending" : "ascending") : undefined}
+              className={`h-11 whitespace-normal px-3 py-2 text-xs font-semibold text-muted-foreground ${col.align === "right" ? "text-right" : ""}`}
             >
-              {onSort && col.sortable !== false ? (
+              {(onSort && col.sortable !== false) || (idLabel && col.key === "id") ? (
                 <button
                   type="button"
-                  onClick={() => onSort(col.key)}
-                  className="inline-flex items-center gap-1.5 border-0 bg-transparent p-0 font-medium text-inherit"
+                  onClick={() => {
+                    if (onSort) onSort(col.key);
+                    else setLocalIdSort((current) => ({ key: "id", desc: current?.desc === false }));
+                  }}
+                  className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-start text-inherit"
                 >
                   {col.label}
-                  {sort?.key === col.key ? (
-                    sort.desc ? (
+                  {activeSort?.key === col.key ? (
+                    activeSort.desc ? (
                       <ArrowDown size={12} />
                     ) : (
                       <ArrowUp size={12} />
@@ -75,11 +95,16 @@ export function DataTable<T>({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => (
+        {displayedRows.map((row) => (
           <TableRow key={rowKey(row)}>
             {visibleColumns.map((col) => (
-              <TableCell key={col.key} className="px-2 py-3 text-sm 2xl:px-3">
-                <div className={col.nowrap ? "whitespace-nowrap" : "max-w-72 whitespace-normal break-words"}>
+              <TableCell
+                key={col.key}
+                className={`px-3 py-3 text-sm ${col.align === "right" ? "text-right tabular-nums" : ""}`}
+              >
+                <div
+                  className={col.nowrap ? "whitespace-nowrap" : "max-w-80 whitespace-normal [overflow-wrap:anywhere]"}
+                >
                   {col.render(row)}
                 </div>
               </TableCell>
@@ -101,37 +126,43 @@ export function TablePagination({
   total,
   onPage,
   onPageSize,
+  unit = "bản ghi",
 }: {
   page: number;
   pageSize: number;
   total: number;
   onPage: (page: number) => void;
   onPageSize: (size: number) => void;
+  unit?: string;
 }) {
+  const id = useId();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4 text-xs text-muted-foreground">
-      <span>
-        {total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)}` : "0"} / {total} bản ghi
+    <nav aria-label="Phân trang" className="admin-pagination">
+      <span className="admin-pagination-summary">
+        {total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)}` : "0"} /{" "}
+        {total.toLocaleString("vi-VN")} {unit}
       </span>
-      <div className="flex flex-wrap items-end gap-2">
-        <AdminField id="page-size" label="Số dòng">
-          <NativeSelect id="page-size" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
-            {[10, 25, 50].map((size) => (
-              <option key={size}>{size}</option>
-            ))}
-          </NativeSelect>
-        </AdminField>
+      <AdminField id={id} label="Số dòng" className="admin-pagination-size">
+        <NativeSelect id={id} size="sm" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
+          {[10, 25, 50].map((size) => (
+            <option key={size}>{size}</option>
+          ))}
+        </NativeSelect>
+      </AdminField>
+      <div className="admin-pagination-navigation">
         <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          <ChevronLeft size={14} aria-hidden="true" />
           Trước
         </Button>
-        <span className="pb-2">
+        <span aria-live="polite" className="tabular-nums">
           {page} / {pages}
         </span>
         <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>
           Sau
+          <ChevronRight size={14} aria-hidden="true" />
         </Button>
       </div>
-    </div>
+    </nav>
   );
 }

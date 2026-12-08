@@ -1,5 +1,4 @@
 import { tripStatisticsApi } from "@/features/admin/transport/trip-statistics/api";
-import { tripsApi } from "@/features/admin/transport/trips/api";
 // Hiển thị snapshot thống kê có thời gian cập nhật mới nhất.
 import { Link } from "react-router-dom";
 import { DataTable } from "@/components/shared/DataTable";
@@ -42,20 +41,27 @@ export function RecentStatistics() {
           caption="Thống kê cập nhật gần đây"
           rows={records}
           rowKey={(s) => s.tripId}
+          idLabel="ID chuyến"
           columns={[
             {
               key: "tripId",
               label: "Chuyến xe",
-              render: (s) => <EntityValue field="tripId" value={s.tripId} relation={tripsApi} />,
+              render: (s) => (
+                <Link className="admin-record-link" to={`/admin/trips/${s.tripId}`}>
+                  {s.tripCode}
+                </Link>
+              ),
             },
-            { key: "validTicketCount", label: "Vé hợp lệ", render: (s) => s.validTicketCount },
+            { key: "validTicketCount", align: "right", label: "Vé hợp lệ", render: (s) => s.validTicketCount },
             {
               key: "collectedAmount",
+              align: "right",
               label: "Tiền đã thu",
               render: (s) => <EntityValue field="collectedAmount" value={s.collectedAmount} />,
             },
             {
               key: "refundedAmount",
+              align: "right",
               label: "Tiền hoàn",
               render: (s) => <EntityValue field="refundedAmount" value={s.refundedAmount} />,
             },

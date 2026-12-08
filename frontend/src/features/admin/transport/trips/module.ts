@@ -25,7 +25,7 @@ export const tripsModule: ModuleConfig<"trips"> = {
   title: transportTitles["trips"],
   singular: "chuyến xe",
   description: "Lập lịch vận hành, chọn tuyến đường và phương tiện cho chuyến.",
-  columns: ["code", "routeId", "vehicleId", "departureAt", "ticketPrice", "bookedSeats", "status", "saleStatus"],
+  columns: ["routeId", "code", "departureAt", "vehicleId", "ticketPrice", "bookedSeats", "status", "saleStatus"],
   fields,
   CreateFormExtension: TripCreateSuggestions,
   RelationOptions: TripRelationOptions,

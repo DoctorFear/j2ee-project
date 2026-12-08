@@ -111,6 +111,7 @@ export function TripManifestPanel({ tripId, code }: { tripId: number; code: stri
                 rowKey={(passenger) => passenger.ticketCode}
                 caption="Hành khách có vé đã thanh toán"
                 columns={[
+                  { key: "ticketCode", label: "Mã vé", render: (passenger) => passenger.ticketCode },
                   { key: "seatCode", label: "Ghế", render: (passenger) => passenger.seatCode },
                   { key: "customerName", label: "Tên liên hệ", render: (passenger) => passenger.customerName },
                   {
@@ -118,7 +119,6 @@ export function TripManifestPanel({ tripId, code }: { tripId: number; code: stri
                     label: "Số điện thoại",
                     render: (passenger) => passenger.customerPhone || "—",
                   },
-                  { key: "ticketCode", label: "Mã vé", render: (passenger) => passenger.ticketCode },
                   {
                     key: "boarded",
                     label: "Lên xe",

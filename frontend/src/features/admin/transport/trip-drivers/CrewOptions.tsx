@@ -3,12 +3,13 @@ import { entityLabelWithId } from "../shared/model/entity-label";
 import { useWatch, type Control } from "react-hook-form";
 import type { FormValues } from "../shared/types/form";
 import type { EntityApi } from "../shared/types/entity-api";
-import { useSchedules, overlaps } from "../shared/hooks/useSchedules";
+import { overlaps } from "../shared/hooks/useSchedules";
 import { useEntityList } from "../shared/hooks/useEntityList";
 import { driversApi } from "../drivers/api";
 import { tripDriversApi } from "./api";
+import { tripsApi } from "../trips/api";
 export function CrewOptions({ api, control }: { api: EntityApi; control: Control<FormValues> }) {
-  const trips = useSchedules();
+  const trips = useEntityList(tripsApi);
   const selected = useWatch({ control, name: "tripId" });
   const forDrivers = api.resource === "drivers";
   const drivers = useEntityList(driversApi, { enabled: forDrivers });

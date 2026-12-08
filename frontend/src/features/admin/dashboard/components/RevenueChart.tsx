@@ -23,6 +23,7 @@ export function RevenueChart({ days }: { days: ReturnType<typeof aggregateStatis
           />
           <Tooltip
             contentStyle={{
+              color: "var(--foreground)",
               background: "var(--card)",
               border: "1px solid var(--border)",
               borderRadius: 8,
@@ -33,7 +34,7 @@ export function RevenueChart({ days }: { days: ReturnType<typeof aggregateStatis
             isAnimationActive={false}
             name="Tiền đã thu"
             dataKey="collected"
-            fill="#ef7647"
+            fill="var(--chart-collected)"
             radius={[4, 4, 0, 0]}
             maxBarSize={35}
           />
@@ -41,7 +42,7 @@ export function RevenueChart({ days }: { days: ReturnType<typeof aggregateStatis
             isAnimationActive={false}
             name="Tiền hoàn"
             dataKey="refunded"
-            fill="#90b5ac"
+            fill="var(--chart-refunded)"
             radius={[4, 4, 0, 0]}
             maxBarSize={35}
           />

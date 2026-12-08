@@ -1,12 +1,13 @@
 import { useSearchParams } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { Trip } from "../../trips/types";
 import { apiClient } from "@/api/client";
-import { vietnamLocalDateTime } from "@/lib/useClock";
+import { useClock } from "@/lib/useClock";
+import { licenseExpiryStatus } from "../../drivers/license-expiry";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEntityList } from "./useEntityList";
 import { entityListOptions } from "../queries/list-options";
-import { entityLabel } from "../model/entity-label";
+import { entityLabelWithId } from "../model/entity-label";
 import { entityId } from "../model/entity-id";
 import { fieldRelation } from "../model/field-relation";
 import { readEntityListState } from "../model/read-list-state";
@@ -56,28 +57,17 @@ export function useEntityListPage(config: ModuleConfig) {
     const source = fieldRelation(config, field);
     const index = source ? sources.indexOf(source) : -1;
     const entity = index >= 0 ? relations[index]?.data?.find((record) => entityId(record) === value) : undefined;
-    return entity ? entityLabel(entity) : String(value ?? "");
+    return entity ? entityLabelWithId(entity) : String(value ?? "");
   };
-  const [now] = useState(() => new Date());
-  const today = vietnamLocalDateTime(now).slice(0, 10);
-  const inThirtyDays = vietnamLocalDateTime(new Date(now.getTime() + 30 * 86400000)).slice(0, 10);
+  const now = useClock();
+  const expiry = params.get("expiry");
+  const type = params.get("type");
   const records = (all.data ?? []).filter((row) => {
-    if (config.resource === "trip-drivers" && "driverId" in row) {
-      return (
-        (!params.get("driverId") || row.driverId === Number(params.get("driverId"))) &&
-        (!params.get("tripId") || row.tripId === Number(params.get("tripId")))
-      );
+    if (config.resource === "drivers" && "licenseExpiryOn" in row && expiry) {
+      return licenseExpiryStatus(row.licenseExpiryOn, now) === expiry;
     }
-    if (config.resource === "drivers" && "licenseExpiryOn" in row) {
-      const expiry = row.licenseExpiryOn;
-      switch (params.get("expiry")) {
-        case "expired":
-          return !!expiry && expiry < today;
-        case "soon":
-          return !!expiry && expiry >= today && expiry <= inThirtyDays;
-        case "unknown":
-          return !expiry;
-      }
+    if ((config.resource === "stations" || config.resource === "vehicles") && "type" in row && type) {
+      return row.type === type;
     }
     return true;
   });

@@ -5,7 +5,9 @@ import { vehicleSchema, vehicleUpdateSchema } from "./schema";
 import { vehiclesApi } from "./api";
 import { txt, num, select } from "../shared/forms/fields";
 
-const fields = [txt("licensePlate"), select("type", ["SEAT", "BERTH", "LIMOUSINE"]), num("capacity")];
+export const vehiclesTypes = ["SEAT", "BERTH", "LIMOUSINE"];
+
+const fields = [txt("licensePlate"), select("type", vehiclesTypes), num("capacity")];
 
 export const vehiclesModule: ModuleConfig<"vehicles"> = {
   CreateFormExtension: StatusImpact,

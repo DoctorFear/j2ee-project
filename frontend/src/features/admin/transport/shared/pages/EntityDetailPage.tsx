@@ -1,4 +1,5 @@
 import { PageHeading } from "@/components/shared/PageHeading";
+import { useToast } from "@/components/shared/toast/toast-context";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
@@ -29,7 +30,7 @@ export function EntityDetailPage({
   const navigate = useNavigate();
   const [edit, setEdit] = useState(false);
   const [remove, setRemove] = useState(false);
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
   if (!Number.isSafeInteger(id) || id <= 0) return <ErrorState error={new Error("Mã bản ghi không hợp lệ.")} />;
   if (query.isPending) return <LoadingState />;
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
@@ -80,24 +81,21 @@ export function EntityDetailPage({
           </div>
         }
       />
-      {notice && (
-        <p role="status" className="mb-4 text-emerald-600">
-          {notice}
-        </p>
-      )}
       <section className="admin-panel">
         <div className="admin-panel-heading">
           <h2>Thông tin chi tiết</h2>
         </div>
-        <dl className="m-0 grid grid-cols-1 gap-x-8 px-6 pb-6 sm:grid-cols-2">
-          {Object.entries(entity).map(([key, value]) => (
-            <div key={key} className="border-t py-4">
-              <dt className="mb-1 text-xs text-muted-foreground">{labels[key] ?? key}</dt>
-              <dd className="m-0 text-sm font-medium [overflow-wrap:anywhere]">
-                <EntityValue field={key} value={value} relation={fieldRelation(config, key)} />
-              </dd>
-            </div>
-          ))}
+        <dl className="admin-detail-grid">
+          {Object.entries(entity)
+            .filter(([key]) => key in labels && !["revisionToken", "id"].includes(key))
+            .map(([key, value]) => (
+              <div key={key} className="border-t py-4">
+                <dt className="mb-1 text-xs text-muted-foreground">{labels[key] ?? key}</dt>
+                <dd className="m-0 text-sm font-medium [overflow-wrap:anywhere]">
+                  <EntityValue field={key} value={value} relation={fieldRelation(config, key)} />
+                </dd>
+              </div>
+            ))}
         </dl>
       </section>
       {children?.(id, entity)}
@@ -108,7 +106,7 @@ export function EntityDetailPage({
           onClose={() => setEdit(false)}
           onSaved={() => {
             setEdit(false);
-            setNotice("Đã cập nhật dữ liệu.");
+            toast.success("Đã cập nhật dữ liệu.");
           }}
         />
       )}
@@ -117,7 +115,10 @@ export function EntityDetailPage({
           config={config}
           entity={entity}
           onClose={() => setRemove(false)}
-          onDeleted={() => navigate(`/admin/${config.resource}`)}
+          onDeleted={() => {
+            toast.success("Đã xóa dữ liệu.");
+            navigate(`/admin/${config.resource}`);
+          }}
         />
       )}
     </>

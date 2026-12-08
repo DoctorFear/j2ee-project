@@ -9,8 +9,12 @@ const schema = z
   .object({
     fromStationId: id,
     toStationId: id,
-    distanceKm: z.number().positive().max(99999999.99).multipleOf(0.01),
-    durationMinutes: int.positive(),
+    distanceKm: z
+      .number({ error: "Vui lòng nhập khoảng cách" })
+      .positive("Khoảng cách phải lớn hơn 0")
+      .max(99999999.99, "Khoảng cách vượt giới hạn")
+      .multipleOf(0.01, "Nhập tối đa hai chữ số thập phân"),
+    durationMinutes: int.positive("Thời gian phải lớn hơn 0"),
   })
   .refine((v) => v.fromStationId !== v.toStationId, { path: ["toStationId"], message: "Hai trạm phải khác nhau." });
 export const segmentsModule: ModuleConfig<"segments"> = {

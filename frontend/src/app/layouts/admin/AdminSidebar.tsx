@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   BarChart3,
@@ -51,12 +51,27 @@ export function AdminSidebar() {
   const user = useAuthStore((state) => state.user);
   const logoutClient = useAuthStore((state) => state.logoutClient);
   const collapsed = useAdminUiStore((state) => state.collapsed);
+  const mobile = useAdminUiStore((state) => state.mobile);
+  const sidebar = useRef<HTMLElement>(null);
   const closeMobile = useAdminUiStore((state) => state.closeMobile);
   const [loggingOut, setLoggingOut] = useState(false);
   const navigate = useNavigate();
+  useEffect(() => {
+    if (!mobile) return;
+    const previous = document.activeElement;
+    sidebar.current?.querySelector<HTMLElement>(".admin-mobile-close")?.focus();
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMobile();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => {
+      window.removeEventListener("keydown", onEscape);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [mobile, closeMobile]);
   const hidden = collapsed ? "hidden" : "";
   return (
-    <aside className="admin-sidebar" aria-label="Điều hướng quản trị">
+    <aside ref={sidebar} className="admin-sidebar" aria-label="Điều hướng quản trị">
       <Link to="/admin" onClick={closeMobile} className="admin-brand">
         <span className="admin-brand-icon">
           <BusFront size={23} />

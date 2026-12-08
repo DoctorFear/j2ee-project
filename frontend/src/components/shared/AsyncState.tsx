@@ -36,3 +36,18 @@ export function EmptyState({
     </div>
   );
 }
+
+export function TableLoadingState() {
+  return (
+    <div role="status" className="grid gap-4 border-t p-5">
+      <span className="sr-only">Đang tải dữ liệu…</span>
+      {[0, 1, 2, 3].map((row) => (
+        <div key={row} aria-hidden="true" className="grid grid-cols-4 gap-4 motion-safe:animate-pulse">
+          <span className="col-span-2 h-3 rounded-sm bg-muted" />
+          <span className="h-3 rounded-sm bg-muted" />
+          <span className="h-3 rounded-sm bg-muted" />
+        </div>
+      ))}
+    </div>
+  );
+}

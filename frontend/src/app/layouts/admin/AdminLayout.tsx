@@ -10,6 +10,7 @@ import "@/styles/admin.css";
 export default function AdminLayout() {
   const collapsed = useAdminUiStore((state) => state.collapsed);
   const mobile = useAdminUiStore((state) => state.mobile);
+  const closeMobile = useAdminUiStore((state) => state.closeMobile);
   const theme = useAdminUiStore((state) => state.theme);
 
   useEffect(() => {
@@ -31,10 +32,19 @@ export default function AdminLayout() {
         >
           Đến nội dung chính
         </a>
+        {mobile && (
+          <button
+            type="button"
+            className="admin-nav-backdrop"
+            tabIndex={-1}
+            aria-label="Đóng điều hướng"
+            onClick={closeMobile}
+          />
+        )}
         <AdminSidebar />
         <div className="min-w-0">
           <AdminHeader />
-          <main id="admin-content" className="admin-main">
+          <main id="admin-content" tabIndex={-1} className="admin-main">
             <Suspense fallback={<LoadingState />}>
               <Outlet />
             </Suspense>

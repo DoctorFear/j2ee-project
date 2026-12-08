@@ -2,10 +2,12 @@ import { EntityListFilters } from "../components/EntityListFilters";
 import { EntityRowActions } from "../components/EntityRowActions";
 import { PageHeading } from "@/components/shared/PageHeading";
 import { useEntityListPage } from "@/features/admin/transport/shared/hooks/useEntityListPage";
+import { Link } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import { Plus, RefreshCw } from "lucide-react";
+import { useToast } from "@/components/shared/toast/toast-context";
 import { Button } from "@/components/ui/button";
-import { LoadingState, ErrorState } from "@/components/shared/AsyncState";
+import { TableLoadingState, ErrorState } from "@/components/shared/AsyncState";
 import { DataTable, TablePagination } from "@/components/shared/DataTable";
 import { labels } from "@/features/admin/transport/shared/constants/field-labels";
 import { readField } from "@/features/admin/transport/shared/model/read-field";
@@ -17,7 +19,30 @@ import { EntityValue } from "@/features/admin/transport/shared/components/Entity
 import { EntityFormDialog } from "@/features/admin/transport/shared/components/EntityFormDialog";
 import { DeleteDialog } from "@/features/admin/transport/shared/components/DeleteDialog";
 
-const identifierColumns = new Set(["code", "tripCode", "licensePlate", "licenseNumber"]);
+const numericColumns = new Set([
+  "basePrice",
+  "ticketPrice",
+  "bookedSeats",
+  "distanceKm",
+  "durationMinutes",
+  "capacity",
+  "validTicketCount",
+  "occupancyPercent",
+  "collectedAmount",
+  "refundedAmount",
+]);
+
+const primaryFields = new Set(["code", "name", "fullName", "licensePlate"]);
+
+const compactColumns = new Set([
+  "tripCode",
+  "licensePlate",
+  "licenseNumber",
+  "basePrice",
+  "ticketPrice",
+  "collectedAmount",
+  "refundedAmount",
+]);
 
 export function EntityListPage({
   config,
@@ -25,16 +50,18 @@ export function EntityListPage({
   renderCell,
   renderRowActions,
   renderListActions,
+  renderSummary,
 }: {
   config: ModuleConfig;
   filters?: ReactNode;
   renderCell?: (row: TransportEntity, field: string) => ReactNode;
   renderRowActions?: (row: TransportEntity) => ReactNode;
   renderListActions?: (rows: TransportEntity[]) => ReactNode;
+  renderSummary?: (rows: TransportEntity[]) => ReactNode;
 }) {
   const [form, setForm] = useState<number | "create" | null>(null);
   const [deleting, setDeleting] = useState<TransportEntity | null>(null);
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
 
   const { query, q, status, sortKey, desc, pageSize, page, routeId, rows, allRows, total, change } =
     useEntityListPage(config);
@@ -42,7 +69,7 @@ export function EntityListPage({
   const complete = (message: string) => {
     setForm(null);
     setDeleting(null);
-    setNotice(message);
+    toast.success(message);
   };
 
   return (
@@ -50,9 +77,9 @@ export function EntityListPage({
       <PageHeading
         className="admin-page-heading"
         title={config.title}
-        description={<>{config.description}</>}
+        description={config.description}
         actions={
-          <div className="flex flex-wrap items-start justify-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {renderListActions?.(query.isSuccess ? allRows : [])}
             <Button onClick={() => setForm("create")}>
               <Plus size={16} />
@@ -61,25 +88,19 @@ export function EntityListPage({
           </div>
         }
       />
-      {notice && (
-        <div
-          role="status"
-          className="mb-4 flex items-center justify-between rounded-lg border border-emerald-600/20 bg-emerald-500/10 px-4 py-3 text-emerald-700 dark:text-emerald-300"
-        >
-          {notice}
-          <Button variant="ghost" size="sm" onClick={() => setNotice("")}>
-            Đóng
-          </Button>
-        </div>
-      )}
-      <section className="admin-panel">
+      {query.isSuccess && renderSummary?.(allRows)}
+      <section className="admin-panel" aria-busy={query.isFetching}>
         <div className="admin-panel-heading">
           <div>
             <h2>Danh sách {config.singular}</h2>
-            <p>{query.isSuccess ? `${total} bản ghi${routeId ? " trên tuyến đã chọn" : ""}` : "Dữ liệu vận hành"}</p>
+            {query.isSuccess && (
+              <p>
+                {total.toLocaleString("vi-VN")} bản ghi{routeId ? " trên tuyến đã chọn" : ""}
+              </p>
+            )}
           </div>
           <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
-            <RefreshCw size={14} className={query.isFetching ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={query.isFetching ? "motion-safe:animate-spin" : ""} />
             Làm mới
           </Button>
         </div>
@@ -87,7 +108,7 @@ export function EntityListPage({
         {query.isError ? (
           <ErrorState error={query.error} retry={() => void query.refetch()} />
         ) : query.isPending ? (
-          <LoadingState />
+          <TableLoadingState />
         ) : (
           <>
             <DataTable
@@ -95,15 +116,28 @@ export function EntityListPage({
               rowKey={entityId}
               idLabel={config.resource === "trip-statistics" ? "ID chuyến" : "ID"}
               caption={config.title}
+              emptyDetail="Thử thay đổi bộ lọc hoặc thêm bản ghi mới."
               columns={config.columns.map((field) => ({
                 key: field,
                 sortable: config.resource !== "trips" || field !== "bookedSeats",
-                nowrap: identifierColumns.has(field),
-                label: labels[field],
-                render: (row: TransportEntity) =>
-                  renderCell?.(row, field) ?? (
+                nowrap: compactColumns.has(field),
+                align: numericColumns.has(field) ? "right" : undefined,
+                label: config.resource === "trips" && field === "code" ? "Mã chuyến" : labels[field],
+                render: (row: TransportEntity) => {
+                  const display = renderCell?.(row, field) ?? (
                     <EntityValue field={field} value={readField(row, field)} relation={fieldRelation(config, field)} />
-                  ),
+                  );
+                  if ((field === "code" && config.resource === "routes") || field === "versionNo") {
+                    return <span className="text-xs text-muted-foreground">{display}</span>;
+                  }
+                  return primaryFields.has(field) ? (
+                    <Link className="admin-record-link" to={`/admin/${config.resource}/${entityId(row)}`}>
+                      {display}
+                    </Link>
+                  ) : (
+                    display
+                  );
+                },
               }))}
               sort={{ key: sortKey, desc }}
               onSort={(key) => change({ sort: key, direction: sortKey === key && !desc ? "desc" : "asc" })}
@@ -129,11 +163,6 @@ export function EntityListPage({
           </>
         )}
       </section>
-      <p className="mt-4 text-xs text-muted-foreground">
-        {config.resource === "trips"
-          ? "Danh sách được lọc và phân trang tại máy chủ."
-          : "Tìm kiếm, sắp xếp và chia trang trong danh sách đã tải."}
-      </p>
       {form !== null && (
         <EntityFormDialog
           config={

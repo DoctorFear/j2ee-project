@@ -376,12 +376,15 @@ public class TripService {
                             .get("licensePlate")), term), 0)));
         }
         String property = switch (sort) {
-            case "code", "departureAt", "ticketPrice", "status", "saleStatus" -> sort;
+            case "id", "code", "departureAt", "ticketPrice", "status", "saleStatus" -> sort;
             case "routeId" -> "route.name";
             case "vehicleId" -> "vehicle.licensePlate";
             default -> "departureAt";
         };
-        Sort order = Sort.by(descending ? Sort.Direction.DESC : Sort.Direction.ASC, property).and(Sort.by("id"));
+        Sort order = Sort.by(descending ? Sort.Direction.DESC : Sort.Direction.ASC, property);
+        if (!property.equals("id")) {
+            order = order.and(Sort.by("id"));
+        }
         Pageable limit = PageRequest.of(page, Math.min(size, 100), order);
         if (limit.getOffset() > Integer.MAX_VALUE) {
             throw new BusinessException(TripErrorCode.TRANSPORT_TRIP_PAGE_OFFSET_OUT_OF_RANGE);

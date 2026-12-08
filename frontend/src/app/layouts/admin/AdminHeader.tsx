@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 
 import { transportTitles } from "@/features/admin/transport/navigation";
 import type { Resource } from "@/features/admin/transport/types";
+import { useAuthStore } from "@/features/auth";
 import { useAdminUiStore } from "@/app/stores/admin-ui-store";
 
 export function AdminHeader() {
@@ -13,7 +14,9 @@ export function AdminHeader() {
   const toggleTheme = useAdminUiStore((state) => state.toggleTheme);
   const toggleNavigation = useAdminUiStore((state) => state.toggleNavigation);
   const dark = theme === "dark";
+  const user = useAuthStore((state) => state.user);
   const location = useLocation();
+  const detail = Boolean(location.pathname.split("/")[3]);
   const segment = location.pathname.split("/")[2];
   const resource = segment && segment in transportTitles ? (segment as Resource) : undefined;
   const title = resource ? transportTitles[resource] : segment === "account" ? "Thông tin tài khoản" : "Tổng quan";
@@ -27,25 +30,34 @@ export function AdminHeader() {
           aria-label="Thu gọn hoặc mở menu"
           aria-controls="admin-navigation"
           aria-expanded={mobile || !collapsed}
+          title="Thu gọn hoặc mở menu"
           onClick={() => {
             toggleNavigation(window.matchMedia("(max-width: 760px)").matches);
           }}
         >
           {collapsed ? <Menu size={19} /> : <ChevronsLeft size={19} />}
         </Button>
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <nav aria-label="Đường dẫn trang" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           <Link to="/admin" className="hidden sm:inline">
-            Không gian quản trị
+            Quản trị
           </Link>
           <ChevronRight size={13} className="hidden sm:inline" />
-          <span className="truncate font-medium text-foreground">{title}</span>
-          {location.pathname.split("/")[3] && (
+          {detail ? (
+            <Link className="truncate font-medium hover:text-primary" to={`/admin/${segment}`}>
+              {title}
+            </Link>
+          ) : (
+            <span className="truncate font-medium text-foreground" aria-current="page">
+              {title}
+            </span>
+          )}
+          {detail && (
             <>
               <ChevronRight size={13} />
-              <span>Chi tiết</span>
+              <span aria-current="page">Chi tiết</span>
             </>
           )}
-        </div>
+        </nav>
       </div>
       <div className="flex items-center gap-3">
         <span className="hidden text-xs text-muted-foreground lg:inline">
@@ -61,6 +73,7 @@ export function AdminHeader() {
           variant="outline"
           size="icon"
           aria-label={dark ? "Bật giao diện sáng" : "Bật giao diện tối"}
+          title={dark ? "Bật giao diện sáng" : "Bật giao diện tối"}
           onClick={toggleTheme}
         >
           {dark ? <Sun size={16} /> : <Moon size={16} />}
@@ -68,10 +81,10 @@ export function AdminHeader() {
         <Link
           to="/admin/account"
           className="admin-avatar"
-          aria-label="AD · Xem thông tin tài khoản"
+          aria-label="Xem thông tin tài khoản"
           title="Thông tin tài khoản"
         >
-          AD
+          {(user?.fullName || user?.username || "A").trim().slice(0, 1).toUpperCase()}
         </Link>
       </div>
     </header>

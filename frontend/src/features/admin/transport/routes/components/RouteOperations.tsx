@@ -2,6 +2,16 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AdminField } from "@/components/shared/AdminField";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useToast } from "@/components/shared/toast/toast-context";
+import { formatLocalDate } from "../../shared/format/format-value";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/api/client";
 import { useTransportAction } from "../../shared/hooks/useTransportAction";
@@ -16,6 +26,8 @@ import type { TransportRoute } from "../types";
 export function RouteOperations({ routeId }: { routeId: number }) {
   const [start, setStart] = useState("");
   const [check, setCheck] = useState(false);
+  const [confirmCopy, setConfirmCopy] = useState(false);
+  const toast = useToast();
   const nav = useNavigate(),
     trips = useSchedules(),
     stations = useEntityList(stationsApi),
@@ -26,6 +38,7 @@ export function RouteOperations({ routeId }: { routeId: number }) {
       method: "POST",
       params: { effectiveFromAt: start },
     });
+    toast.success("Đã tạo phiên bản tuyến.");
     nav("/admin/routes/" + route.id);
   });
   const problems = itineraryIssues(stops.data ?? [], stations.data ?? []);
@@ -36,7 +49,8 @@ export function RouteOperations({ routeId }: { routeId: number }) {
         className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
-          copy.mutate();
+          copy.reset();
+          setConfirmCopy(true);
         }}
       >
         <div className="admin-field-row">
@@ -53,7 +67,28 @@ export function RouteOperations({ routeId }: { routeId: number }) {
         </div>
         <p>Phiên bản cũ kết thúc tại thời điểm này nếu còn hiệu lực.</p>
       </form>
-      <ActionResult action={copy} />
+      {confirmCopy && (
+        <Dialog open onOpenChange={(open) => !open && !copy.isPending && setConfirmCopy(false)}>
+          <DialogContent className="admin-portal">
+            <DialogHeader>
+              <DialogTitle>Tạo phiên bản tuyến?</DialogTitle>
+              <DialogDescription>
+                Phiên bản mới có hiệu lực từ {formatLocalDate(start)}. Phiên bản cũ kết thúc tại mốc này nếu còn hiệu
+                lực.
+              </DialogDescription>
+            </DialogHeader>
+            <ActionResult action={copy} />
+            <DialogFooter>
+              <Button variant="outline" disabled={copy.isPending} onClick={() => setConfirmCopy(false)}>
+                Hủy
+              </Button>
+              <Button disabled={copy.isPending} onClick={() => copy.mutate()}>
+                {copy.isPending ? "Đang tạo…" : "Xác nhận tạo phiên bản"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       <Button variant="outline" onClick={() => setCheck(true)}>
         Kiểm tra lộ trình
       </Button>{" "}
