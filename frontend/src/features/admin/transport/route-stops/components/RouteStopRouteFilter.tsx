@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { AdminField } from "@/components/shared/AdminField";
 import { NativeSelect } from "@/components/ui/native-select";
-import { entityLabel } from "../../shared/model/entity-label";
+import { entityLabelWithId } from "../../shared/model/entity-label";
 import type { TransportRoute } from "../../routes/types";
 
 export function RouteStopRouteFilter({
@@ -25,7 +25,7 @@ export function RouteStopRouteFilter({
         <option value="">Tất cả tuyến</option>
         {routes.map((route) => (
           <option key={route.id} value={route.id}>
-            {entityLabel(route)}
+            {entityLabelWithId(route)}
           </option>
         ))}
       </NativeSelect>

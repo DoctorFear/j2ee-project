@@ -183,6 +183,7 @@ export default function DashboardPage() {
             caption="Lịch khởi hành sắp tới"
             rows={futureTrips}
             rowKey={(trip) => trip.id}
+            idLabel="ID chuyến"
             columns={[
               {
                 key: "code",

@@ -30,7 +30,10 @@ export function EntityFormDialog({
           <DialogTitle>
             {editId ? "Chỉnh sửa" : "Thêm"} {config.singular}
           </DialogTitle>
-          <DialogDescription>{config.description}</DialogDescription>
+          <DialogDescription>
+            {editId ? `ID #${editId} · ` : ""}
+            {config.description}
+          </DialogDescription>
         </DialogHeader>
         {editId && detail.isPending ? (
           <LoadingState />

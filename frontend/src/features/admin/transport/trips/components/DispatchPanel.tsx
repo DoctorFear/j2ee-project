@@ -1,4 +1,5 @@
 import { formatLocalDate } from "../../shared/format/format-value";
+import { entityLabelWithId } from "../../shared/model/entity-label";
 import { useState } from "react";
 import { AdminField } from "@/components/shared/AdminField";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -53,14 +54,17 @@ export function DispatchPanel({ trip }: { trip: Trip }) {
   const vehicleOptions =
     vehicles.data
       ?.filter((v) => v.status === "ACTIVE")
-      .map((v) => ({ id: v.id, label: v.licensePlate, reason: conflict(busy.find((t) => t.vehicleId === v.id)) })) ??
-    [];
+      .map((v) => ({
+        id: v.id,
+        label: entityLabelWithId(v),
+        reason: conflict(busy.find((t) => t.vehicleId === v.id)),
+      })) ?? [];
   const driverOptions =
     drivers.data
       ?.filter((d) => d.status === "ACTIVE")
       .map((d) => ({
         id: d.id,
-        label: d.fullName,
+        label: entityLabelWithId(d),
         reason:
           d.licenseExpiryOn && d.licenseExpiryOn < (trip.estimatedDepartureAt ?? trip.departureAt).slice(0, 10)
             ? " · GPLX hết hạn " + d.licenseExpiryOn

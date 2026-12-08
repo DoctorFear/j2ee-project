@@ -42,6 +42,7 @@ export function RelatedRecords({
           caption={config.title}
           rows={records}
           rowKey={entityId}
+          idLabel={config.resource === "trip-statistics" ? "ID chuyến" : "ID"}
           columns={config.columns.map((field) => ({
             key: field,
             label: labels[field],

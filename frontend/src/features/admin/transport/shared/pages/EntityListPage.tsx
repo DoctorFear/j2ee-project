@@ -93,6 +93,7 @@ export function EntityListPage({
             <DataTable
               rows={rows}
               rowKey={entityId}
+              idLabel={config.resource === "trip-statistics" ? "ID chuyến" : "ID"}
               caption={config.title}
               columns={config.columns.map((field) => ({
                 key: field,

@@ -4,7 +4,7 @@ import { EntityOptions } from "../../shared/components/EntityOptions";
 import { useEntityList } from "../../shared/hooks/useEntityList";
 import { getVehicleAvailability } from "../../shared/model/availability";
 import { entityId } from "../../shared/model/entity-id";
-import { entityLabel } from "../../shared/model/entity-label";
+import { entityLabelWithId } from "../../shared/model/entity-label";
 import type { EntityApi } from "../../shared/types/entity-api";
 import type { FormValues } from "../../shared/types/form";
 import type { TransportEntity } from "../../shared/types/resource";
@@ -46,7 +46,7 @@ export function TripRelationOptions({
 
   return options.map(({ vehicle, label }) => (
     <NativeSelectOption key={vehicle.id} value={vehicle.id}>
-      {entityLabel(vehicle)} — {label}
+      {entityLabelWithId(vehicle)} — {label}
     </NativeSelectOption>
   ));
 }

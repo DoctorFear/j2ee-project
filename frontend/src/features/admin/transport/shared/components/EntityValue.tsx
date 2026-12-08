@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useEntityList } from "@/features/admin/transport/shared/hooks/useEntityList";
-import { entityLabel } from "@/features/admin/transport/shared/model/entity-label";
+import { entityLabelWithId } from "@/features/admin/transport/shared/model/entity-label";
 import { formatValue } from "@/features/admin/transport/shared/format/format-value";
 import { entityId } from "@/features/admin/transport/shared/model/entity-id";
 import type { EntityApi } from "../types/entity-api";
@@ -16,7 +16,7 @@ function RelationValue({ api, id }: { api: EntityApi; id: number }) {
       to={`/admin/${resource}/${id}`}
       title={query.error?.message}
     >
-      {entity ? entityLabel(entity) : `#${id}`}
+      {entity ? entityLabelWithId(entity) : `#${id}`}
       {query.isError && <span className="ml-1 text-xs text-destructive">(chưa tải được tên)</span>}
     </Link>
   );

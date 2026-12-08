@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useSchedules } from "../../shared/hooks/useSchedules";
+import { entityLabelWithId } from "../../shared/model/entity-label";
 import { useTransportAction } from "../../shared/hooks/useTransportAction";
 import { useEntityList } from "../../shared/hooks/useEntityList";
 import { tripStatisticsApi } from "../api";
@@ -69,7 +70,7 @@ export function ManualStatisticForm({
             ?.filter((t) => t.publishedAt && (t.id === record?.tripId || !stats.data?.some((s) => s.tripId === t.id)))
             .map((t) => (
               <option key={t.id} value={t.id}>
-                {t.code}
+                {entityLabelWithId(t)}
               </option>
             ))}
         </NativeSelect>

@@ -16,6 +16,7 @@ export function DataTable<T>({
   rows,
   columns,
   rowKey,
+  idLabel,
   actions,
   sort,
   onSort,
@@ -24,22 +25,29 @@ export function DataTable<T>({
   rows: T[];
   columns: Column<T>[];
   rowKey: (row: T) => number | string;
+  idLabel?: string;
   actions?: (row: T) => ReactNode;
   sort?: { key: string; desc: boolean };
   onSort?: (key: string) => void;
   caption: string;
 }) {
   if (!rows.length) return <EmptyState />;
+  const visibleColumns: Column<T>[] = idLabel
+    ? [
+        { key: "record-id", label: idLabel, sortable: false, nowrap: true, render: (row) => `#${rowKey(row)}` },
+        ...columns,
+      ]
+    : columns;
   return (
     <Table>
       <caption className="sr-only">{caption}</caption>
       <TableHeader>
         <TableRow className="bg-muted/60 hover:bg-muted/60">
-          {columns.map((col) => (
+          {visibleColumns.map((col) => (
             <TableHead
               key={col.key}
               aria-sort={sort?.key === col.key ? (sort.desc ? "descending" : "ascending") : undefined}
-              className="h-11 whitespace-nowrap px-2.5 text-xs font-medium text-muted-foreground 2xl:px-3"
+              className="h-11 whitespace-nowrap px-2 text-xs font-medium text-muted-foreground 2xl:px-3"
             >
               {onSort && col.sortable !== false ? (
                 <button
@@ -63,21 +71,21 @@ export function DataTable<T>({
               )}
             </TableHead>
           ))}
-          {actions && <TableHead className="px-2.5 text-right text-xs 2xl:px-3">Thao tác</TableHead>}
+          {actions && <TableHead className="px-2 text-right text-xs 2xl:px-3">Thao tác</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
           <TableRow key={rowKey(row)}>
-            {columns.map((col) => (
-              <TableCell key={col.key} className="px-2.5 py-3 text-sm 2xl:px-3">
+            {visibleColumns.map((col) => (
+              <TableCell key={col.key} className="px-2 py-3 text-sm 2xl:px-3">
                 <div className={col.nowrap ? "whitespace-nowrap" : "max-w-72 whitespace-normal break-words"}>
                   {col.render(row)}
                 </div>
               </TableCell>
             ))}
             {actions && (
-              <TableCell className="px-2.5 text-right 2xl:px-3">
+              <TableCell className="px-2 text-right 2xl:px-3">
                 <div className="flex justify-end gap-1">{actions(row)}</div>
               </TableCell>
             )}

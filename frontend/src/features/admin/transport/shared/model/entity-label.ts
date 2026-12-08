@@ -1,4 +1,5 @@
 import type { TransportEntity } from "../types/resource";
+import { entityId } from "./entity-id";
 
 export function entityLabel(entity: TransportEntity): string {
   if ("name" in entity)
@@ -6,5 +7,11 @@ export function entityLabel(entity: TransportEntity): string {
   if ("licensePlate" in entity) return entity.licensePlate;
   if ("fullName" in entity) return entity.fullName;
   if ("code" in entity) return entity.code;
-  return `#${"id" in entity ? entity.id : entity.tripId}`;
+  return `#${entityId(entity)}`;
+}
+
+export function entityLabelWithId(entity: TransportEntity): string {
+  const id = `#${entityId(entity)}`;
+  const label = entityLabel(entity);
+  return label === id ? id : `${id} · ${label}`;
 }

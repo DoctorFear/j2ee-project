@@ -46,6 +46,7 @@ const columns: Column<StopRow>[] = [
         className="block w-max max-w-36 whitespace-normal break-words font-medium text-primary hover:underline sm:max-w-44"
         to={`/admin/stations/${stop.stationId}`}
       >
+        {stop.stationName !== `#${stop.stationId}` && `#${stop.stationId} · `}
         {stop.stationName}
       </Link>
     ),
@@ -99,7 +100,7 @@ export function RouteStopGroup({
           <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-5 gap-y-2">
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="break-words text-xs font-medium text-muted-foreground">
-                {route.code} · v{route.versionNo}
+                #{route.id} · {route.code} · v{route.versionNo}
               </span>
               <span className="break-words text-sm font-semibold text-foreground">{route.name}</span>
             </span>
@@ -130,6 +131,7 @@ export function RouteStopGroup({
             columns={columns}
             sort={{ key: "stopOrder", desc: false }}
             rowKey={(stop) => stop.id}
+            idLabel="ID"
             actions={(stop) => (
               <EntityRowActions
                 config={routeStopsModule}

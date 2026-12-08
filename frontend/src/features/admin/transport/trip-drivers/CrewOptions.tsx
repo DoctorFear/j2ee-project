@@ -1,4 +1,5 @@
 import { formatLocalDate } from "../shared/format/format-value";
+import { entityLabelWithId } from "../shared/model/entity-label";
 import { useWatch, type Control } from "react-hook-form";
 import type { FormValues } from "../shared/types/form";
 import type { EntityApi } from "../shared/types/entity-api";
@@ -20,7 +21,7 @@ export function CrewOptions({ api, control }: { api: EntityApi; control: Control
           ?.filter((t) => ["DRAFT", "SCHEDULED"].includes(t.status))
           .map((t) => (
             <option key={t.id} value={t.id}>
-              {t.code}
+              {entityLabelWithId(t)}
             </option>
           ))}
       </>
@@ -49,7 +50,7 @@ export function CrewOptions({ api, control }: { api: EntityApi; control: Control
                 : "";
           return (
             <option key={d.id} disabled={!!reason} value={d.id}>
-              {d.fullName}
+              {entityLabelWithId(d)}
               {reason && " · " + reason}
             </option>
           );
