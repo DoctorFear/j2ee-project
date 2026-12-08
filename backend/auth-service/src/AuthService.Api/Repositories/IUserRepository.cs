@@ -15,5 +15,7 @@ public interface IUserRepository
     Task<bool> ExistsByEmailAsync(string email);
     Task<string> GenerateUniqueUsernameAsync(string baseUsername);
     Task AddAsync(User user);
+    Task<bool> TryLinkGoogleAsync(User user, string googleId);
+    void Detach(User user);
     Task SaveChangesAsync();
 }

@@ -83,6 +83,24 @@ public class UserRepository : IUserRepository
         await _context.Users.AddAsync(user);
     }
 
+    public async Task<bool> TryLinkGoogleAsync(User user, string googleId)
+    {
+        var now = DateTime.UtcNow;
+        var updated = await _context.Users
+            .Where(candidate => candidate.Id == user.Id && candidate.Email == user.Email
+                && candidate.Role == UserRole.Member && candidate.GoogleId == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(candidate => candidate.GoogleId, googleId)
+                .SetProperty(candidate => candidate.UpdatedAt, now));
+        await _context.Entry(user).ReloadAsync();
+        return updated == 1;
+    }
+
+    public void Detach(User user)
+    {
+        _context.Entry(user).State = EntityState.Detached;
+    }
+
     public async Task SaveChangesAsync()
     {
         await _context.SaveChangesAsync();

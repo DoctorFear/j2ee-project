@@ -287,55 +287,10 @@ public class AuthenticationService : IAuthService
         if (email.Length > User.EmailMaxLength)
             return ApiResponse<LoginResponseDto>.Fail($"Email tối đa {User.EmailMaxLength} ký tự.");
 
-        // 2. Tìm user theo GoogleId trước
-        var user = await _userRepository.GetByGoogleIdAsync(googleId);
-
-        // 3. Nếu chưa có theo GoogleId, thử tìm theo Email
+        var (user, error) = await ResolveGoogleAccountAsync(googleId, email, fullName);
         if (user == null)
         {
-            user = await _userRepository.GetByEmailAsync(email);
-            if (user != null)
-            {
-                // Account Linking: email đã tồn tại
-                // CHẶN nếu không phải Member (Admin/Driver không dùng Google Login)
-                if (user.Role != UserRole.Member)
-                    return ApiResponse<LoginResponseDto>.Fail("Tài khoản Quản trị và Tài xế phải đăng nhập bằng Tên đăng nhập hệ thống để đảm bảo bảo mật.");
-
-                // Liên kết Google account vào tài khoản có sẵn
-                user.GoogleId = googleId;
-                user.UpdatedAt = DateTime.UtcNow;
-                await _userRepository.SaveChangesAsync();
-            }
-        }
-
-        // 4. Nếu vẫn chưa có: Tạo tài khoản Member mới từ Google
-        if (user == null)
-        {
-            var baseUsername = email.Split('@')[0];
-            var username = await _userRepository.GenerateUniqueUsernameAsync(baseUsername);
-
-            user = new User
-            {
-                Username = username,
-                Email = email.ToLower(),
-                FullName = fullName ?? username,
-                GoogleId = googleId,
-                PasswordHash = null,
-                HasPassword = false,
-                Role = UserRole.Member
-            };
-
-            try
-            {
-                await _userRepository.AddAsync(user);
-                await _userRepository.SaveChangesAsync();
-            }
-            catch (Microsoft.EntityFrameworkCore.DbUpdateException)
-            {
-                // Race condition: thử lại với username khác
-                user.Username = await _userRepository.GenerateUniqueUsernameAsync(baseUsername + "_");
-                await _userRepository.SaveChangesAsync();
-            }
+            return ApiResponse<LoginResponseDto>.Fail(error!);
         }
 
         // 5. Tạo token và trả về
@@ -357,6 +312,72 @@ public class AuthenticationService : IAuthService
             AccessToken = accessToken,
             RefreshToken = refreshToken
         }, "Đăng nhập Google thành công!");
+    }
+
+    private async Task<(User? User, string? Error)> ResolveGoogleAccountAsync(
+        string googleId,
+        string email,
+        string? fullName
+    )
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var user = await _userRepository.GetByGoogleIdAsync(googleId)
+                ?? await _userRepository.GetByEmailAsync(email);
+            if (user is { Role: not UserRole.Member })
+            {
+                return (null, "Tài khoản Quản trị và Tài xế phải đăng nhập bằng Tên đăng nhập hệ thống để đảm bảo bảo mật.");
+            }
+
+            if (user?.GoogleId != null)
+            {
+                return user.GoogleId == googleId
+                    ? (user, null)
+                    : (null, "Email này đã được liên kết với một tài khoản Google khác.");
+            }
+
+            if (user != null)
+            {
+                try
+                {
+                    if (await _userRepository.TryLinkGoogleAsync(user, googleId))
+                    {
+                        return (user, null);
+                    }
+                }
+                catch (MySqlException exception) when (exception.Number == DuplicateEntry)
+                {
+                    _userRepository.Detach(user);
+                }
+
+                continue;
+            }
+
+            var username = await _userRepository.GenerateUniqueUsernameAsync(email.Split('@')[0]);
+            user = new User
+            {
+                Username = username,
+                Email = email.Trim().ToLower(),
+                FullName = fullName ?? username,
+                GoogleId = googleId,
+                Role = UserRole.Member
+            };
+
+            await _userRepository.AddAsync(user);
+            try
+            {
+                await _userRepository.SaveChangesAsync();
+                return (user, null);
+            }
+            catch (DbUpdateException exception)
+                when (exception.InnerException is MySqlException { Number: DuplicateEntry })
+            {
+                // Đọc lại tài khoản thắng tranh chấp hoặc chọn username khác ở lượt tiếp theo.
+                _userRepository.Detach(user);
+            }
+        }
+
+        return (null, "Tài khoản vừa thay đổi. Vui lòng đăng nhập Google lại.");
     }
 
     public async Task<ApiResponse<bool>> LogoutAsync(int userId)
