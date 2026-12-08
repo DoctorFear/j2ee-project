@@ -855,8 +855,11 @@ class TicketApiTests {
         seedTrips.add(datedJourney("FUTA-" + timetableFutureCode, template, future, "SCHEDULED", true));
         seedTrips.add(datedJourney("FUTA-" + timetablePastCode, template, past, "COMPLETED", false));
         doReturn(seedTrips).when(catalog).all();
-        doReturn(List.of(mapper.createObjectNode().put("code", "SEED-01"))).when(transport).list("trips");
-
+        Instant published = Instant.now().minusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        doReturn(List.of(mapper.createObjectNode().put("code", "SEED-01"),
+                mapper.createObjectNode().put("code", "FUTA-" + timetableFutureCode)
+                        .put("publishedAt", LocalDateTime.ofInstant(published, zone).toString())))
+                .when(transport).list("trips");
         newSeeder("6").seed();
 
         var upcoming = bookings.findById("DEMO-BOOKING-" + futureCode + "-1").orElseThrow();
@@ -869,8 +872,11 @@ class TicketApiTests {
         assertThat(historicalTicket.getBoardedAt()).isBefore(Instant.now());
         var timetableUpcoming = bookings.findById("FUTA-BOOKING-" + timetableFutureCode + "-1").orElseThrow();
         assertThat(timetableUpcoming.getTripCode()).isEqualTo("FUTA-" + timetableFutureCode);
+        assertThat(timetableUpcoming.getCreatedAt()).isAfterOrEqualTo(published);
         assertThat(reservations.findByBookingId(timetableUpcoming.getId()))
                 .isNotEmpty().allMatch(seat -> "SOLD".equals(seat.getStatus()));
+        assertThat(reservations.findByTripCode("FUTA-" + timetablePastCode))
+                .hasSizeGreaterThanOrEqualTo(template.vehicle().seats().size() / 2);
         var timetableHistoricalTicket = tickets.findByBookingId("FUTA-BOOKING-" + timetablePastCode + "-1").getFirst();
         assertThat(timetableHistoricalTicket.isBoarded()).isTrue();
         var before = bookings.findByIdStartingWith("DEMO-BOOKING-");

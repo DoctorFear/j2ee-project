@@ -10,7 +10,9 @@ import com.futa.booking.service.InventoryService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -84,10 +86,18 @@ public class DatabaseSeeder {
             var fixedJourneys = catalogJourneys.stream()
                     .filter(journey -> journey.code().startsWith("SEED-"))
                     .collect(Collectors.toMap(Journey::code, journey -> journey));
+            Map<String, Instant> publishedAt = new HashMap<>();
+            for (var rawTrip : rawTrips) {
+                var publication = rawTrip.path("publishedAt").asText("");
+                if (!publication.isBlank()) {
+                    publishedAt.put(rawTrip.path("code").asText(),
+                            LocalDateTime.parse(publication).atZone(VIETNAM).toInstant());
+                }
+            }
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                 inventory.lockTrip("SEED-BOOKINGS");
-                seedFixedBookings(fixedJourneys);
-                seedTimetableBookings(catalogJourneys);
+                seedFixedBookings(fixedJourneys, publishedAt);
+                seedTimetableBookings(catalogJourneys, publishedAt);
             });
             initialized = true;
             log.info("DatabaseSeeder: da kiem tra du lieu don mau cua Booking.");
@@ -100,22 +110,26 @@ public class DatabaseSeeder {
         }
     }
 
-    private void seedFixedBookings(Map<String, Journey> journeys) {
+    private void seedFixedBookings(Map<String, Journey> journeys, Map<String, Instant> publishedAt) {
         var existingSeedSlots = bookings.findByIdStartingWith("SEED-").stream()
                 .map(Booking::getId)
                 .filter(id -> id.matches("SEED(-[0-9]{8})?-BOOKING-[0-9]{2}"))
                 .map(id -> id.substring(id.length() - 2))
                 .collect(Collectors.toSet());
-        createIfMissing(existingSeedSlots, "01", journeys.get("SEED-01"), List.of("A01", "B01"), false, 0, null);
-        createIfMissing(existingSeedSlots, "02", journeys.get("SEED-09"), List.of("A05"), false, 0, 4);
-        createIfMissing(existingSeedSlots, "03", journeys.get("SEED-17"), List.of("A10", "B10", "A11"), false, 0, null);
-        createIfMissing(existingSeedSlots, "04", journeys.get("SEED-11"), List.of("A16", "B16"), true, 1, null);
+        createIfMissing(existingSeedSlots, "01", journeys.get("SEED-01"), List.of("A01", "B01"), false, 0, null,
+                publishedAt.get("SEED-01"));
+        createIfMissing(existingSeedSlots, "02", journeys.get("SEED-09"), List.of("A05"), false, 0, 4,
+                publishedAt.get("SEED-09"));
+        createIfMissing(existingSeedSlots, "03", journeys.get("SEED-17"), List.of("A10", "B10", "A11"), false, 0,
+                null, publishedAt.get("SEED-17"));
+        createIfMissing(existingSeedSlots, "04", journeys.get("SEED-11"), List.of("A16", "B16"), true, 1, null,
+                publishedAt.get("SEED-11"));
         createIfMissing(existingSeedSlots, "05", journeys.get("SEED-12"),
-                List.of("A01", "A02", "A03", "B01", "B02"), false, 0, null);
+                List.of("A01", "A02", "A03", "B01", "B02"), false, 0, null, publishedAt.get("SEED-12"));
     }
 
     private void createIfMissing(Set<String> existingSeedSlots, String suffix, Journey trip, List<String> codes,
-            boolean cancelled, int originIndex, Integer destinationIndex) {
+            boolean cancelled, int originIndex, Integer destinationIndex, Instant publishedAt) {
         if (existingSeedSlots.contains(suffix)) return;
         if (trip == null || "DRAFT".equals(trip.status()) || "CANCELLED".equals(trip.status())) {
             log.warn("DatabaseSeeder: bo qua don mau {} vi chuyen co dinh khong kha dung.", suffix);
@@ -139,12 +153,19 @@ public class DatabaseSeeder {
         Instant created = Instant.now().minusSeconds(3600);
         Instant beforeTrip = trip.departureAt().minusSeconds(86400);
         if (created.isAfter(beforeTrip)) created = beforeTrip;
+        if (publishedAt != null && created.isBefore(publishedAt)) {
+            created = publishedAt;
+        }
+        if (created.plusSeconds(600).isAfter(Instant.now())
+                || created.plusSeconds(600).isAfter(trip.departureAt())) {
+            return;
+        }
         createBooking("SEED-BOOKING-" + suffix, "SEED-T" + suffix + "-", trip, codes, cancelled,
                 trip.stops().get(originIndex), trip.stops().get(destination),
                 new SeedContact(name, phone, email), created, false);
     }
 
-    private void seedTimetableBookings(List<Journey> journeys) {
+    private void seedTimetableBookings(List<Journey> journeys, Map<String, Instant> publishedAt) {
         Instant now = Instant.now();
         LocalDate today = now.atZone(VIETNAM).toLocalDate();
         Instant from = today.minusDays(4).atStartOfDay(VIETNAM).toInstant();
@@ -162,21 +183,35 @@ public class DatabaseSeeder {
             if (origin == null || destination == null || destination.order() <= origin.order()) continue;
 
             inventory.lock(trip.code());
-            seedTimetableOrder(trip, origin, destination, completed, 1, now);
+            Instant publication = publishedAt.get(trip.code());
+            int capacity = trip.vehicle().seats().size();
+            int variation = Math.floorMod(trip.code().hashCode(), 21);
+            long daysUntilDeparture = ChronoUnit.DAYS.between(today, trip.departureAt().atZone(VIETNAM).toLocalDate());
+            int targetPercent = completed ? 50 + variation : (daysUntilDeparture == 0 ? 45 : 25) + variation;
+            int targetSeats = Math.max(1, capacity * targetPercent / 100);
+            seedTimetableOrder(trip, origin, destination, completed, 1, now, publication, targetSeats);
+            Journey.Stop nextPickup = stops.get(1);
+            boolean validNextPickup = nextPickup.allowPickup() && nextPickup.order() < destination.order();
             if (Math.floorMod(trip.code().hashCode(), 3) == 0) {
-                Journey.Stop nextPickup = stops.get(1);
-                if (nextPickup.allowPickup() && nextPickup.order() < destination.order()) origin = nextPickup;
-                seedTimetableOrder(trip, origin, destination, completed, 2, now);
+                seedTimetableOrder(trip, validNextPickup ? nextPickup : origin, destination,
+                        completed, 2, now, publication, targetSeats);
+            }
+            // Giữ mã và vé cũ. Các nhóm bổ sung dừng ở tỷ lệ lấp đầy mô phỏng của chuyến.
+            for (int group = 3; group <= 18; group++) {
+                Journey.Stop pickup = validNextPickup && group % 3 == 0 ? nextPickup : origin;
+                if (!seedTimetableOrder(trip, pickup, destination, completed, group, now, publication, targetSeats)) {
+                    break;
+                }
             }
         }
     }
 
-    private void seedTimetableOrder(Journey trip, Journey.Stop origin, Journey.Stop destination,
-            boolean completed, int group, Instant now) {
+    private boolean seedTimetableOrder(Journey trip, Journey.Stop origin, Journey.Stop destination,
+            boolean completed, int group, Instant now, Instant publishedAt, int targetSeats) {
         int separator = trip.code().indexOf('-');
         String id = trip.code().substring(0, separator) + "-BOOKING-" + trip.code().substring(separator + 1)
                 + "-" + group;
-        if (bookings.existsById(id)) return;
+        if (bookings.existsById(id)) return true;
 
         Set<String> occupied = reservations.findByTripCode(trip.code()).stream()
                 .map(SeatReservation::getSeatCode)
@@ -185,10 +220,11 @@ public class DatabaseSeeder {
                 .map(Journey.Seat::code)
                 .filter(code -> !occupied.contains(code))
                 .toList();
-        if (free.isEmpty()) return;
+        int remaining = Math.min(free.size(), targetSeats - occupied.size());
+        if (remaining <= 0) return false;
 
         int scenario = Math.floorMod(Objects.hash(trip.code(), group), 9000);
-        int count = Math.min(free.size(), 1 + Math.floorMod(scenario, 4));
+        int count = Math.min(remaining, 1 + Math.floorMod(scenario, 4));
         int first = Math.floorMod(scenario / 4, free.size() - count + 1);
         List<String> codes = free.subList(first, first + count);
         boolean cancelled = group == 2 && scenario % 4 == 0;
@@ -200,8 +236,15 @@ public class DatabaseSeeder {
         Instant created = trip.departureAt().minusSeconds((24L + scenario % 73) * 3600);
         Instant latestCreated = now.minusSeconds(3600);
         if (created.isAfter(latestCreated)) created = latestCreated;
+        if (publishedAt != null && created.isBefore(publishedAt)) {
+            created = publishedAt;
+        }
+        if (created.plusSeconds(600).isAfter(now) || created.plusSeconds(600).isAfter(trip.departureAt())) {
+            return false;
+        }
         createBooking(id, trip.code() + "-T" + group + "-", trip, codes, cancelled,
                 origin, destination, contact, created, completed);
+        return true;
     }
 
     private void createBooking(String id, String ticketPrefix, Journey trip, List<String> codes, boolean cancelled,

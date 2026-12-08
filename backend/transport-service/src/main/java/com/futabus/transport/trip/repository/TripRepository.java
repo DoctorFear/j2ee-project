@@ -42,6 +42,15 @@ public interface TripRepository extends JpaRepository<Trip, Long>, JpaSpecificat
     @Query("select t from Trip t where t.code = :code")
     Optional<Trip> findLockedByCode(String code);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select t from Trip t
+            where t.status in :statuses and t.departureAt <= :at
+                  and (t.code like 'SEED-%' or t.code like 'FUTA-%' or t.code like 'DEMO-%')
+            order by t.id
+            """)
+    List<Trip> findLockedSeedCandidates(Collection<TripStatus> statuses, LocalDateTime at);
+
     boolean existsByRouteId(Long routeId);
 
     boolean existsByVehicleId(Long vehicleId);

@@ -70,7 +70,7 @@ auth-service/
         │   ├── AuthDbContext.cs      # Khai báo DbSet<User>, cấu hình Index duy nhất (Email, Username, GoogleId)
         │   ├── Migrations/           # Chứa các file Migration sinh tự động từ EF Core (AddGoogleAuth...)
         │   └── Seed/
-        │       └── DatabaseSeeder.cs # Seed 118 tài khoản local (5 Admin, 5 Member, 108 Driver)
+        │       └── DatabaseSeeder.cs # Seed 122 tài khoản local (5 Admin, 5 Member, 112 Driver)
         │
         ├── Dtos/                     # Đối tượng truyền nhận dữ liệu (Data Transfer Objects)
         │   ├── Common/
@@ -138,7 +138,7 @@ auth-service/
 
 ## 5. Tài khoản được seed tự động
 
-Trên cơ sở dữ liệu Auth mới đã áp dụng migration, seeder tạo 118 tài khoản gồm 5 Admin, 5 Member và 108 Driver.
+Trên cơ sở dữ liệu Auth mới đã áp dụng migration, seeder tạo 122 tài khoản gồm 5 Admin, 5 Member và 112 Driver.
 
 ### a. 5 Tài khoản Quản trị viên (Admin) - Mật khẩu: `Admin@123`
 | Username | Email | Họ và tên | SĐT | Vai trò |
@@ -158,9 +158,9 @@ Trên cơ sở dữ liệu Auth mới đã áp dụng migration, seeder tạo 11
 | `member4` | `member4@futabus.vn` | Khách hàng Phạm Thu Duyên | 0902345604 | Member |
 | `member5` | `member5@futabus.vn` | Khách hàng Vũ Đức Em | 0902345605 | Member |
 
-### c. 108 tài khoản Tài xế (Driver) - Mật khẩu: `Driver@123`
+### c. 112 tài khoản Tài xế (Driver) - Mật khẩu: `Driver@123`
 
-Các tài khoản `driver1` đến `driver40` tương ứng với hồ sơ của bộ chuyến cố định. Các tài khoản `driver101` đến `driver168` tương ứng với đội tài xế của lịch `FUTA-`. Auth và Transport dùng cùng số điện thoại để đọc phân công khi đăng nhập. Bảng dưới đây liệt kê 5 tài khoản ví dụ.
+Các tài khoản `driver1` đến `driver40` tương ứng với hồ sơ của bộ chuyến cố định. Các tài khoản `driver101` đến `driver172` tương ứng với đội tài xế của lịch `FUTA-`. Auth và Transport dùng cùng số điện thoại để đọc phân công khi đăng nhập. Bảng dưới đây liệt kê 5 tài khoản ví dụ.
 
 | Username | Email | Họ và tên | SĐT | Vai trò |
 | :--- | :--- | :--- | :--- | :--- |

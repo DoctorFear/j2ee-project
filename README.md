@@ -62,7 +62,7 @@ Công nghệ và kiến trúc tuân theo tài liệu `cau_truc_thu_muc_FUTA.docx
   - Dành riêng cho `Member` với layout và CSS cô lập (`CustomerHeader.css`).
   - Tự động nhận diện tài khoản Google chưa có mật khẩu (`hasPassword: false`) để hiển thị form **"Tạo mật khẩu"** (2 trường: mật khẩu mới và xác nhận).
   - Đối với tài khoản đã có mật khẩu (`hasPassword: true`), hiển thị form **"Đổi mật khẩu"** chuẩn (3 trường: mật khẩu hiện tại, mật khẩu mới và xác nhận).
-- Khi khởi động với cơ sở dữ liệu Auth mới, seeder tạo 118 tài khoản thử nghiệm gồm 5 Admin (`Admin@123`), 5 Member (`Member@123`) và 108 Driver (`Driver@123`).
+- Khi khởi động với cơ sở dữ liệu Auth mới, seeder tạo 122 tài khoản thử nghiệm gồm 5 Admin (`Admin@123`), 5 Member (`Member@123`) và 112 Driver (`Driver@123`).
 - Chi tiết kỹ thuật xem tại: `backend/auth-service/readmeAuth.MD`.
 
 ### Khách hàng
@@ -351,10 +351,10 @@ Các trang khách hàng gọi `src/features/customer/api/bookingApi.ts` qua HTTP
 
 ### Dữ liệu khởi tạo local
 
-- Transport có 20 mã `SEED-01` đến `SEED-20` cho các kịch bản kiểm thử cố định. Bộ lịch `FUTA-` có tối đa 374 chuyến trong cửa sổ từ bốn ngày trước đến sáu ngày sau theo giờ Việt Nam. Lịch đi hai chiều giữa TP. Hồ Chí Minh với Bình Định, Nha Trang, Đà Lạt, Vũng Tàu, Cần Thơ và Tây Ninh.
-- Bộ lịch theo ngày dùng xe giường nằm 34 chỗ, Limousine 22 chỗ và ghế ngồi 45 chỗ. Giá vé `FUTA-` từ 110.000 đến 500.000 đồng tùy tuyến và ngày. Xe và tài xế luân phiên theo lịch từng khung giờ. Auth có `driver1` đến `driver40` cho bộ cố định và `driver101` đến `driver168` cho lịch `FUTA-`.
-- Mã `FUTA-` gồm ngày, tuyến, số khung giờ và chiều đi. Khởi động lại tạo những mã còn thiếu và giữ lịch đã công bố, giá vé và ghế của chuyến đã có. Các chuyến `DEMO-` đã tạo vẫn dùng mã cũ. Chuyến nháp cũ trong nhóm `SEED-` tiếp tục được làm mới theo quy tắc của seeder.
-- Booking tạo 5 đơn và 13 vé cho bộ cố định trên dữ liệu mới. Dữ liệu theo ngày bổ sung vé sắp đi, vé đã soát của chuyến hoàn thành và một số vé đã hủy/hoàn cho cả mã `FUTA-` và mã `DEMO-` cũ còn phù hợp. Dữ liệu thuộc Member chỉ định bằng `booking.seed.user-id`. Điền ID thực tế của `member1` hoặc Member dùng để demo.
+- Transport có 20 mã `SEED-01` đến `SEED-20` cho các kịch bản kiểm thử cố định. Bộ lịch `FUTA-` có tối đa 396 chuyến trong cửa sổ từ bốn ngày trước đến sáu ngày sau theo giờ Việt Nam. Lịch đi hai chiều giữa TP. Hồ Chí Minh với Bình Định, Nha Trang, Đà Lạt, Vũng Tàu, Cần Thơ, Tây Ninh và Đà Nẵng.
+- Bộ lịch theo ngày dùng xe giường nằm 34 chỗ, Limousine 22 chỗ và ghế ngồi 45 chỗ. Giá vé `FUTA-` từ 110.000 đến 540.000 đồng tùy tuyến và ngày. Xe và tài xế luân phiên theo lịch từng khung giờ. Auth có `driver1` đến `driver40` cho bộ cố định và `driver101` đến `driver172` cho lịch `FUTA-`.
+- Mã `FUTA-` gồm ngày, tuyến, số khung giờ và chiều đi. Khởi động lại tạo những mã còn thiếu và giữ lịch đã công bố, giá vé và ghế của chuyến đã có. Chuyến mẫu cũ còn đúng dấu hiệu seed được đồng bộ trạng thái theo giờ chạy. Các chuyến `DEMO-` đã tạo giữ mã cũ. Chuyến nháp cũ trong nhóm `SEED-` tiếp tục được làm mới theo quy tắc của seeder.
+- Booking tạo 5 đơn và 13 vé cho bộ cố định trên dữ liệu mới. Dữ liệu theo ngày bổ sung vé sắp đi, vé đã soát của chuyến hoàn thành và một số vé đã hủy/hoàn cho cả mã `FUTA-` và mã `DEMO-` cũ còn phù hợp. Tỷ lệ lấp đầy, giờ chạy và giá là số liệu mô phỏng của đồ án. Dữ liệu thuộc Member chỉ định bằng `booking.seed.user-id`. Điền ID thực tế của `member1` hoặc Member dùng để demo.
 - Vé mẫu dùng phương thức `SEED` và dữ liệu liên hệ giả lập. Seeder không gửi email hoặc gọi PayOS. Để thử mua và hoàn vé, tạo đơn riêng và dùng thanh toán mô phỏng. [Luồng mô phỏng tại local](backend/README.md#kiểm-tra-thanh-toán-và-hoàn-vé-local)
 - Seeder Java chỉ chạy ở profile `local`. Tắt bằng `futa.seed.enabled=false` ở Transport và `booking.seed.enabled=false` ở Booking. Cấu hình `booking.vehicle-seats` có thể ghi đè sơ đồ mặc định của từng xe.
 

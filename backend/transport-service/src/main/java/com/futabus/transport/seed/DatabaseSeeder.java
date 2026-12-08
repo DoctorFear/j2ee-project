@@ -29,8 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Dữ liệu mẫu mô phỏng vận hành thực tế:
- * - Bến xe / điểm đón có địa chỉ thật (cần đối chiếu lại khi địa giới hành chính thay đổi).
- * - Tuyến có điểm dừng dọc đường, quãng đường và thời gian chạy sát thực tế.
+ * - Địa chỉ bến xe được đối chiếu với nguồn công khai khi có thông tin xác minh.
+ * - Khung giờ, quãng đường, thời gian chạy và giá vé là dữ liệu mô phỏng.
  * - Mỗi tuyến có nhiều khung giờ/ngày, loại xe và giá vé khác nhau (giường nằm, limousine, ghế ngồi).
  * - Mỗi khung giờ có xe riêng (biển số 51B), cặp tài xế riêng (tên, SĐT, GPLX hạng E).
  * - Giữ lại nhóm chuyến SEED-xx để test các trạng thái biên (DRAFT, PAUSED, CLOSED, CANCELLED, RUNNING...).
@@ -45,6 +45,7 @@ public class DatabaseSeeder implements ApplicationRunner {
     private static final String LOCK_NAME = "futa_transport_seed_lock";
     private static final String FIXED_PREFIX = "SEED-";
     private static final String TIMETABLE_PREFIX = "FUTA-";
+    private static final LocalDateTime INITIAL_ADDRESS_AT = LocalDate.of(2020, 1, 1).atStartOfDay();
     // Tài xế của lịch chạy theo ngày bắt đầu từ chỉ số này để không trùng nhóm chuyến SEED-xx
     private static final int TIMETABLE_DRIVER_OFFSET = 100;
     private static final String[] FIXED_DRIVER_NAMES = { "Nguyễn Văn Minh", "Trần Quốc Hùng", "Lê Hoàng Nam",
@@ -91,6 +92,7 @@ public class DatabaseSeeder implements ApplicationRunner {
 
         Map<String, Station> stations = seedStations();
         Catalog catalog = seedRoutes(stations);
+        int reconciled = reconcileSeedTrips(now);
 
         // Nhóm chuyến cố định phục vụ test trạng thái biên; giá vé lấy đúng theo định nghĩa
         var definitions = List.of(
@@ -164,8 +166,56 @@ public class DatabaseSeeder implements ApplicationRunner {
             inserted++;
         }
         int timetableTrips = seedTimetable(catalog, now);
-        log.info("DatabaseSeeder: tao {} chuyen co dinh, {} chuyen theo lich ngay, doi lich {} chuyen nhap.",
-                inserted, timetableTrips, refreshed);
+        log.info("DatabaseSeeder: tao {} chuyen co dinh, {} chuyen theo lich ngay, doi lich {} chuyen nhap,"
+                        + " cap nhat trang thai {} chuyen mau cu.",
+                inserted, timetableTrips, refreshed, reconciled);
+    }
+
+    private int reconcileSeedTrips(LocalDateTime now) {
+        int updated = 0;
+        for (Trip trip : tripRepository.findLockedSeedCandidates(
+                List.of(TripStatus.SCHEDULED, TripStatus.RUNNING), now)) {
+            if (!matchesSeedTrip(trip) || !trip.getDepartureAt().equals(trip.getEstimatedDepartureAt())
+                    || !trip.getArrivalAt().equals(trip.getEstimatedArrivalAt())
+                    || trip.getPublishedAt() == null || trip.getPublishedAt().isAfter(trip.getDepartureAt())
+                    || (trip.getActualDepartureAt() != null
+                            && !trip.getActualDepartureAt().equals(trip.getDepartureAt()))) {
+                continue;
+            }
+            if (!trip.getArrivalAt().isAfter(now)) {
+                trip.setSaleStatus(SaleStatus.CLOSED);
+                trip.setStatus(TripStatus.COMPLETED);
+                trip.setActualDepartureAt(trip.getDepartureAt());
+                trip.setActualArrivalAt(trip.getArrivalAt());
+                updated++;
+            } else if (trip.getStatus() == TripStatus.SCHEDULED && trip.getSaleStatus() == SaleStatus.OPEN) {
+                trip.setSaleStatus(SaleStatus.CLOSED);
+                trip.setStatus(TripStatus.RUNNING);
+                trip.setActualDepartureAt(trip.getDepartureAt());
+                updated++;
+            }
+        }
+        return updated;
+    }
+
+    private boolean matchesSeedTrip(Trip trip) {
+        if (trip.getVehicle() == null) {
+            return false;
+        }
+        String code = trip.getCode();
+        String plate = trip.getVehicle().getLicensePlate();
+        String date = trip.getDepartureAt().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String routeCode = trip.getRoute().getCode();
+        if (code.matches("SEED-(0[1-9]|1[0-9]|20)")) {
+            String number = code.substring(FIXED_PREFIX.length());
+            return routeCode.matches("(SEED|FUTA)-[A-Z]+-[A-Z]+")
+                    && (plate.equals("51B-190." + number) || plate.equals("77B-900." + number));
+        }
+        if (code.matches("FUTA-" + date + "-(BD|NT|DL|VT|CT|TN|DN)[1-3]-(DI|VE)")) {
+            return routeCode.startsWith(TIMETABLE_PREFIX) && plate.matches("51B-21[01]\\.[0-9]{2}");
+        }
+        return code.matches("DEMO-" + date + "-(BD|NT|DL|VT|CT)-(DI|VE)")
+                && routeCode.matches("(SEED|DEMO)-[A-Z]+-[A-Z]+") && plate.matches("51B-980\\.[0-9]{2}");
     }
 
     // ------------------------------------------------------------------------------------------
@@ -218,7 +268,52 @@ public class DatabaseSeeder implements ApplicationRunner {
                 "Quốc lộ 1, H. Cái Bè, Tiền Giang", StationType.ROAD_STOP, StationStatus.ACTIVE));
         s.put("CAN_THO", station("Bến xe trung tâm Cần Thơ",
                 "Quốc lộ 1A, P. Hưng Thạnh, Q. Cái Răng, TP. Cần Thơ", StationType.TERMINAL, StationStatus.ACTIVE));
+        refreshStationAddresses();
         return s;
+    }
+
+    private void refreshStationAddresses() {
+        refreshSeedAddress("Bến xe Miền Đông mới",
+                "501 Hoàng Hữu Nam, P. Long Bình, TP. Thủ Đức, TP. Hồ Chí Minh",
+                "501 Hoàng Hữu Nam, phường Long Bình, Thành phố Hồ Chí Minh", LocalDate.of(2025, 8, 19));
+        String mienTay = "395 Kinh Dương Vương, phường An Lạc, Thành phố Hồ Chí Minh";
+        LocalDate mienTayEffective = LocalDate.of(2025, 7, 1);
+        refreshSeedAddress("Bến xe Miền Tây",
+                "395 Kinh Dương Vương, P. An Lạc, Q. Bình Tân, TP. Hồ Chí Minh", mienTay, mienTayEffective);
+        refreshSeedAddress("Bến xe Miền Tây (TP. Hồ Chí Minh)",
+                "395 Kinh Dương Vương, TP. Hồ Chí Minh", mienTay, mienTayEffective);
+        String anSuong = "16 Lê Quang Đạo, ấp Đông Lân 9, xã Bà Điểm, Thành phố Hồ Chí Minh";
+        LocalDate anSuongVerified = LocalDate.of(2026, 9, 10);
+        refreshSeedAddress("Bến xe An Sương",
+                "Quốc lộ 22, X. Bà Điểm, H. Hóc Môn, TP. Hồ Chí Minh", anSuong, anSuongVerified);
+        refreshSeedAddress("Bến xe An Sương (TP. Hồ Chí Minh)",
+                "Quốc lộ 22, TP. Hồ Chí Minh", anSuong, anSuongVerified);
+        refreshSeedAddress("Văn phòng Quy Nhơn",
+                "207 Tây Sơn, TP. Quy Nhơn, Bình Định",
+                "207 Tây Sơn, phường Quy Nhơn Nam, tỉnh Gia Lai", LocalDate.of(2025, 10, 26));
+        refreshSeedAddress("Văn phòng Quy Nhơn",
+                "207 Tây Sơn, Quy Nhơn, Bình Định",
+                "207 Tây Sơn, phường Quy Nhơn Nam, tỉnh Gia Lai", LocalDate.of(2025, 10, 26));
+    }
+
+    private void refreshSeedAddress(String name, String previous, String current, LocalDate effectiveOn) {
+        for (Station candidate : stationRepository.findAllByName(name)) {
+            var locked = stationRepository.findLockedById(candidate.getId());
+            if (locked.isEmpty() || !name.equals(locked.get().getName())) {
+                continue;
+            }
+            Station station = locked.get();
+            var history = stationAddressRepository.findByStationIdOrderByEffectiveFromAtDesc(station.getId());
+            if (history.size() != 1 || !previous.equals(history.getFirst().getAddress())
+                    || !INITIAL_ADDRESS_AT.equals(history.getFirst().getEffectiveFromAt())) {
+                continue;
+            }
+            stationAddressRepository.save(StationAddress.builder()
+                    .station(station)
+                    .address(current)
+                    .effectiveFromAt(effectiveOn.atStartOfDay())
+                    .build());
+        }
     }
 
     // ------------------------------------------------------------------------------------------
@@ -314,7 +409,10 @@ public class DatabaseSeeder implements ApplicationRunner {
                         new Slot(LocalTime.of(13, 0), LocalTime.of(18, 30), 0, ServiceType.SEAT, 45, 170000)),
                 line("TN", catalog.tn(), cursor,
                         new Slot(LocalTime.of(6, 0), LocalTime.of(10, 30), 0, ServiceType.SEAT, 45, 110000),
-                        new Slot(LocalTime.of(14, 0), LocalTime.of(18, 30), 0, ServiceType.SEAT, 45, 110000)));
+                        new Slot(LocalTime.of(14, 0), LocalTime.of(18, 30), 0, ServiceType.SEAT, 45, 110000)),
+                // Thêm sau các tuyến cũ để giữ phân bổ xe và tài xế theo chỉ số.
+                line("DN", catalog.dn(), cursor,
+                        new Slot(LocalTime.of(16, 30), LocalTime.of(17, 0), 1, ServiceType.BERTH, 34, 520000)));
 
         Map<Long, Integer> durations = seedSegments(catalog.allRoutes());
         int created = 0;
@@ -479,7 +577,7 @@ public class DatabaseSeeder implements ApplicationRunner {
     }
 
     private Station station(String name, String address, StationType type, StationStatus status) {
-        return stationRepository.findAll()
+        return stationRepository.findAllByName(name)
                 .stream()
                 .filter(station -> station.getName().equals(name))
                 .findFirst()
@@ -489,7 +587,7 @@ public class DatabaseSeeder implements ApplicationRunner {
                     stationAddressRepository.save(StationAddress.builder()
                             .station(station)
                             .address(address)
-                            .effectiveFromAt(LocalDateTime.of(2020, 1, 1, 0, 0))
+                            .effectiveFromAt(INITIAL_ADDRESS_AT)
                             .build());
                     return station;
                 });

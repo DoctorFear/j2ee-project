@@ -9,8 +9,8 @@ namespace AuthService.Api.Data.Seed;
 public static class DatabaseSeeder
 {
     private const int TimetableDriverOffset = 100;
-    // Transport tạo bốn tài xế cho mỗi khung giờ trong 17 khung giờ.
-    private const int TimetableDriverCount = 68;
+    // Transport tạo bốn tài xế cho mỗi khung giờ trong 18 khung giờ.
+    private const int TimetableDriverCount = 72;
     private static readonly string[] TimetablePhonePrefixes = ["0903", "0909", "0912", "0938", "0977", "0987", "0913", "0942"];
     private static readonly string[] FamilyNames = ["Nguyễn", "Trần", "Lê", "Phạm", "Huỳnh", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ"];
     private static readonly string[] MiddleNames = ["Văn", "Hữu", "Minh", "Quốc", "Thanh", "Đức", "Công", "Ngọc"];
