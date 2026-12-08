@@ -45,7 +45,8 @@ Content-Type: application/json
   "ticketCode": "{{ticketCode}}"
 }
 
-### 7. Soát vé theo 4 số cuối SĐT khách seed
+### 7. Kiểm tra từ chối khi nhiều vé có cùng 4 số cuối
+# SEED-01 có hai vé PAID cùng đuôi 5601. Kỳ vọng HTTP 400 và hướng dẫn dùng mã vé hoặc QR.
 POST {{gatewayBaseUrl}}/driver/trips/{{tripCode}}/check-in
 Authorization: Bearer {{authToken}}
 Content-Type: application/json
