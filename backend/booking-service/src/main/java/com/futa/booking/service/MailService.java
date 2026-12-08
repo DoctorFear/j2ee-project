@@ -56,17 +56,9 @@ public class MailService {
                     + "\nTuyến: "
                     + journey.routeName()
                     + "\nĐiểm đón: "
-                    + journey.stations().stream()
-                        .filter(s -> s.id().equals(booking.getOriginId()))
-                        .map(s -> s.name() + " - " + s.address())
-                        .findFirst()
-                        .orElse(booking.getOriginId())
+                    + journey.stationLabel(booking.getOriginId(), booking.getPickupAt())
                     + "\nĐiểm trả: "
-                    + journey.stations().stream()
-                        .filter(s -> s.id().equals(booking.getDestinationId()))
-                        .map(s -> s.name() + " - " + s.address())
-                        .findFirst()
-                        .orElse(booking.getDestinationId())
+                    + journey.stationLabel(booking.getDestinationId(), booking.getArrivalAt())
                     + "\nGiờ đón: "
                     + java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")
                         .withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))

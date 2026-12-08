@@ -127,7 +127,7 @@ public class DriverCheckInService {
 
         // Lấy thông tin booking liên kết và tên trạm từ tripSnapshot
         Booking booking = bookingRepository.findById(ticket.getBookingId()).orElse(null);
-        Map<String, String> stationNames = extractStationNameMap(booking);
+        Map<String, String> stationNames = stationNames(readJourney(booking));
         String pickupName = booking != null
                 ? stationNames.getOrDefault(booking.getOriginId(), "Trạm #" + booking.getOriginId())
                 : "Điểm đón";
@@ -242,21 +242,24 @@ public class DriverCheckInService {
         }
     }
 
-    private Map<String, String> extractStationNameMap(Booking booking) {
+    private Journey readJourney(Booking booking) {
         if (booking == null || booking.getTripSnapshot() == null || booking.getTripSnapshot().isBlank()) {
-            return Collections.emptyMap();
+            return null;
         }
         try {
-            Journey journey = objectMapper.readValue(booking.getTripSnapshot(), Journey.class);
-            if (journey == null || journey.stations() == null) {
-                return Collections.emptyMap();
-            }
-            return journey.stations().stream()
-                    .filter(s -> s.id() != null && s.name() != null)
-                    .collect(Collectors.toMap(Journey.Station::id, Journey.Station::name, (a, b) -> a));
-        } catch (Exception ignored) {
+            return objectMapper.readValue(booking.getTripSnapshot(), Journey.class);
+        } catch (tools.jackson.core.JacksonException error) {
+            return null;
+        }
+    }
+
+    private Map<String, String> stationNames(Journey journey) {
+        if (journey == null || journey.stations() == null) {
             return Collections.emptyMap();
         }
+        return journey.stations().stream()
+                .filter(station -> station.id() != null && station.name() != null)
+                .collect(Collectors.toMap(Journey.Station::id, Journey.Station::name, (first, next) -> first));
     }
 
     private Ticket resolveTicket(String tripCode, CheckInRequest req) {
@@ -324,7 +327,14 @@ public class DriverCheckInService {
         }
 
         if (booking != null) {
-            Map<String, String> stationNames = extractStationNameMap(booking);
+            Journey journey = readJourney(booking);
+            Map<String, String> stationNames = stationNames(journey);
+            if (journey != null) {
+                journey.findStopAt(booking.getOriginId(), booking.getPickupAt())
+                        .ifPresent(stop -> res.setPickupStopOrder(stop.order()));
+                journey.findStopAt(booking.getDestinationId(), booking.getArrivalAt())
+                        .ifPresent(stop -> res.setDropOffStopOrder(stop.order()));
+            }
             res.setCustomerName(booking.getContactName());
             res.setCustomerPhone(booking.getContactPhone());
             res.setPickupStationId(booking.getOriginId());

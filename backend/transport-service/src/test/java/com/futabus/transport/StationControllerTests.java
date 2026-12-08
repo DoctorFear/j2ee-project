@@ -61,6 +61,25 @@ class StationControllerTests {
     }
 
     @Test
+    void stationListIncludesFutureAddressesOnlyWhenRequested() throws Exception {
+        mvc.perform(post("/stations").contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"Tram A","address":"Dia chi hien tai","type":"TERMINAL"}
+                """)).andExpect(status().isCreated());
+        Long id = stationRepository.findAll().getFirst().getId();
+        mvc.perform(post("/stations/{id}/addresses", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"address":"Dia chi moi","effectiveFromAt":"2090-12-01T00:00:00"}
+                """)).andExpect(status().isCreated());
+
+        mvc.perform(get("/stations"))
+                .andExpect(jsonPath("$.data[0].address").value("Dia chi hien tai"))
+                .andExpect(jsonPath("$.data[0].addresses").doesNotHaveJsonPath());
+        mvc.perform(get("/stations").param("includeAddresses", "true"))
+                .andExpect(jsonPath("$.data[0].address").value("Dia chi hien tai"))
+                .andExpect(jsonPath("$.data[0].addresses[0].address").value("Dia chi moi"))
+                .andExpect(jsonPath("$.data[0].addresses[1].address").value("Dia chi hien tai"));
+    }
+
+    @Test
     void invalidInputAndMissingIdReturnClientErrors() throws Exception {
         mvc.perform(post("/stations").contentType(MediaType.APPLICATION_JSON).content("""
                 {"name":" ","address":"TP HCM","type":"TERMINAL"}

@@ -6,6 +6,8 @@ export type Trip = {
   code: string;
   routeName: string;
   departureAt: string;
+  estimatedDepartureAt?: string | null;
+  estimatedArrivalAt?: string | null;
   stops: RouteStop[];
   vehicleTypeId: string;
   pricePerKm: number;

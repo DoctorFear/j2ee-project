@@ -58,6 +58,17 @@ public class StationService {
     }
 
     @Transactional(readOnly = true)
+    public List<StationResponse> findAllWithAddresses() {
+        var histories = stationAddressRepository.findAllByOrderByEffectiveFromAtDesc().stream()
+                .collect(Collectors.groupingBy(
+                        address -> address.getStation().getId(),
+                        Collectors.mapping(this::toAddressResponse, Collectors.toList())));
+        var stations = findAll();
+        stations.forEach(station -> station.setAddresses(histories.getOrDefault(station.getId(), List.of())));
+        return stations;
+    }
+
+    @Transactional(readOnly = true)
     public StationResponse findById(Long id, LocalDateTime at) {
         Station station = getStation(id);
         LocalDateTime effectiveAt = at == null ? LocalDateTime.now(transportClock) : at;

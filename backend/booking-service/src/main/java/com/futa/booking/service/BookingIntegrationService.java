@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class BookingIntegrationService {
   private final TicketRepository tickets;
-  private final BookingRepository bookings;
+  private final DriverCheckInService checkInService;
   private final SeatReservationRepository seats;
   private final InventoryService inventory;
 
@@ -52,24 +52,31 @@ public class BookingIntegrationService {
         .toList();
   }
 
-  // Đếm khách có vé hợp lệ tại điểm đón và điểm trả đã đặt
   public List<StopCount> stops(String code) {
-    var counts = new LinkedHashMap<String, long[]>();
-    var tripTickets =
-        tickets.findByTripCode(code).stream()
-            .filter(t -> !t.getStatus().equals("CANCELLED"))
-            .toList();
-    var orders = new HashMap<String, com.futa.booking.entity.Booking>();
-    bookings
-        .findAllById(tripTickets.stream().map(Ticket::getBookingId).distinct().toList())
-        .forEach(b -> orders.put(b.getId(), b));
-    for (var ticket : tripTickets) {
-      var order = orders.get(ticket.getBookingId());
-      counts.computeIfAbsent(order.getOriginId(), k -> new long[2])[0]++;
-      counts.computeIfAbsent(order.getDestinationId(), k -> new long[2])[1]++;
+    var counts = new LinkedHashMap<StopVisit, long[]>();
+    for (var passenger : checkInService.getTripPassengers(code)) {
+      var pickup = new StopVisit(passenger.getPickupStationId(), passenger.getPickupStopOrder());
+      var dropOff = new StopVisit(passenger.getDropOffStationId(), passenger.getDropOffStopOrder());
+      if (pickup.stationId() != null) {
+        counts.computeIfAbsent(pickup, ignored -> new long[2])[0]++;
+      }
+      if (dropOff.stationId() != null) {
+        counts.computeIfAbsent(dropOff, ignored -> new long[2])[1]++;
+      }
     }
+
     return counts.entrySet().stream()
-        .map(e -> new StopCount(e.getKey(), e.getValue()[0], e.getValue()[1]))
+        .map(entry -> new StopCount(
+            entry.getKey().stationId(),
+            entry.getKey().stopOrder(),
+            entry.getValue()[0],
+            entry.getValue()[1]))
         .toList();
+  }
+
+  private record StopVisit(
+      String stationId,
+      Integer stopOrder
+  ) {
   }
 }

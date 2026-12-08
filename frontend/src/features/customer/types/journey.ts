@@ -14,6 +14,8 @@ export type JourneyResponse = {
   code: string;
   routeName: string;
   departureAt: string;
+  estimatedDepartureAt?: string | null;
+  estimatedArrivalAt?: string | null;
   arrivalAt: string;
   status: string;
   saleStatus: string;

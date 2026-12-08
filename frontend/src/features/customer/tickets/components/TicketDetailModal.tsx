@@ -75,7 +75,9 @@ export default function TicketDetailModal({
   }
   const canCancel = Date.parse(trip.departureAt) - now >= 5 * 3600000;
   const statusNotice = tripStatusNotice(ticket);
-  const pickupTime = dateTime(new Date(new Date(ticket.pickupAt).getTime() - 900000).toISOString());
+  const pickupTime = dateTime(
+    new Date(Date.parse(ticket.estimatedPickupAt ?? ticket.pickupAt) - 900000).toISOString(),
+  );
   return (
     <Modal
       title="Thông tin chi tiết vé"
@@ -137,7 +139,7 @@ export default function TicketDetailModal({
               <span className="c-val">{trip.routeName}</span>
             </div>
             <div className="info-cell">
-              <span className="c-label">Thời gian khởi hành</span>
+              <span className="c-label">Giờ đón theo lịch</span>
               <span className="c-val">{dateTime(ticket.pickupAt)}</span>
             </div>
             <div className="info-cell">
@@ -149,30 +151,43 @@ export default function TicketDetailModal({
               <span className="c-val highlight">{ticket.seatCode}</span>
             </div>
           </div>
-          {[true, false].map((pickup) => (
-            <div className="stop-point-row" key={String(pickup)}>
-              <div className="stop-point-tag">
-                {pickup ? <MapPin size={15} /> : <LocateFixed size={15} />} {pickup ? "Điểm lên xe" : "Điểm xuống xe"}
-              </div>
-              <div className="stop-station-name">
-                {station(pickup ? ticket.originId : ticket.destinationId, trip).name}
-              </div>
-              <div className="stop-station-addr">
-                {station(pickup ? ticket.originId : ticket.destinationId, trip).address}
-              </div>
-              {pickup && (
-                <>
+          {[true, false].map((pickup) => {
+            const stationId = pickup ? ticket.originId : ticket.destinationId;
+            const order = pickup ? ticket.pickupStopOrder : ticket.dropOffStopOrder;
+            const stop = trip.stops.find((item) => item.order === order && item.stationId === stationId);
+            const point = station(stationId, trip);
+            const plannedAt = pickup ? ticket.pickupAt : ticket.arrivalAt;
+            const estimatedAt = pickup ? ticket.estimatedPickupAt : ticket.estimatedDropOffAt;
+            return (
+              <div className="stop-point-row" key={String(pickup)}>
+                <div className="stop-point-tag">
+                  {pickup ? <MapPin size={15} /> : <LocateFixed size={15} />} {pickup ? "Điểm lên xe" : "Điểm xuống xe"}
+                </div>
+                <div className="stop-station-name">
+                  {point.name}
+                </div>
+                <div className="stop-station-addr">
+                  {stop?.address ?? point.address}
+                </div>
+                {estimatedAt && Date.parse(estimatedAt) !== Date.parse(plannedAt) && (
                   <div className="pickup-time">
-                    Thời gian có mặt: <b>{pickupTime}</b>
+                    {pickup ? "Giờ đón ước tính" : "Giờ trả ước tính"} <b>{dateTime(estimatedAt)}</b>
                   </div>
-                  <div className="stop-alert-box">
-                    Quý khách vui lòng có mặt tại Bến xe/VP {station(ticket.originId, trip).name} trước{" "}
-                    <b>{pickupTime}</b> để kiểm tra thông tin trước khi lên xe!
-                  </div>
-                </>
-              )}
-            </div>
-          ))}
+                )}
+                {pickup && (
+                  <>
+                    <div className="pickup-time">
+                      Thời gian có mặt: <b>{pickupTime}</b>
+                    </div>
+                    <div className="stop-alert-box">
+                      Quý khách vui lòng có mặt tại Bến xe/VP {station(ticket.originId, trip).name} trước{" "}
+                      <b>{pickupTime}</b> để kiểm tra thông tin trước khi lên xe!
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
         <div className="detail-card-block">
           <div className="block-header-title">

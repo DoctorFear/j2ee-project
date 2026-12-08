@@ -24,6 +24,7 @@ public class TicketService {
   private final BookingRepository bookings;
   private final PaymentRepository payments;
   private final TransportClient transport;
+  private final CatalogService catalog;
   private final TicketTripStatusRepository tripStatuses;
   private final tools.jackson.databind.ObjectMapper mapper;
 
@@ -58,12 +59,14 @@ public class TicketService {
   private Map<String, TripStatus> latestTripStatuses(Set<String> tripCodes) {
     var observedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     var observed = new HashMap<String, String>();
+    var currentTrips = new HashMap<String, tools.jackson.databind.JsonNode>();
     try {
       for (var trip : transport.list("trips")) {
         String code = trip.path("code").asText("");
         String status = trip.path("status").asText("");
         if (tripCodes.contains(code) && !status.isBlank()) {
           observed.put(code, status);
+          currentTrips.put(code, trip);
         }
       }
     } catch (BusinessException error) {
@@ -76,10 +79,20 @@ public class TicketService {
     var latest = new HashMap<String, TripStatus>();
     for (String code : tripCodes) {
       var observation = saved.get(code);
+      var current = currentTrips.get(code);
+      Instant departure = current == null ? null : catalog.optionalInstant(current, "actualDepartureAt");
+      if (departure == null && current != null) {
+        departure = catalog.optionalInstant(current, "estimatedDepartureAt");
+      }
+      Instant arrival = current == null ? null : catalog.optionalInstant(current, "estimatedArrivalAt");
       latest.put(code, observation == null
-          ? new TripStatus("UNKNOWN", null, false)
+          ? new TripStatus("UNKNOWN", null, false, null, null)
           : new TripStatus(
-              observation.status(), observation.observedAt(), observation.status().equals(observed.get(code))));
+              observation.status(),
+              observation.observedAt(),
+              observation.status().equals(observed.get(code)),
+              observedAt.equals(observation.observedAt()) ? departure : null,
+              observedAt.equals(observation.observedAt()) ? arrival : null));
     }
     return latest;
   }
@@ -88,6 +101,8 @@ public class TicketService {
   private TicketView view(Ticket ticket, TripStatus tripStatus, Payment payment) {
     var booking = bookings.findById(ticket.getBookingId()).orElseThrow();
     var trip = mapper.readValue(booking.getTripSnapshot(), Journey.class);
+    var pickup = trip.findStopAt(booking.getOriginId(), booking.getPickupAt()).orElse(null);
+    var dropOff = trip.findStopAt(booking.getDestinationId(), booking.getArrivalAt()).orElse(null);
     return new TicketView(
         ticket.getCode(),
         ticket.getBookingId(),
@@ -110,7 +125,23 @@ public class TicketService {
         ticket.getQrToken(),
         trip,
         booking.getPickupAt(),
-        booking.getArrivalAt());
+        booking.getArrivalAt(),
+        pickup == null ? null : pickup.order(),
+        dropOff == null ? null : dropOff.order(),
+        estimateAtStop(trip, pickup, tripStatus),
+        estimateAtStop(trip, dropOff, tripStatus));
+  }
+
+  private Instant estimateAtStop(Journey trip, Journey.Stop stop, TripStatus status) {
+    if (stop == null) {
+      return null;
+    }
+    if (status.estimatedArrivalAt() != null && stop.equals(trip.stops().getLast())) {
+      return status.estimatedArrivalAt();
+    }
+    return status.estimatedDepartureAt() == null
+        ? null
+        : CatalogService.stopTime(status.estimatedDepartureAt(), stop);
   }
 
   // Chỉ cấp mã xuất trình cho vé còn hiệu lực lên xe
@@ -164,6 +195,9 @@ public class TicketService {
   private record TripStatus(
       String status,
       Instant observedAt,
-      boolean verified
-  ) {}
+      boolean verified,
+      Instant estimatedDepartureAt,
+      Instant estimatedArrivalAt
+  ) {
+  }
 }

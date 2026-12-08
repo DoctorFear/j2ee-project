@@ -35,13 +35,15 @@ export default function PickupDropSection({
         const type = pickup ? pickupType : dropType;
         const setType = pickup ? setPickupType : setDropType;
         const stationIds = [...new Set(trip.stops.map((stop) => stop.stationId))];
-        const candidates = stationIds.filter((stationId) => {
-          if (stationId === id) return true;
-          const destinations = pickup ? stationIds : [stationId];
-          return destinations.some((dropOff) => {
-            const part = segment(trip, pickup ? stationId : origin, dropOff);
-            return part && Date.parse(atStop(trip, part.origin)) > Date.now();
-          });
+        const candidates = stationIds.flatMap((stationId) => {
+          const destinations = pickup
+            ? [destination, ...stationIds.filter((candidate) => candidate !== destination)]
+            : [stationId];
+          const part = destinations
+            .map((dropOff) => segment(trip, pickup ? stationId : origin, dropOff))
+            .find((candidate) => candidate && Date.parse(atStop(trip, candidate.origin)) > Date.now());
+          if (!part && stationId !== id) return [];
+          return [{ stationId, stop: pickup ? part?.origin : part?.destination }];
         });
         return (
           <div className="point-block" key={String(pickup)}>
@@ -84,10 +86,10 @@ export default function PickupDropSection({
                     : onDestination(e.target.value)
                 }
               >
-                {candidates.map((stationId) => (
+                {candidates.map(({ stationId, stop }) => (
                   <option key={stationId} value={stationId}>
                     {station(stationId, trip).name} (
-                    {station(stationId, trip).address})
+                    {stop?.address ?? station(stationId, trip).address})
                   </option>
                 ))}
               </select>

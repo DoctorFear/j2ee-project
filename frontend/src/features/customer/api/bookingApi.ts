@@ -29,6 +29,10 @@ export type CustomerTicket = Ticket & {
   trip: CustomerJourney;
   pickupAt: string;
   arrivalAt: string;
+  pickupStopOrder?: number | null;
+  dropOffStopOrder?: number | null;
+  estimatedPickupAt?: string | null;
+  estimatedDropOffAt?: string | null;
 };
 export const bookingApi = {
   stations: () => apiClient<Station[]>("/bookings/catalog/stations"),
@@ -76,11 +80,7 @@ export const bookingApi = {
   tickets: async () =>
     (
       await apiClient<
-        (Ticket & {
-          trip: JourneyResponse;
-          pickupAt: string;
-          arrivalAt: string;
-        })[]
+        (Omit<CustomerTicket, "trip"> & { trip: JourneyResponse })[]
       >("/tickets/my")
     ).map((t) => ({ ...t, trip: journeyFromApi(t.trip) })),
   cancel: (code: string) =>

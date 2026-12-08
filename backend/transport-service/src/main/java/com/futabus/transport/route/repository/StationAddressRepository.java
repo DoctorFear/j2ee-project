@@ -14,6 +14,8 @@ public interface StationAddressRepository extends JpaRepository<StationAddress, 
 
     List<StationAddress> findByStationIdOrderByEffectiveFromAtDesc(Long stationId);
 
+    List<StationAddress> findAllByOrderByEffectiveFromAtDesc();
+
     @Query("""
             select a from StationAddress a where a.effectiveFromAt = (
                 select max(b.effectiveFromAt) from StationAddress b

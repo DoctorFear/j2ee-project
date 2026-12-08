@@ -24,7 +24,11 @@ public record TicketView(
     String qrToken,
     Journey trip,
     Instant pickupAt,
-    Instant arrivalAt
+    Instant arrivalAt,
+    Integer pickupStopOrder,
+    Integer dropOffStopOrder,
+    Instant estimatedPickupAt,
+    Instant estimatedDropOffAt
 ) {
   public record Contact(
       String name,

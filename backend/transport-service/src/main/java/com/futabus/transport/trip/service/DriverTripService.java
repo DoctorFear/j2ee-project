@@ -8,6 +8,7 @@ import com.futabus.transport.resource.entity.Driver;
 import com.futabus.transport.resource.repository.DriverRepository;
 import com.futabus.transport.route.entity.RouteStop;
 import com.futabus.transport.route.repository.RouteStopRepository;
+import com.futabus.transport.trip.client.BookingCountsClient;
 import com.futabus.transport.trip.dto.response.DriverTripScheduleResponse;
 import com.futabus.transport.trip.dto.response.DriverTripStopDto;
 import com.futabus.transport.trip.entity.Trip;
@@ -45,6 +46,7 @@ public class DriverTripService {
     TripRepository tripRepository;
     TripService tripService;
     StationAddressRepository stationAddressRepository;
+    BookingCountsClient bookingCountsClient;
     DriverRepository driverRepository;
     RouteStopRepository routeStopRepository;
 
@@ -80,7 +82,9 @@ public class DriverTripService {
      * Lấy lịch ca trực của tài xế theo ngày và tài xế
      */
     @Transactional(readOnly = true)
-    public List<DriverTripScheduleResponse> getDriverTrips(Long driverId, String phone, LocalDate date) {
+    public List<DriverTripScheduleResponse> getDriverTrips(
+            Long driverId, String phone, LocalDate date, boolean includeStopCounts
+    ) {
         Driver driver = resolveDriver(driverId, phone);
         if (driver == null) {
             log.debug("Không tìm thấy hồ sơ tài xế cho yêu cầu tra cứu lịch.");
@@ -97,7 +101,8 @@ public class DriverTripService {
                 .map(a -> mapToTripScheduleResponse(
                         a.getTrip(),
                         driver,
-                        a.getRole() != null ? a.getRole().name() : "PRIMARY"))
+                        a.getRole() != null ? a.getRole().name() : "PRIMARY",
+                        includeStopCounts))
                 .collect(Collectors.toList());
     }
 
@@ -143,7 +148,7 @@ public class DriverTripService {
 
         Trip updatedTrip = tripService.updateDrivingStatus(tripCode, target);
 
-        return mapToTripScheduleResponse(updatedTrip, verifiedDriver, "PRIMARY");
+        return mapToTripScheduleResponse(updatedTrip, verifiedDriver, "PRIMARY", true);
     }
 
     public String deriveSeedPhoneFromUsername(String username) {
@@ -200,10 +205,15 @@ public class DriverTripService {
         return departureAt.toLocalDate().isEqual(date);
     }
 
-    private DriverTripScheduleResponse mapToTripScheduleResponse(Trip trip, Driver driver, String role) {
+    private DriverTripScheduleResponse mapToTripScheduleResponse(
+            Trip trip, Driver driver, String role, boolean includeStopCounts
+    ) {
         List<DriverTripStopDto> stopDtos = Collections.emptyList();
         if (trip.getRoute() != null) {
             List<RouteStop> routeStops = routeStopRepository.findByRouteIdOrderByStopOrderAsc(trip.getRoute().getId());
+            List<BookingCountsClient.StopCount> stopCounts = includeStopCounts
+                    ? bookingCountsClient.stopCounts(trip.getCode())
+                    : List.of();
             stopDtos = routeStops.stream().map(rs -> {
                 LocalDateTime plannedAt = trip.getDepartureAt().plusMinutes(rs.getOffsetMinutes());
                 String address = null;
@@ -214,6 +224,11 @@ public class DriverTripService {
                             .map(StationAddress::getAddress)
                             .orElse(null);
                 }
+                var count = stopCounts.stream()
+                        .filter(visit -> Objects.equals(visit.stopOrder(), rs.getStopOrder())
+                                && rs.getStation() != null
+                                && Objects.equals(visit.stationId(), rs.getStation().getId()))
+                        .findFirst();
                 return DriverTripStopDto.builder()
                         .stationId(rs.getStation() != null ? rs.getStation().getId() : null)
                         .stationName(rs.getStation() != null ? rs.getStation().getName() : null)
@@ -223,8 +238,8 @@ public class DriverTripService {
                         .estimatedTime(resolveDepartureTime(trip).plusMinutes(rs.getOffsetMinutes()))
                         .allowPickup(rs.isAllowPickup())
                         .allowDropOff(rs.isAllowDropOff())
-                        .pickupCount(0)
-                        .dropOffCount(0)
+                        .pickupCount(count.map(BookingCountsClient.StopCount::pickupCount).orElse(0))
+                        .dropOffCount(count.map(BookingCountsClient.StopCount::dropOffCount).orElse(0))
                         .build();
             }).collect(Collectors.toList());
         }

@@ -87,7 +87,7 @@ public class TransportClient {
     }
     try {
       var request =
-          HttpRequest.newBuilder(URI.create(properties.getTransportUrl() + "/driver/trips"))
+          HttpRequest.newBuilder(URI.create(properties.getTransportUrl() + "/driver/trips?includeStopCounts=false"))
               .timeout(Duration.ofSeconds(10))
               .header("Authorization", "Bearer " + bearerToken)
               .GET()

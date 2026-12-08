@@ -12,8 +12,10 @@ public class DriverPassengerResponse {
     private String customerPhone;
     private String pickupStationId;
     private String pickupStationName;
+    private Integer pickupStopOrder;
     private String dropOffStationId;
     private String dropOffStationName;
+    private Integer dropOffStopOrder;
     private boolean isBoarded;
     private Instant boardedAt;
     private String ticketStatus;   // PAID

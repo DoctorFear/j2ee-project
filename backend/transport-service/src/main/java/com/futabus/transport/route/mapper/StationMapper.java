@@ -15,6 +15,7 @@ public interface StationMapper {
     Station toStation(StationCreationRequest request);
 
     @Mapping(target = "address", ignore = true)
+    @Mapping(target = "addresses", ignore = true)
     StationResponse toStationResponse(Station station);
 
     @Mapping(target = "id", ignore = true)

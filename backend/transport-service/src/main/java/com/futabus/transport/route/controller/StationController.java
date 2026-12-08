@@ -42,8 +42,12 @@ public class StationController {
     }
 
     @GetMapping
-    public ApiResponse<List<StationResponse>> findAll() {
-        List<StationResponse> stationResponses = stationService.findAll();
+    public ApiResponse<List<StationResponse>> findAll(
+            @RequestParam(defaultValue = "false") boolean includeAddresses
+    ) {
+        List<StationResponse> stationResponses = includeAddresses
+                ? stationService.findAllWithAddresses()
+                : stationService.findAll();
 
         return ApiResponse.<List<StationResponse>>builder()
                 .success(true)

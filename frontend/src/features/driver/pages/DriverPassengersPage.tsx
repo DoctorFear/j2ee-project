@@ -116,7 +116,10 @@ export default function DriverPassengersPage() {
     for (const p of filteredPassengers) {
       const stationId = isDropOffMode ? p.dropOffStationId : p.pickupStationId;
       const stationName = isDropOffMode ? p.dropOffStationName : p.pickupStationName;
-      const stationKey = stationId || stationName || "unknown";
+      const order = isDropOffMode ? p.dropOffStopOrder : p.pickupStopOrder;
+      const stationKey = order == null
+        ? stationId || stationName || "unknown"
+        : String(order) + ":" + stationId;
       const stationLabel =
         stationName || (stationId ? `Trạm #${stationId}` : isDropOffMode ? "Điểm trả khách" : "Điểm đón khách");
 
@@ -126,7 +129,7 @@ export default function DriverPassengersPage() {
       } else {
         groups.set(stationKey, {
           stationKey,
-          stationLabel,
+          stationLabel: order == null ? stationLabel : stationLabel + " · Điểm " + order,
           passengers: [p],
         });
       }

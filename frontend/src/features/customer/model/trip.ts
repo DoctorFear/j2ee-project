@@ -35,3 +35,13 @@ export function segment(trip: Trip, originId: string, destinationId: string) {
 // Tính giờ theo lần dừng cụ thể trong lộ trình.
 export const atStop = (trip: Trip, stop: RouteStop) =>
   new Date(Date.parse(trip.departureAt) + stop.offsetMinutes * 60000).toISOString();
+
+export function estimatedAtStop(trip: Trip, stop: RouteStop) {
+  if (stop === trip.stops.at(-1) && trip.estimatedArrivalAt) {
+    return trip.estimatedArrivalAt;
+  }
+  if (!trip.estimatedDepartureAt) return null;
+  return new Date(
+    Date.parse(trip.estimatedDepartureAt) + stop.offsetMinutes * 60000,
+  ).toISOString();
+}

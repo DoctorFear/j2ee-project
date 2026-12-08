@@ -69,40 +69,15 @@ export default function DriverPage() {
       }
 
       const rawTrips = tripsData || [];
-      // Ghép thống kê đã đặt / đã soát vé và số lượng đón-trả từng trạm từ booking-service
+      // Ghép tổng vé và số vé đã soát từ Booking
       const enrichedTrips = await Promise.all(
         rawTrips.map(async (trip) => {
           try {
             const summary = await driverApi.getSummary(trip.tripCode);
-            const passengers = summary?.passengers || [];
-            const pickupByStation = new Map<string, number>();
-            const dropOffByStation = new Map<string, number>();
-
-            for (const p of passengers) {
-              if (p.pickupStationId) {
-                const key = String(p.pickupStationId);
-                pickupByStation.set(key, (pickupByStation.get(key) || 0) + 1);
-              }
-              if (p.dropOffStationId) {
-                const key = String(p.dropOffStationId);
-                dropOffByStation.set(key, (dropOffByStation.get(key) || 0) + 1);
-              }
-            }
-
-            const enrichedStops = (trip.stops || []).map((stop) => {
-              const sid = String(stop.stationId);
-              return {
-                ...stop,
-                pickupCount: pickupByStation.get(sid) || 0,
-                dropOffCount: dropOffByStation.get(sid) || 0,
-              };
-            });
-
             return {
               ...trip,
               bookedCount: summary?.totalPassengers ?? trip.bookedCount ?? 0,
               boardedCount: summary?.totalBoarded ?? trip.boardedCount ?? 0,
-              stops: enrichedStops,
             };
           } catch {
             return trip;

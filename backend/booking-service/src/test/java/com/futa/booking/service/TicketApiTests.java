@@ -169,13 +169,13 @@ class TicketApiTests {
             tripCode, "Tuyến kiểm thử", Instant.now().plusSeconds(21600), Instant.now().plusSeconds(25200),
             "SCHEDULED", "OPEN", BigDecimal.valueOf(AMOUNT),
             List.of(
-                new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false),
-                new Journey.Stop("MIDDLE", 2, BigDecimal.ONE, 30, true, true, true),
-                new Journey.Stop("DESTINATION", 3, BigDecimal.TEN, 60, true, false, true)),
+                new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false, null),
+                new Journey.Stop("MIDDLE", 2, BigDecimal.ONE, 30, true, true, true, null),
+                new Journey.Stop("DESTINATION", 3, BigDecimal.TEN, 60, true, false, true, null)),
             List.of(), new Journey.Vehicle("BUS", "Xe kiểm thử", List.of(
                 new Journey.Seat("A01", "A", 1, "front"),
                 new Journey.Seat("A02", "A", 1, "front"))),
-            List.of(), List.of(), true);
+            List.of(), List.of(), true, null, null);
         doReturn(trip).when(catalog).get(tripCode);
         return trip;
     }
@@ -309,9 +309,9 @@ class TicketApiTests {
     void sellsSegmentEndingAtSecondVisitToTheSameStation() throws Exception {
         var departure = Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         var stops = List.of(
-            new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false),
-            new Journey.Stop("MIDDLE", 2, BigDecimal.ONE, 30, true, true, true),
-            new Journey.Stop("ORIGIN", 3, BigDecimal.TEN, 60, true, false, true));
+            new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false, null),
+            new Journey.Stop("MIDDLE", 2, BigDecimal.ONE, 30, true, true, true, null),
+            new Journey.Stop("ORIGIN", 3, BigDecimal.TEN, 60, true, false, true, null));
         String path = holdLoopSegment(departure, stops, "MIDDLE", "ORIGIN");
 
         openUnconfiguredCheckout(path);
@@ -319,16 +319,26 @@ class TicketApiTests {
         var ticket = request("GET", "/api/tickets/my", "", true, 200).get(0);
         assertThat(Instant.parse(ticket.path("pickupAt").asText())).isEqualTo(departure.plusSeconds(1800));
         assertThat(Instant.parse(ticket.path("arrivalAt").asText())).isEqualTo(departure.plusSeconds(3600));
+        assertThat(ticket.path("pickupStopOrder").asInt()).isEqualTo(2);
+        assertThat(ticket.path("dropOffStopOrder").asInt()).isEqualTo(3);
+
+        String internalPath = "/internal/trips/" + catalog.all().getFirst().code() + "/stop-counts";
+        var stopCounts = request("GET", internalPath, "", false, 200, "booking-test-key");
+        assertThat(stopCounts.size()).isEqualTo(2);
+        assertThat(stopCounts.get(0).path("stopOrder").asInt()).isEqualTo(2);
+        assertThat(stopCounts.get(0).path("pickupCount").asInt()).isEqualTo(1);
+        assertThat(stopCounts.get(1).path("stopOrder").asInt()).isEqualTo(3);
+        assertThat(stopCounts.get(1).path("dropOffCount").asInt()).isEqualTo(1);
     }
 
     @Test
     void usesNextFuturePickupButDoesNotMoveItAfterHolding() throws Exception {
         var departure = Instant.now().minusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         var stops = List.of(
-            new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false),
-            new Journey.Stop("ORIGIN", 2, BigDecimal.ONE, 30, true, true, false),
-            new Journey.Stop("ORIGIN", 3, BigDecimal.valueOf(2), 60, true, true, false),
-            new Journey.Stop("DESTINATION", 4, BigDecimal.TEN, 90, true, false, true));
+            new Journey.Stop("ORIGIN", 1, BigDecimal.ZERO, 0, true, true, false, null),
+            new Journey.Stop("ORIGIN", 2, BigDecimal.ONE, 30, true, true, false, null),
+            new Journey.Stop("ORIGIN", 3, BigDecimal.valueOf(2), 60, true, true, false, null),
+            new Journey.Stop("DESTINATION", 4, BigDecimal.TEN, 90, true, false, true, null));
         String path = holdLoopSegment(departure, stops, "ORIGIN", "DESTINATION");
         assertThat(bookings.findById(bookingId(path)).orElseThrow().getPickupAt())
             .isEqualTo(departure.plusSeconds(1800));
@@ -346,7 +356,7 @@ class TicketApiTests {
         var original = catalog.all().getFirst();
         var loop = new Journey(original.code(), original.routeName(), departure, departure.plusSeconds(5400),
             original.status(), original.saleStatus(), original.ticketPrice(), stops, original.stations(),
-            original.vehicle(), original.soldSeats(), original.heldSeats(), true);
+            original.vehicle(), original.soldSeats(), original.heldSeats(), true, null, null);
         doReturn(loop).when(catalog).get(loop.code());
         doReturn(List.of(loop)).when(catalog).all();
         doReturn(stops.stream().map(this::transportStop).toList()).when(transport).list("route-stops?routeId=1");
@@ -840,7 +850,7 @@ class TicketApiTests {
     private Journey seedJourney(String code, Journey template) {
         var stops = java.util.stream.IntStream.rangeClosed(1, 8)
             .mapToObj(order -> new Journey.Stop(
-                "STOP-" + order, order, BigDecimal.valueOf(order), order * 5, true, true, true))
+                "STOP-" + order, order, BigDecimal.valueOf(order), order * 5, true, true, true, null))
             .toList();
         var seats = java.util.stream.IntStream.rangeClosed(1, 16)
             .boxed()
@@ -850,7 +860,7 @@ class TicketApiTests {
         return new Journey(
             code, template.routeName(), template.departureAt(), template.arrivalAt(), "SCHEDULED", "OPEN",
             template.ticketPrice(), stops, List.of(), new Journey.Vehicle("BUS", "Xe kiểm thử", seats),
-            List.of(), List.of(), true);
+            List.of(), List.of(), true, null, null);
     }
 
     @Test
@@ -1048,6 +1058,33 @@ class TicketApiTests {
         assertThat(request("GET", path + "/refund", "", true, 200).path("status").asText())
             .isEqualTo("REVIEW_REQUIRED");
         assertThat(request("GET", path, "", true, 200).path("status").asText()).isEqualTo("PAID");
+    }
+
+    @Test
+    void existingTicketExposesRescheduledEstimatesAlongsideOriginalTimes() throws Exception {
+        String bookingPath = startSimulatedPayment();
+        request("POST", bookingPath + "/simulate-pay", "", true, 200);
+        var original = request("GET", "/api/tickets/my", "", true, 200).get(0);
+        var trip = catalog.all().getFirst();
+        var departure = trip.departureAt().plusSeconds(3600);
+        var arrival = trip.arrivalAt().plusSeconds(5400);
+        doReturn(List.of(mapper.createObjectNode()
+                .put("code", trip.code())
+                .put("status", "SCHEDULED")
+                .put("estimatedDepartureAt", departure.toString())
+                .put("estimatedArrivalAt", arrival.toString())))
+                .when(transport).list("trips");
+
+        var updated = request("GET", "/api/tickets/" + original.path("code").asText(), "", true, 200);
+        assertThat(updated.path("pickupAt")).isEqualTo(original.path("pickupAt"));
+        assertThat(updated.path("arrivalAt")).isEqualTo(original.path("arrivalAt"));
+        assertThat(Instant.parse(updated.path("estimatedPickupAt").asText())).isEqualTo(departure);
+        assertThat(Instant.parse(updated.path("estimatedDropOffAt").asText())).isEqualTo(arrival);
+
+        unavailableTransport();
+        var offline = request("GET", "/api/tickets/my", "", true, 200).get(0);
+        assertThat(offline.path("pickupAt")).isEqualTo(original.path("pickupAt"));
+        assertThat(offline.path("estimatedPickupAt").isNull()).isTrue();
     }
 
     @Test

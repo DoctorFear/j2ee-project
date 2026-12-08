@@ -79,6 +79,22 @@ public class BookingCountsClient {
         return response.data();
     }
 
+    public List<StopCount> stopCounts(String tripCode) {
+        try {
+            StopCountsResponse response = client.get()
+                    .uri("/internal/trips/{code}/stop-counts", tripCode)
+                    .retrieve()
+                    .body(StopCountsResponse.class);
+            if (response != null && response.success() && response.data() != null) {
+                return response.data();
+            }
+        } catch (RestClientException exception) {
+            log.warn("Booking stop count request failed ({})", exception.getClass().getSimpleName());
+        }
+
+        return List.of();
+    }
+
     public Map<String, BookingTripSales> tripSales(List<String> tripCodes) {
         SalesResponse response;
         try {
@@ -150,6 +166,20 @@ public class BookingCountsClient {
         }
 
         return response.data();
+    }
+
+    public record StopCount(
+            Long stationId,
+            Integer stopOrder,
+            int pickupCount,
+            int dropOffCount
+    ) {
+    }
+
+    private record StopCountsResponse(
+            boolean success,
+            List<StopCount> data
+    ) {
     }
 
     private record CountsResponse(

@@ -45,11 +45,15 @@ public class DriverTripController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) Long driverId,
             @RequestParam(required = false) String phone,
+            @RequestParam(defaultValue = "true") boolean includeStopCounts,
             JwtAuthenticationToken authentication
     ) {
         boolean admin = isAdmin(authentication);
         List<DriverTripScheduleResponse> trips = driverTripService.getDriverTrips(
-                admin ? driverId : null, admin && StringUtils.hasText(phone) ? phone : verifiedPhone(authentication), date
+                admin ? driverId : null,
+                admin && StringUtils.hasText(phone) ? phone : verifiedPhone(authentication),
+                date,
+                includeStopCounts
         );
 
         return ApiResponse.<List<DriverTripScheduleResponse>>builder()
