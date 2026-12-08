@@ -89,7 +89,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops,
               <Clock size={12} /> Giờ xuất bến
             </div>
             <div className="text-lg font-black text-slate-800 mt-0.5">{depTime}</div>
-            <div className="text-[11px] text-slate-500 truncate mt-0.5">
+            <div className="mt-0.5 truncate text-[11px] text-slate-500 lg:whitespace-normal lg:[overflow-wrap:anywhere]">
               {trip.stops?.[0]?.stationName || "Bến đầu tuyến"}
             </div>
           </div>
@@ -99,7 +99,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops,
               <MapPin size={12} /> Giờ dự kiến đến
             </div>
             <div className="text-lg font-black text-slate-800 mt-0.5">{arrTime}</div>
-            <div className="text-[11px] text-slate-500 truncate mt-0.5">
+            <div className="mt-0.5 truncate text-[11px] text-slate-500 lg:whitespace-normal lg:[overflow-wrap:anywhere]">
               {trip.stops?.[trip.stops.length - 1]?.stationName || "Bến cuối tuyến"}
             </div>
           </div>

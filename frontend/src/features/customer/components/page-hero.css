@@ -1,7 +1,7 @@
 .page-hero {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(120deg, #f95721 0%, #fb7a3c 55%, #fdab6b 100%);
+  background: var(--customer-hero-background);
   color: #fff;
 }
 .page-hero::before,
@@ -59,7 +59,6 @@
 .page-hero p {
   margin: 4px 0 0;
   font-size: 14px;
-  opacity: 0.92;
 }
 .page-hero-extra {
   display: flex;

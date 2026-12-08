@@ -3,6 +3,8 @@
   --primary: #bd3e13;
   --primary-hover: #a93410;
   --primary-light: #fff2ed;
+  --customer-hero-background: linear-gradient(120deg, #8e2b0e, var(--primary-hover));
+  --customer-hero-badge-background: rgb(0 0 0 / 12%);
   --accent-green: #007646;
   --text-main: #0f172a;
   --text-muted: #475569;

@@ -664,7 +664,7 @@
 .hero-chip {
   padding: 7px 14px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--customer-hero-badge-background);
   font-size: 13px;
   font-weight: 700;
 }

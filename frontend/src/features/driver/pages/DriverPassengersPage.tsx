@@ -290,7 +290,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
                   </span>
                 </div>
 
-                <div className="grid items-start gap-2.5 lg:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2">
                   {group.passengers.map((passenger) => (
                     <PassengerCard
                       key={passenger.ticketCode}

@@ -15,7 +15,7 @@ export function PassengerCard({ passenger, onToggle, disabled }: PassengerCardPr
 
   return (
     <div
-      className={`bg-white rounded-2xl border p-4 shadow-2xs transition-all ${
+      className={`min-w-0 bg-white rounded-2xl border p-4 shadow-2xs transition-all ${
         isBoarded ? "border-emerald-200 bg-emerald-50/20" : "border-slate-200 hover:border-slate-300"
       }`}
     >
@@ -45,7 +45,7 @@ export function PassengerCard({ passenger, onToggle, disabled }: PassengerCardPr
             )}
           </div>
 
-          <div className="text-xs text-slate-500 font-medium mt-1 flex items-center gap-2">
+          <div className="text-xs text-slate-500 font-medium mt-1 [overflow-wrap:anywhere]">
             <span>
               Mã: <strong className="text-slate-700">{passenger.ticketCode}</strong>
             </span>

@@ -24,18 +24,18 @@ export function RouteStopModal({ isOpen, onClose, tripCode, routeName, stops }: 
         className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-2xl bg-white p-0 sm:max-w-lg"
       >
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-          <div>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-5 py-4">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="text-xs font-bold text-orange-700 uppercase tracking-wider">
               Lộ trình trạm dừng • {tripCode}
             </div>
-            <DialogTitle className="text-base font-bold text-slate-800 m-0">{routeName}</DialogTitle>
+            <DialogTitle className="m-0 text-base leading-snug font-bold text-slate-800">{routeName}</DialogTitle>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="w-8 h-8 rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-200/80 text-slate-600 transition-colors hover:bg-slate-300"
           >
             <X size={18} />
           </button>
@@ -57,9 +57,9 @@ export function RouteStopModal({ isOpen, onClose, tripCode, routeName, stops }: 
                     <div
                       className={`absolute -left-[30px] top-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center text-[10px] font-bold ${
                         isFirst
-                          ? "bg-emerald-500 border-emerald-200 text-white"
+                          ? "bg-emerald-700 border-emerald-200 text-white"
                           : isLast
-                            ? "bg-rose-500 border-rose-200 text-white"
+                            ? "bg-rose-700 border-rose-200 text-white"
                             : "bg-white border-slate-400 text-slate-600"
                       }`}
                     >
@@ -67,8 +67,8 @@ export function RouteStopModal({ isOpen, onClose, tripCode, routeName, stops }: 
                     </div>
 
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-sm font-bold text-slate-800 m-0 flex items-center gap-1.5">
+                      <div className="min-w-0 [overflow-wrap:anywhere]">
+                        <h4 className="m-0 flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-800">
                           {stop.stationName}
                           {isFirst && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">

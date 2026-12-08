@@ -147,11 +147,11 @@
   }
 
   .station-modal {
-    display: none;
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 0;
+    display: flex;
+    flex-direction: column;
     width: 360px;
+    max-width: var(--radix-popover-content-available-width);
+    max-height: var(--radix-popover-content-available-height);
     background: #ffffff;
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-popup);
@@ -159,38 +159,11 @@
     z-index: 999;
     overflow: hidden;
   }
-  .station-modal.active {
-    display: block;
-    animation: modalFadeIn 0.2s ease forwards;
-  }
-  /* // Hiệu ứng xuất hiện của hộp thoại */
-  @keyframes modalFadeIn {
-    from {
-      opacity: 0;
-      transform: translateY(-8px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
   .modal-search-box {
+    flex: none;
     padding: 12px;
     border-bottom: 1px solid var(--border);
     background: #f8fafc;
-  }
-  .modal-search-input {
-    width: 100%;
-    padding: 9px 14px;
-    border-radius: var(--radius-sm);
-    border: 1.5px solid var(--border);
-    font-size: 13.5px;
-    outline: none;
-    transition: border-color 0.15s;
-  }
-  .modal-search-input:focus {
-    border-color: var(--primary);
-    background: #fff;
   }
   .modal-content-list {
     max-height: 290px;
@@ -220,13 +193,20 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     cursor: pointer;
     transition: all 0.15s;
   }
-  .station-item:hover {
+  .station-item:is(:hover, :focus-visible, [aria-pressed="true"]) {
     background: var(--primary-light);
     color: var(--primary);
-    font-weight: 700;
+  }
+  .station-item:focus-visible {
+    outline-offset: -2px;
+  }
+  .station-item span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .station-item.no-match {
     display: none !important;
@@ -901,14 +881,20 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  @media (width > 960px) {
+    .location-display {
+      gap: 6px;
+    }
+    .location-display span {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
   .station-item {
     border: 0;
     background: white;
     width: 100%;
     text-align: left;
-  }
-  .station-item:hover {
-    background: var(--primary-light);
   }
   .province-header {
     display: flex;
@@ -1010,7 +996,7 @@
   text-align: center;
   color: #fff;
   padding: 34px 20px 26px;
-  background: linear-gradient(120deg, #f95721 0%, #fb7a3c 60%, #fdab6b 100%);
+  background: var(--customer-hero-background);
 }
 .search-hero h1 {
   margin: 0;
@@ -1022,7 +1008,6 @@
 .search-hero p {
   margin: 8px 0 14px;
   font-size: 14.5px;
-  opacity: 0.93;
 }
 .search-hero ul {
   display: flex;
@@ -1039,7 +1024,7 @@
   gap: 6px;
   padding: 6px 14px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--customer-hero-badge-background);
   font-size: 12.5px;
   font-weight: 700;
 }
