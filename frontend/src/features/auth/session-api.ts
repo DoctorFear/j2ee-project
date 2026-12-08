@@ -30,8 +30,8 @@ export const sessionApi = {
       await apiClient("/auth/google-login", { method: "POST", data: payload, authMode: "none" })
     );
   },
-  async getProfile(): Promise<UserProfileResponseDto> {
-    return profileSchema.parse(await apiClient("/user/profile"));
+  async getProfile(signal?: AbortSignal): Promise<UserProfileResponseDto> {
+    return profileSchema.parse(await apiClient("/user/profile", { signal }));
   },
   async logout(): Promise<void> {
     const accessToken = getAccessToken();

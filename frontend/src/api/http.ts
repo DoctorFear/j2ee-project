@@ -26,6 +26,7 @@ declare module "axios" {
 const defaults = { baseURL: env.apiBaseUrl || undefined, timeout: 15000 };
 export const http = axios.create(defaults);
 const refreshHttp = axios.create(defaults);
+const REFRESH_LOCK_TIMEOUT_MS = 8_000;
 const tokensSchema = z.object({ accessToken: z.string().min(1), refreshToken: z.string().min(1) });
 let pending: { version: number; sessionId: string | null; promise: Promise<string> } | undefined;
 
@@ -43,6 +44,9 @@ function normalizeError(error: unknown): Error {
   const body = error.response?.data;
   const errorCode =
     typeof body?.errorCode === "string" ? body.errorCode : typeof body?.code === "string" ? body.code : undefined;
+  if (status !== undefined && status >= 500 && errorCode !== "PAYMENT_NOT_CONFIGURED") {
+    return new ApiError("Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại.", status, undefined, errorCode);
+  }
   const responseMessage = typeof body?.message === "string" ? body.message : body?.detail;
   const validation = body?.errors;
   const messages: unknown[] = Array.isArray(validation)
@@ -62,7 +66,7 @@ function normalizeError(error: unknown): Error {
           : error.code === "ECONNABORTED"
             ? "Máy chủ phản hồi quá chậm. Vui lòng thử lại."
             : !error.response
-              ? "Không thể kết nối máy chủ. Vui lòng kiểm tra backend và cấu hình API."
+              ? "Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối và thử lại."
               : `Yêu cầu thất bại (HTTP ${status})`);
   return new ApiError(message, status, /^([A-Za-z]+):/.exec(message)?.[1], errorCode, validation);
 }
@@ -101,14 +105,36 @@ function refreshSession(version: number, sessionId: string | null, sentToken: st
   };
 
   // Refresh tokens rotate. Remembered tabs coordinate before reading the current token.
+  const acquireDeadline = AbortSignal.timeout(REFRESH_LOCK_TIMEOUT_MS);
   const promise =
-    sessionId && navigator.locks ? navigator.locks.request(`futa-refresh:${sessionId}`, refresh) : refresh();
+    sessionId && navigator.locks
+      ? navigator.locks
+          .request(`futa-refresh:${sessionId}`, { signal: acquireDeadline }, refresh)
+          .catch((error: unknown) => {
+            if (error === acquireDeadline.reason) {
+              throw new ApiError("Đang chờ gia hạn phiên ở thẻ khác. Vui lòng thử lại.");
+            }
+            throw error;
+          })
+      : refresh();
   pending = { version, sessionId, promise };
   const clearPending = () => {
     if (pending?.promise === promise) pending = undefined;
   };
   void promise.then(clearPending, clearPending);
   return promise;
+}
+
+function waitForRefresh(promise: Promise<string>, signal?: InternalAxiosRequestConfig["signal"]) {
+  if (!signal?.addEventListener) return promise;
+  let abort: () => void;
+  return new Promise<string>((resolve, reject) => {
+    abort = () => reject(new axios.CanceledError());
+    signal.addEventListener?.("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    // Other requests can still use the same refresh after this caller stops waiting.
+    void promise.then(resolve, reject);
+  }).finally(() => signal.removeEventListener?.("abort", abort));
 }
 
 http.interceptors.request.use((config) => {
@@ -129,7 +155,8 @@ async function retryAuthenticated(config: InternalAxiosRequestConfig) {
     expireSession(version);
     throw new ApiError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401);
   }
-  await refreshSession(version, sessionId, config.sentToken ?? null);
+  if (config.signal?.aborted) throw new axios.CanceledError();
+  await waitForRefresh(refreshSession(version, sessionId, config.sentToken ?? null), config.signal);
   if (sessionChanged(version, sessionId)) throw changedSessionError();
   return http.request({ ...config, retried: true });
 }

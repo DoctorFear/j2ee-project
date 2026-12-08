@@ -5,6 +5,8 @@ import { ApiError } from "@/api/error";
 
 import type { LoginResponseDto, UserInfo } from "@/features/auth/types";
 
+const SESSION_CHECK_TIMEOUT_MS = 8_000;
+
 interface AuthState {
   user: UserInfo | null;
   token: string | null;
@@ -16,7 +18,7 @@ interface AuthState {
   clearSession: () => void;
   synchronizeSession: () => void;
   updateUser: (updated: Partial<UserInfo>) => void;
-  refreshUserProfile: () => Promise<void>;
+  refreshUserProfile: (signal?: AbortSignal) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>()((set, get) => {
@@ -43,7 +45,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       set({ token, loading: true, bootstrapError: null });
       const version = sessionVersion;
       const current = get()
-        .refreshUserProfile()
+        .refreshUserProfile(AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS))
         .finally(() => {
           if (version === sessionVersion) set({ loading: false });
           if (initialization === current) initialization = null;
@@ -52,7 +54,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       return current;
     },
 
-    refreshUserProfile: async () => {
+    refreshUserProfile: async (signal) => {
       if (!getAccessToken()) {
         get().clearSession();
         return;
@@ -60,7 +62,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
       const version = sessionVersion;
       try {
-        const profile = await sessionApi.getProfile();
+        const profile = await sessionApi.getProfile(signal);
         // A profile response from an old session must not restore that session.
         if (version !== sessionVersion) return;
         set({
@@ -82,7 +84,11 @@ export const useAuthStore = create<AuthState>()((set, get) => {
           get().clearSession();
         } else if (!get().user) {
           set({
-            bootstrapError: error instanceof Error ? error.message : "Không thể tải thông tin tài khoản.",
+            bootstrapError: signal?.aborted
+              ? "Xác thực tài khoản mất nhiều thời gian. Vui lòng thử lại."
+              : error instanceof Error
+                ? error.message
+                : "Không thể tải thông tin tài khoản.",
           });
         }
       }
