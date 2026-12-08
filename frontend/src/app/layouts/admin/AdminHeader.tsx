@@ -68,7 +68,7 @@ export function AdminHeader() {
         <Link
           to="/admin/account"
           className="admin-avatar"
-          aria-label="Xem thông tin tài khoản"
+          aria-label="AD · Xem thông tin tài khoản"
           title="Thông tin tài khoản"
         >
           AD

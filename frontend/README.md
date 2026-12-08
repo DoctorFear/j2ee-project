@@ -26,15 +26,16 @@ Với PowerShell, dùng `Copy-Item .env.example .env.development` thay cho `cp`.
 
 ## Sử dụng
 
-Để đăng nhập và dùng Admin, chạy Auth Service, Transport Service và Gateway theo README toàn hệ thống. Đăng nhập bằng tài khoản có role phù hợp do Auth Service cấp.
+Chạy Auth, Transport, Booking và Gateway theo [README backend](../backend/README.md). Đăng nhập bằng tài khoản có vai trò phù hợp do Auth cấp.
 
 | URL                                                      | Chức năng                                    |
 | -------------------------------------------------------- | -------------------------------------------- |
-| `/`                                                      | Tìm chuyến demo                              |
-| `/trips/:code/book`                                      | Chọn ghế và thanh toán minh họa              |
-| `/my-tickets`, `/profile`                                | Vé demo và hồ sơ Member                      |
+| `/`                                                      | Tìm chuyến từ catalog Booking                |
+| `/trips/:code/book`                                      | Chọn ghế, giữ chỗ và thanh toán              |
+| `/trips/payment/book?bookingId=…`                        | Theo dõi kết quả thanh toán                  |
+| `/my-tickets`, `/profile`                                | Vé của tài khoản và hồ sơ Member             |
 | `/login`, `/register`                                    | Đăng nhập, đăng ký                           |
-| `/forgot-password`, `/reset-password`                    | Khôi phục mật khẩu; xem giới hạn bên dưới    |
+| `/forgot-password`, `/reset-password`                    | Khôi phục mật khẩu                           |
 | `/admin`                                                 | Tổng quan vận hành                           |
 | `/admin/account`                                         | Xem thông tin tài khoản Admin đang đăng nhập |
 | `/admin/stations`, `/admin/routes`, `/admin/route-stops` | Trạm, tuyến và lộ trình                      |
@@ -127,19 +128,13 @@ npm run check
 
 Lệnh này chạy TypeScript, ESLint trên toàn bộ source, Prettier, unit/component test và kiểm tra build ngay trên máy. Dùng `npm run format` để định dạng mã.
 
-E2E cần Postman CLI >=1.70 và Chromium:
+Bộ Playwright cục bộ trong `e2e/` dùng Chrome và stack FUTA thử nghiệm có seed trên MySQL. Mặc định ứng dụng ở `http://127.0.0.1:5173` và Gateway thử ở `http://127.0.0.1:18080`. Có thể đặt `FUTA_AUDIT_APP` và `FUTA_AUDIT_GATEWAY` theo hai địa chỉ loopback đang chạy. Suite tạo dữ liệu kiểm thử qua các API thật, gồm tài khoản, trạm và giao dịch thanh toán mô phỏng. Các tệp test và cấu hình runner tuân theo quy tắc ignore hiện tại của frontend.
 
 ```bash
-npx playwright install chromium --only-shell
-npm run test:e2e
-npm run test:preview
+FUTA_AUDIT_LOCAL=1 npm run test:e2e
 ```
 
-`test:e2e` tự chạy Vite tại 5174 và Postman simulation tại 4900, kiểm tra Admin, Customer, ba role và HTTP/session. Fixture nằm trong `postman/mocks/transport-admin/`, dựa trên controller/DTO backend trong repository. Traffic thật của frontend được ghi ở `.test-output/simulation.ndjson`. Các test này không xác minh JWT hay database thật.
-
-`test:preview` kiểm tra các trang công khai và tài nguyên từ `dist/` tại 5175; chạy sau build.
-
-Để kiểm tra client với Java Transport và H2 riêng, dùng `npm run test:transport-live`. Cần Java/Maven Wrapper; runner tự khởi động và dừng backend tại 18081 với database trong bộ nhớ.
+Dùng `npm run test:preview` cùng các biến trên để chạy suite với bản build đã được phục vụ bởi Vite Preview. Gateway local mặc định cho phép origin cổng 5173. Script cũ `test:transport-live` và `test:api` cần các tệp runner H2 và Postman simulation cục bộ được liệt kê trong `package.json`.
 
 ## Kiểm tra bản build tại local
 
@@ -160,7 +155,8 @@ Khởi động lại preview sau khi build lại.
 
 ## Phạm vi tích hợp
 
-- Form quên mật khẩu chỉ gửi email, trong khi backend yêu cầu thêm username. Chức năng này cần thống nhất lại contract.
-- Tài khoản Google chưa có mật khẩu gửi `currentPassword` rỗng khi tạo mật khẩu, nhưng DTO backend hiện đánh dấu trường này bắt buộc. Cần sửa contract backend trước khi xác nhận luồng này.
-- Guard frontend không thay thế kiểm tra quyền trên server. Transport/Gateway hiện chưa bảo vệ đầy đủ API Admin bằng JWT/role.
-- Danh sách Transport hỗ trợ tìm kiếm, lọc và phân trang tức thì; Backend Transport hỗ trợ lọc động và phân trang máy chủ cho chuyến xe.
+- Form quên mật khẩu gửi email theo DTO Auth. Gửi thư và mở link đặt lại cần cấu hình email trên backend.
+- Tài khoản Google chưa có mật khẩu có thể tạo mật khẩu đầu tiên. Tích hợp Google cần cấu hình client ID tương ứng trên frontend và Auth.
+- Frontend dùng guard để điều hướng. Gateway và service đích kiểm tra JWT, quyền theo vai trò và quyền đối với dữ liệu.
+- Danh sách quản trị hỗ trợ tìm kiếm, lọc và phân trang. Danh sách chuyến dùng endpoint phân trang của Transport.
+- Màn phát hành vé và hoàn tiền hỗ trợ mô phỏng trên backend local. Các nút điền sẵn tài khoản mẫu và duyệt thử vé tài xế xuất hiện ở chế độ Vite dev.

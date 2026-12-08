@@ -8,6 +8,8 @@ import { vehiclesApi } from "../vehicles/api";
 import type { Trip } from "./types";
 import { TripCreateSuggestions } from "./components/TripCreateSuggestions";
 
+import { TripRelationOptions } from "./components/TripRelationOptions";
+
 const fields = [
   txt("code"),
   ref("routeId", routesApi),
@@ -26,6 +28,7 @@ export const tripsModule: ModuleConfig<"trips"> = {
   columns: ["code", "routeId", "vehicleId", "departureAt", "ticketPrice", "bookedSeats", "status", "saleStatus"],
   fields,
   CreateFormExtension: TripCreateSuggestions,
+  RelationOptions: TripRelationOptions,
   updateFields: fields,
   schema: tripSchema,
   updateSchema: tripSchema,

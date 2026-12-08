@@ -1,5 +1,3 @@
-import type { Driver } from "../../drivers/types";
-import type { TripDriver } from "../../trip-drivers/types";
 import type { Trip } from "../../trips/types";
 import type { Vehicle } from "../../vehicles/types";
 
@@ -32,7 +30,7 @@ export function getVehicleAvailability(
   departureAt: string | undefined,
   arrivalAt: string | undefined,
   trips: Trip[],
-  ignoreTripId?: number,
+  ignoreTripId?: number
 ): AvailabilityTag {
   if (vehicle.status === "MAINTENANCE") return { label: "Bảo trì", priority: 2 };
   if (vehicle.status !== "ACTIVE") return { label: "Ngưng hoạt động", priority: 2 };
@@ -51,40 +49,5 @@ export function getVehicleAvailability(
     return range !== null && overlaps(start, end, range[0], range[1]);
   });
 
-  return conflict
-    ? { label: `Bận: ${conflict.code}`, priority: 1 }
-    : { label: "Rảnh", priority: 0 };
-}
-
-export function getDriverAvailability(
-  driver: Driver,
-  targetTripId: number | undefined,
-  trips: Trip[],
-  assignments: TripDriver[],
-  ignoreAssignmentId?: number,
-): AvailabilityTag {
-  if (driver.status !== "ACTIVE") return { label: "Ngưng hoạt động", priority: 2 };
-
-  const targetTrip = targetTripId !== undefined ? trips.find((t) => t.id === targetTripId) : undefined;
-  const targetRange = targetTrip ? tripRange(targetTrip) : null;
-  if (!targetTrip || !targetRange) {
-    return { label: "Sẵn sàng", priority: 0 };
-  }
-
-  const tripById = new Map(trips.map((t) => [t.id, t]));
-  const conflictAssignment = assignments.find((a) => {
-    if (a.id === ignoreAssignmentId || a.driverId !== driver.id) return false;
-    if (a.tripId === targetTrip.id) return true;
-    const other = tripById.get(a.tripId);
-    if (!other || !RESERVED_STATUSES.has(other.status)) return false;
-    const otherRange = tripRange(other);
-    return otherRange !== null && overlaps(targetRange[0], targetRange[1], otherRange[0], otherRange[1]);
-  });
-
-  if (!conflictAssignment) return { label: "Rảnh", priority: 0 };
-  const conflictTrip = tripById.get(conflictAssignment.tripId);
-  return {
-    label: conflictTrip?.id === targetTrip.id ? "Đã gán chuyến này" : `Trùng ca: ${conflictTrip?.code ?? `#${conflictAssignment.tripId}`}`,
-    priority: 1,
-  };
+  return conflict ? { label: `Bận: ${conflict.code}`, priority: 1 } : { label: "Rảnh", priority: 0 };
 }

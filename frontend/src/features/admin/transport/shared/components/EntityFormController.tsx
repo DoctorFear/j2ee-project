@@ -1,6 +1,5 @@
 import type { ModuleConfig } from "../types/module-config";
 import type { TransportEntity } from "../types/resource";
-import { entityId } from "../model/entity-id";
 import { useEntityForm } from "../hooks/useEntityForm";
 import { EntityForm } from "./EntityForm";
 import { EntityOptions } from "./EntityOptions";
@@ -20,7 +19,6 @@ export function EntityFormController({
 }) {
   const form = useEntityForm({ config, entity, onSaved, setBusy });
   const { CreateFormExtension, RelationOptions } = config;
-  const currentId = entity ? Number(entityId(entity)) || undefined : undefined;
   return (
     <>
       {CreateFormExtension && (
@@ -37,9 +35,9 @@ export function EntityFormController({
         onCancel={onCancel}
         renderRelationOptions={(api) =>
           RelationOptions ? (
-            <RelationOptions api={api} control={form.control} />
+            <RelationOptions api={api} control={form.control} entity={entity} />
           ) : (
-            <EntityOptions api={api} config={config} formControl={form.control} currentEntityId={currentId} />
+            <EntityOptions api={api} />
           )
         }
       />

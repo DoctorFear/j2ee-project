@@ -12,7 +12,7 @@ function RelationValue({ api, id }: { api: EntityApi; id: number }) {
   const entity = query.data?.find((record) => entityId(record) === id);
   return (
     <Link
-      className="font-medium text-primary hover:underline"
+      className="inline-block min-h-6 max-w-full break-words py-0.5 font-medium text-primary hover:underline"
       to={`/admin/${resource}/${id}`}
       title={query.error?.message}
     >

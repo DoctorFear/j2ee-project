@@ -5,7 +5,7 @@ export function RouteStopRouteFilter() {
   return (
     <>
       <select
-        className="h-9 max-w-72 rounded-md border px-3 text-sm"
+        className="h-9 max-w-full sm:max-w-72 rounded-md border px-3 text-sm"
         aria-label="Lọc tuyến"
         value={routeId}
         onChange={(event) => changeRoute(event.target.value)}

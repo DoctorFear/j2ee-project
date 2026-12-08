@@ -13,7 +13,11 @@ export type CreateFormExtensionProps = Pick<UseFormReturn<FormValues>, "control"
 export interface ModuleConfig<K extends Resource = Resource> {
   resource: K;
   api: EntityApi<K>;
-  RelationOptions?: ComponentType<{ api: EntityApi; control: UseFormReturn<FormValues>["control"] }>;
+  RelationOptions?: ComponentType<{
+    api: EntityApi;
+    control: UseFormReturn<FormValues>["control"];
+    entity?: TransportEntity;
+  }>;
   Editor?: ComponentType<{ entity?: TransportEntity; onSaved: () => void; setBusy: (value: boolean) => void }>;
   defaultSort?: string;
   filterByRoute?: boolean;

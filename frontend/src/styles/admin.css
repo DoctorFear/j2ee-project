@@ -54,7 +54,7 @@
   --card-foreground: #182433;
   --popover: #fff;
   --popover-foreground: #182433;
-  --primary: #e95121;
+  --primary: #ad3b16;
   --primary-foreground: #fff;
   --secondary: #f1f3f6;
   --secondary-foreground: #344054;
@@ -90,6 +90,7 @@
   --input: #405069;
   --ring: #ff9466;
   --primary: #f47748;
+  --primary-foreground: #23140d;
   --destructive: #ff8282;
   color-scheme: dark;
 }
@@ -339,8 +340,20 @@
   .admin-main {
     padding: 22px 16px;
   }
+  .admin-panel-heading,
   .admin-page-heading {
     flex-wrap: wrap;
+  }
+  .admin-page-heading > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .admin-page-heading :is(button, a) {
+    max-width: 100%;
+    height: auto;
+    min-height: 2.25rem;
+    white-space: normal;
+    text-align: left;
   }
   .admin-page-heading h1 {
     font-size: 23px;
@@ -351,6 +364,9 @@
   .admin-stat {
     padding: 16px;
   }
+  .admin-stat p {
+    min-block-size: 3em;
+  }
   .admin-stat-value {
     font-size: 22px;
     overflow-wrap: anywhere;
@@ -358,6 +374,7 @@
 }
 
 .admin-operation-fields label {
+  max-width: 100%;
   display: inline-flex;
   flex-direction: column;
   gap: 0.25rem;

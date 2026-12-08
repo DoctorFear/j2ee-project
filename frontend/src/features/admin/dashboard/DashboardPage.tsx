@@ -117,15 +117,20 @@ export default function DashboardPage() {
               Chi tiết <ArrowRight size={13} />
             </Link>
           </div>
-          {trips.isPending || statistics.isPending ? (
-            <LoadingState />
-          ) : trips.isError || statistics.isError ? (
-            <EmptyState message="Chưa tải được biểu đồ" detail="Thử tải lại dữ liệu thống kê và chuyến xe." />
-          ) : !aggregate.days.length ? (
-            <EmptyState message="Chưa có thống kê theo chuyến" detail="Biểu đồ sẽ xuất hiện khi có dữ liệu đối soát." />
-          ) : (
-            <RevenueChart days={aggregate.days} />
-          )}
+          <div className="grid min-h-72 content-center">
+            {trips.isPending || statistics.isPending ? (
+              <LoadingState />
+            ) : trips.isError || statistics.isError ? (
+              <EmptyState message="Chưa tải được biểu đồ" detail="Thử tải lại dữ liệu thống kê và chuyến xe." />
+            ) : !aggregate.days.length ? (
+              <EmptyState
+                message="Chưa có thống kê theo chuyến"
+                detail="Biểu đồ sẽ xuất hiện khi có dữ liệu đối soát."
+              />
+            ) : (
+              <RevenueChart days={aggregate.days} />
+            )}
+          </div>
           <div className="flex justify-center gap-5 border-t py-3 text-xs text-muted-foreground">
             <span>
               <i className="mr-2 inline-block h-2 w-2 rounded-sm bg-[#ef7647]" />
@@ -144,13 +149,15 @@ export default function DashboardPage() {
               <p>Phân bố trên toàn bộ lịch chuyến</p>
             </div>
           </div>
-          {trips.isPending ? (
-            <LoadingState />
-          ) : trips.isError || !statuses.length ? (
-            <EmptyState message="Chưa có dữ liệu trạng thái" detail="Thêm lịch chuyến để theo dõi vận hành." />
-          ) : (
-            <TripStatusChart groups={statuses} total={trips.data.length} />
-          )}
+          <div className="grid min-h-72 content-center">
+            {trips.isPending ? (
+              <LoadingState />
+            ) : trips.isError || !statuses.length ? (
+              <EmptyState message="Chưa có dữ liệu trạng thái" detail="Thêm lịch chuyến để theo dõi vận hành." />
+            ) : (
+              <TripStatusChart groups={statuses} total={trips.data.length} />
+            )}
+          </div>
         </section>
       </div>
       <section className="admin-panel mb-6">

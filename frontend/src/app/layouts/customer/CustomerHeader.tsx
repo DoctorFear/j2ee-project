@@ -1,7 +1,17 @@
 // Thanh đầu trang khách hàng dùng phiên đăng nhập chung của FutaBus.
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, BusFront, ChevronDown, ContactRound, LogOut, Search, ShieldCheck, Ticket, User } from "lucide-react";
+import {
+  ArrowLeft,
+  BusFront,
+  ChevronDown,
+  ContactRound,
+  LogOut,
+  Search,
+  ShieldCheck,
+  Ticket,
+  User,
+} from "lucide-react";
 import { useUser } from "@/features/auth";
 import "./CustomerHeader.css";
 
@@ -13,14 +23,19 @@ export default function CustomerHeader({ booking = false }: { booking?: boolean 
   const canGoBack = location.pathname !== "/";
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
 
   // Đóng menu khi bấm ngoài hoặc nhấn Escape
   useEffect(() => {
+    if (!open) return;
     function close(event: PointerEvent) {
       if (!ref.current?.contains(event.target as Node)) setOpen(false);
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        menuTrigger.current?.focus();
+      }
     }
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", escape);
@@ -28,7 +43,7 @@ export default function CustomerHeader({ booking = false }: { booking?: boolean 
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", escape);
     };
-  }, []);
+  }, [open]);
 
   const handleLogout = async () => {
     setOpen(false);
@@ -51,10 +66,10 @@ export default function CustomerHeader({ booking = false }: { booking?: boolean 
   return (
     <header className="app-header">
       {canGoBack && (
-            <button type="button" className="header-back" onClick={goBack} aria-label="Quay lại trang trước">
-              <ArrowLeft size={18} />
-              <span>Quay lại</span>
-            </button>
+        <button type="button" className="header-back" onClick={goBack} aria-label="Quay lại trang trước">
+          <ArrowLeft size={18} />
+          <span>Quay lại</span>
+        </button>
       )}
       <Link to="/" className="brand-logo">
         <div className="brand-icon">
@@ -70,7 +85,7 @@ export default function CustomerHeader({ booking = false }: { booking?: boolean 
         <nav className="header-nav" aria-label="Điều hướng chính">
           <NavLink to="/" end className={({ isActive }) => `header-nav-link ${isActive ? "active" : ""}`}>
             <Search size={15} />
-              Tìm chuyến
+            Tìm chuyến
           </NavLink>
           {isAuthenticated && user && (
             <NavLink to="/my-tickets" className={({ isActive }) => `header-nav-link ${isActive ? "active" : ""}`}>
@@ -89,12 +104,15 @@ export default function CustomerHeader({ booking = false }: { booking?: boolean 
       ) : isAuthenticated && user ? (
         <div className="user-menu-container" ref={ref}>
           <button
+            ref={menuTrigger}
             className="user-pill"
             aria-expanded={open}
             aria-controls="customer-menu"
             onClick={() => setOpen(!open)}
           >
-            <div className="user-avatar">{initialLetter}</div>
+            <div className="user-avatar" aria-hidden="true">
+              {initialLetter}
+            </div>
             <span>{displayName}</span>
             <ChevronDown size={12} />
           </button>

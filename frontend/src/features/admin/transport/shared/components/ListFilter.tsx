@@ -11,15 +11,15 @@ export function ListFilter({ name, label, children }: { name: string; label: str
     setParams(next, { replace: true });
   };
   return (
-    <label>
-      {label}{" "}
+    <label className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+      <span>{label}</span>
       {children ? (
-        <select value={value} onChange={(e) => change(e.target.value)}>
+        <select className="min-w-0 max-w-full" value={value} onChange={(e) => change(e.target.value)}>
           <option value="">Tất cả</option>
           {children}
         </select>
       ) : (
-        <input type="date" value={value} onChange={(e) => change(e.target.value)} />
+        <input className="min-w-0 max-w-full" type="date" value={value} onChange={(e) => change(e.target.value)} />
       )}
     </label>
   );

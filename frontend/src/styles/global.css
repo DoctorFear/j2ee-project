@@ -1,12 +1,12 @@
 /* // Thiết lập font và hành vi chung của giao diện khách hàng */
 :root {
-  --primary: #f95721;
-  --primary-hover: #e04410;
+  --primary: #bd3e13;
+  --primary-hover: #a93410;
   --primary-light: #fff2ed;
   --accent-green: #007646;
   --text-main: #0f172a;
-  --text-muted: #64748b;
-  --text-light: #94a3b8;
+  --text-muted: #475569;
+  --text-light: #59677b;
   --border: #e2e8f0;
   --radius-full: 9999px;
   --radius-md: 14px;
@@ -29,6 +29,10 @@ body {
     Roboto,
     sans-serif;
   line-height: 1.5;
+}
+#root {
+  display: flow-root;
+  min-height: 100dvh;
 }
 button,
 input,
@@ -131,7 +135,7 @@ select:focus-visible {
   padding: 24px;
 }
 .fallback a {
-  color: #f95721;
+  color: var(--primary);
 }
 .form-error {
   color: #b91c1c;
@@ -186,7 +190,7 @@ select:focus-visible {
 }
 .user-dropdown a:hover {
   background: #fff2ed;
-  color: #f95721;
+  color: var(--primary);
 }
 .user-dropdown a.logout {
   color: #ef4444;

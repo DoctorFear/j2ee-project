@@ -115,11 +115,11 @@ export function useProfile() {
         confirmNewPassword: passwordForm.confirmNewPassword,
       });
 
-      toast.success( isCreating? "Tạo mật khẩu thành công" : "Đổi mật khẩu thành công!");
+      toast.success(isCreating ? "Tạo mật khẩu thành công" : "Đổi mật khẩu thành công!");
       setPasswordForm({
         currentPassword: "",
         newPassword: "",
-        confirmNewPassword: ""
+        confirmNewPassword: "",
       });
       // Refresh để cập nhật hasPassword = true
       await refreshUserProfile();

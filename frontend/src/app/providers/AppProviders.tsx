@@ -17,9 +17,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <ErrorBoundary>
       <ToastProvider>
         {env.googleClientId ? (
-            <GoogleOAuthProvider clientId={env.googleClientId}>{content}</GoogleOAuthProvider>
+          <GoogleOAuthProvider clientId={env.googleClientId}>{content}</GoogleOAuthProvider>
         ) : (
-            content
+          content
         )}
       </ToastProvider>
     </ErrorBoundary>
