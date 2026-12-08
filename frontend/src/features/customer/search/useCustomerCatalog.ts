@@ -10,28 +10,22 @@ export default function useCustomerCatalog() {
   const [error, setError] = useState("");
   // Bỏ qua kết quả yêu cầu cũ khi người dùng rời trang
   useEffect(() => {
-    let active = true;
-    Promise.all([bookingApi.trips(), bookingApi.stations()])
+    const controller = new AbortController();
+    const { signal } = controller;
+    Promise.all([bookingApi.trips(signal), bookingApi.stations(signal)])
       .then(([trips, stations]) => {
-        if (active) {
+        if (!signal.aborted) {
           setTrips(trips);
           setStations(stations);
         }
       })
       .catch((error) => {
-        if (active)
-          setError(
-            error instanceof Error
-              ? error.message
-              : "Không tải được danh mục chuyến xe.",
-          );
+        if (!signal.aborted) setError(error instanceof Error ? error.message : "Không tải được danh mục chuyến xe.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, []);
   return { trips, stations, loading, error };
 }

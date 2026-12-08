@@ -4,7 +4,7 @@ import { Link, Navigate } from "react-router-dom";
 import { BusFront, User, Mail, Phone, Lock, Eye, EyeOff, UserPlus } from "lucide-react";
 import { useUser } from "../useUser";
 import { useAuthAction } from "@/features/auth/useAuthAction";
-import { useToast} from "@/components/shared/toast/toast-context.ts";
+import { useToast } from "@/components/shared/toast/toast-context.ts";
 import styles from "@/features/auth/pages/LoginPage.module.css";
 
 export default function RegisterPage() {
@@ -103,7 +103,6 @@ export default function RegisterPage() {
 
   return (
     <div className={styles.authContainer}>
-
       <div className={`${styles.authCard} ${styles.authCardWide}`}>
         <div className={styles.authHeader}>
           <Link to="/" className={styles.logoWrapper}>

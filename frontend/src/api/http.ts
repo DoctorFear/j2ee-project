@@ -2,7 +2,14 @@ import axios, { type InternalAxiosRequestConfig } from "axios";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { ApiError } from "./error";
-import { expireSession, getAccessToken, getRefreshToken, getSessionVersion, replaceTokens } from "./session";
+import {
+  expireSession,
+  getAccessToken,
+  getRefreshToken,
+  getSessionId,
+  getSessionVersion,
+  replaceTokens,
+} from "./session";
 
 export { ApiError } from "./error";
 
@@ -10,6 +17,7 @@ declare module "axios" {
   interface AxiosRequestConfig {
     authMode?: "none" | "session";
     sessionVersion?: number;
+    sessionId?: string | null;
     sentToken?: string | null;
     retried?: boolean;
   }
@@ -19,7 +27,15 @@ const defaults = { baseURL: env.apiBaseUrl || undefined, timeout: 15000 };
 export const http = axios.create(defaults);
 const refreshHttp = axios.create(defaults);
 const tokensSchema = z.object({ accessToken: z.string().min(1), refreshToken: z.string().min(1) });
-let pending: { version: number; promise: Promise<string> } | undefined;
+let pending: { version: number; sessionId: string | null; promise: Promise<string> } | undefined;
+
+function sessionChanged(version: number, sessionId: string | null) {
+  return version !== getSessionVersion() || sessionId !== getSessionId();
+}
+
+function changedSessionError() {
+  return new ApiError("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", 401);
+}
 
 function normalizeError(error: unknown): Error {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error : new ApiError("Yêu cầu không thành công.");
@@ -51,10 +67,14 @@ function normalizeError(error: unknown): Error {
   return new ApiError(message, status, /^([A-Za-z]+):/.exec(message)?.[1], errorCode, validation);
 }
 
-function refreshSession(version: number): Promise<string> {
-  if (pending?.version === version) return pending.promise;
-  const refreshToken = getRefreshToken();
-  const promise = (async () => {
+function refreshSession(version: number, sessionId: string | null, sentToken: string | null): Promise<string> {
+  if (pending?.version === version && pending.sessionId === sessionId) return pending.promise;
+
+  const refresh = async () => {
+    if (sessionChanged(version, sessionId)) throw changedSessionError();
+    const currentToken = getAccessToken();
+    if (currentToken && currentToken !== sentToken) return currentToken;
+    const refreshToken = getRefreshToken();
     if (!refreshToken) {
       expireSession(version);
       throw new ApiError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401);
@@ -65,7 +85,7 @@ function refreshSession(version: number): Promise<string> {
         { refreshToken },
         { baseURL: http.defaults.baseURL }
       );
-      if (version !== getSessionVersion()) throw new ApiError("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", 401);
+      if (sessionChanged(version, sessionId)) throw changedSessionError();
       const parsed = tokensSchema.safeParse(response.data?.data);
       if (response.data?.success !== true || !parsed.success) {
         expireSession(version);
@@ -74,22 +94,28 @@ function refreshSession(version: number): Promise<string> {
       replaceTokens(parsed.data.accessToken, parsed.data.refreshToken);
       return parsed.data.accessToken;
     } catch (error) {
+      if (sessionChanged(version, sessionId)) throw changedSessionError();
       if (axios.isAxiosError(error) && [400, 401, 403].includes(error.response?.status ?? 0)) expireSession(version);
       throw normalizeError(error);
     }
-  })();
-  pending = { version, promise };
-  void promise
-    .finally(() => {
-      if (pending?.promise === promise) pending = undefined;
-    })
-    .catch(() => {});
+  };
+
+  // Refresh tokens rotate. Remembered tabs coordinate before reading the current token.
+  const promise =
+    sessionId && navigator.locks ? navigator.locks.request(`futa-refresh:${sessionId}`, refresh) : refresh();
+  pending = { version, sessionId, promise };
+  const clearPending = () => {
+    if (pending?.promise === promise) pending = undefined;
+  };
+  void promise.then(clearPending, clearPending);
   return promise;
 }
 
 http.interceptors.request.use((config) => {
   if (config.authMode === "none") return config;
   config.sessionVersion ??= getSessionVersion();
+  config.sessionId ??= getSessionId();
+  if (sessionChanged(config.sessionVersion, config.sessionId)) throw changedSessionError();
   config.sentToken = getAccessToken();
   if (config.sentToken) config.headers.set("Authorization", `Bearer ${config.sentToken}`);
   return config;
@@ -97,19 +123,25 @@ http.interceptors.request.use((config) => {
 
 async function retryAuthenticated(config: InternalAxiosRequestConfig) {
   const version = config.sessionVersion ?? getSessionVersion();
-  if (version !== getSessionVersion()) throw new ApiError("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", 401);
+  const sessionId = config.sessionId ?? null;
+  if (sessionChanged(version, sessionId)) throw changedSessionError();
   if (config.retried) {
     expireSession(version);
     throw new ApiError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", 401);
   }
-  // A parallel request may already have rotated this token.
-  if (!getAccessToken() || config.sentToken === getAccessToken()) await refreshSession(version);
-  if (version !== getSessionVersion()) throw new ApiError("Phiên đăng nhập đã thay đổi. Vui lòng thử lại.", 401);
+  await refreshSession(version, sessionId, config.sentToken ?? null);
+  if (sessionChanged(version, sessionId)) throw changedSessionError();
   return http.request({ ...config, retried: true });
 }
 
 http.interceptors.response.use(
   (response) => {
+    if (
+      response.config.sessionVersion !== undefined &&
+      sessionChanged(response.config.sessionVersion, response.config.sessionId ?? null)
+    ) {
+      throw changedSessionError();
+    }
     if (
       response.status !== 204 &&
       (!response.data || typeof response.data !== "object" || typeof response.data.success !== "boolean")

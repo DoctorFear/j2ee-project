@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { useAuthStore } from "@/features/auth";
-import { AUTH_EXPIRED_EVENT, subscribeToSessionRemoval } from "@/api/session";
+import { AUTH_EXPIRED_EVENT, subscribeToSessionChanges } from "@/api/session";
 import { SessionErrorPage } from "../pages/SessionErrorPage";
 
 export function AuthSession({ children }: { children: ReactNode }) {
@@ -8,14 +8,14 @@ export function AuthSession({ children }: { children: ReactNode }) {
   const loading = useAuthStore((state) => state.loading);
 
   useEffect(() => {
-    const { initializeAuth, clearSession } = useAuthStore.getState();
+    const { initializeAuth, clearSession, synchronizeSession } = useAuthStore.getState();
 
-    window.addEventListener(AUTH_EXPIRED_EVENT, clearSession);
-    const unsubscribeStorage = subscribeToSessionRemoval(clearSession);
+    window.addEventListener(AUTH_EXPIRED_EVENT, synchronizeSession);
+    const unsubscribeStorage = subscribeToSessionChanges(synchronizeSession, clearSession);
     void initializeAuth();
 
     return () => {
-      window.removeEventListener(AUTH_EXPIRED_EVENT, clearSession);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, synchronizeSession);
       unsubscribeStorage();
     };
   }, []);

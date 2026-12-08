@@ -48,17 +48,14 @@ export default function PickupDropSection({
         return (
           <div className="point-block" key={String(pickup)}>
             <div className="point-title">
-              {pickup ? <MapPin size={16} /> : <LocateFixed size={16} />}{" "}
-              {pickup ? "Điểm đón" : "Điểm trả"}
+              {pickup ? <MapPin size={16} /> : <LocateFixed size={16} />} {pickup ? "Điểm đón" : "Điểm trả"}
             </div>
             <div className="type-switcher">
               <button
                 className={`switch-btn ${type === "station" ? "active" : ""}`}
                 onClick={() => {
                   setType("station");
-                  onTransferChange(
-                    (pickup ? dropType : pickupType) === "transit",
-                  );
+                  onTransferChange((pickup ? dropType : pickupType) === "transit");
                 }}
               >
                 <Building2 size={14} />
@@ -80,40 +77,25 @@ export default function PickupDropSection({
                 aria-label={pickup ? "Điểm đón" : "Điểm trả"}
                 className="station-select"
                 value={id}
-                onChange={(e) =>
-                  pickup
-                    ? onOrigin(e.target.value)
-                    : onDestination(e.target.value)
-                }
+                onChange={(e) => (pickup ? onOrigin(e.target.value) : onDestination(e.target.value))}
               >
                 {candidates.map(({ stationId, stop }) => (
                   <option key={stationId} value={stationId}>
-                    {station(stationId, trip).name} (
-                    {stop?.address ?? station(stationId, trip).address})
+                    {station(stationId, trip).name} ({stop?.address ?? station(stationId, trip).address})
                   </option>
                 ))}
               </select>
             ) : (
               <div className="transit-preview">
                 <MapPin size={16} />
-                <p>
-                  Chưa có dữ liệu khu vực trung chuyển của chuyến này. Vui lòng
-                  chọn Bến xe / VP để tiếp tục.
-                </p>
+                <p>Chưa có dữ liệu khu vực trung chuyển của chuyến này. Vui lòng chọn Bến xe / VP để tiếp tục.</p>
               </div>
             )}
             {pickup && pickupAt && (
               <div className="notice-box">
-                Quý khách vui lòng có mặt tại Bến xe/Văn Phòng{" "}
-                <strong>{station(origin, trip).name}</strong> trước{" "}
-                <strong>
-                  {dateTime(
-                    new Date(
-                      Date.parse(pickupAt) - 900000,
-                    ).toISOString(),
-                  )}
-                </strong>{" "}
-                để kiểm tra thông tin trước khi lên xe.
+                Quý khách vui lòng có mặt tại Bến xe/Văn Phòng <strong>{station(origin, trip).name}</strong> trước{" "}
+                <strong>{dateTime(new Date(Date.parse(pickupAt) - 900000).toISOString())}</strong> để kiểm tra thông tin
+                trước khi lên xe.
               </div>
             )}
           </div>

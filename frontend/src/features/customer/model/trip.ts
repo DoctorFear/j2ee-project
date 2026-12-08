@@ -12,16 +12,14 @@ export const station = (id: string, trip?: Trip) =>
 
 // Lấy cấu hình xe từ hành trình thực tế hoặc dữ liệu mẫu
 export const vehicle = (trip: Trip) =>
-  (trip as CustomerJourney).vehicle ||
-  vehicleTypes.find((item) => item.id === trip.vehicleTypeId)!;
-export function segment(trip: Trip, originId: string, destinationId: string) {
-  const now = Date.now();
+  (trip as CustomerJourney).vehicle || vehicleTypes.find((item) => item.id === trip.vehicleTypeId)!;
+export function segment(trip: Trip, originId: string, destinationId: string, now = Date.now()) {
   let firstValid: { origin: RouteStop; destination: RouteStop } | null = null;
   for (const origin of trip.stops) {
     if (origin.stationId !== originId || !origin.active || origin.allowPickup === false) continue;
     const destination = trip.stops.find(
-      (stop) => stop.stationId === destinationId && stop.order > origin.order &&
-        stop.active && stop.allowDropOff !== false,
+      (stop) =>
+        stop.stationId === destinationId && stop.order > origin.order && stop.active && stop.allowDropOff !== false
     );
     if (destination) {
       const part = { origin, destination };
@@ -41,7 +39,5 @@ export function estimatedAtStop(trip: Trip, stop: RouteStop) {
     return trip.estimatedArrivalAt;
   }
   if (!trip.estimatedDepartureAt) return null;
-  return new Date(
-    Date.parse(trip.estimatedDepartureAt) + stop.offsetMinutes * 60000,
-  ).toISOString();
+  return new Date(Date.parse(trip.estimatedDepartureAt) + stop.offsetMinutes * 60000).toISOString();
 }

@@ -1,14 +1,14 @@
 /* // Giao diện trang danh sách vé */
 @scope (.tickets-page) {
   :scope {
-    --primary: #f95721;
-    --primary-hover: #e04410;
+    --primary: #bd3e13;
+    --primary-hover: #a93410;
     --primary-light: #fff2ed;
     --accent-green: #007646;
     --green-light: #ecfdf5;
     --text-main: #0f172a;
-    --text-muted: #64748b;
-    --text-light: #94a3b8;
+    --text-muted: #475569;
+    --text-light: #59677b;
     --border: #e2e8f0;
     --bg-page: #f8fafc;
     --card-bg: #ffffff;
@@ -227,7 +227,7 @@
   }
   .status-badge.success {
     background: var(--green-light);
-    color: #059669;
+    color: #047857;
   }
   .status-badge.completed {
     background: #f1f5f9;
@@ -586,7 +586,7 @@
   .tb-status {
     font-size: 12px;
     font-weight: 700;
-    color: #059669;
+    color: #047857;
     background: #ecfdf5;
     padding: 3px 10px;
     border-radius: var(--radius-full);
@@ -802,7 +802,7 @@
   background: #fff;
   border: 1.5px dashed #e2e8f0;
   border-radius: 18px;
-  color: #94a3b8;
+  color: #59677b;
 }
 .ticket-empty strong {
   color: #0f172a;
@@ -815,7 +815,7 @@
 .ticket-empty-btn {
   padding: 10px 22px;
   border-radius: 9999px;
-  background: #f95721;
+  background: var(--primary);
   color: #fff;
   font-weight: 700;
   font-size: 14px;

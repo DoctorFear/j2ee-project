@@ -56,7 +56,6 @@ export default function ResetPasswordPage() {
 
   return (
     <div className={styles.authContainer}>
-
       <div className={styles.authCard}>
         <div className={styles.authHeader}>
           <Link to="/" className={styles.logoWrapper}>

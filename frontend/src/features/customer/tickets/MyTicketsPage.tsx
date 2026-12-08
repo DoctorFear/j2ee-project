@@ -1,5 +1,5 @@
 // Trang danh sách vé của khách hàng
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Ticket as TicketIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -19,26 +19,34 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now);
-  const load = useCallback(
-    () =>
-      bookingApi
-        .tickets()
-        .then((values) => {
-          setTickets(values);
-          setError("");
-        })
-        .catch((error) => setError(error.message))
-        .finally(() => {
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision((value) => value + 1);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timeout: number;
+    async function load() {
+      try {
+        const values = await bookingApi.tickets(signal);
+        if (signal.aborted) return;
+        setTickets(values);
+        setError("");
+      } catch (error) {
+        if (!signal.aborted) setError(error instanceof Error ? error.message : "Không tải được danh sách vé.");
+      } finally {
+        if (!signal.aborted) {
           setLoading(false);
           setNow(Date.now());
-        }),
-    []
-  );
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
-  }, [load]);
+          timeout = window.setTimeout(() => void load(), 15000);
+        }
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [revision]);
   const [tab, setTab] = useState<"PAID" | "COMPLETED">("PAID");
   const [modal, setModal] = useState<{ ticket: Ticket; qr: boolean } | null>(null);
   const currentTicket = tickets.find((ticket) => ticket.code === modal?.ticket.code);
@@ -101,17 +109,18 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
             ticket={currentTicket}
             onClose={() => {
               setModal(null);
-              load();
+              refresh();
             }}
           />
         ) : (
           <TicketDetailModal
+            key={currentTicket.code}
             ticket={currentTicket}
             trip={currentTicket.trip}
             now={now}
             onClose={() => {
               setModal(null);
-              load();
+              refresh();
             }}
           />
         ))}

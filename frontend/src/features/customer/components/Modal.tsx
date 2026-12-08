@@ -32,7 +32,10 @@ export default function Modal({
       ref={ref}
       aria-label={title}
       className={`customer-modal ${className}`}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

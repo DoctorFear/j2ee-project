@@ -9,27 +9,21 @@ function getTokenStorage(): Storage {
   return typeof sessionStorage !== "undefined" && sessionStorage.getItem(ACCESS_KEY) ? sessionStorage : localStorage;
 }
 
-function removeStoredTokens(): void {
-  const stores = [localStorage];
-  if (typeof sessionStorage !== "undefined") stores.push(sessionStorage);
-  for (const storage of stores) {
-    storage.removeItem(ACCESS_KEY);
-    storage.removeItem(REFRESH_KEY);
-    storage.removeItem(SESSION_KEY);
-  }
-}
-
 export const getSessionVersion = () => version;
+export const getSessionId = () => getTokenStorage().getItem(SESSION_KEY);
 export const getAccessToken = () => getTokenStorage().getItem(ACCESS_KEY);
 export const getRefreshToken = () => getTokenStorage().getItem(REFRESH_KEY);
 
 export function setTokens(accessToken: string, refreshToken: string, rememberMe = true): void {
   version += 1;
-  removeStoredTokens();
   const storage = rememberMe ? localStorage : sessionStorage;
-  storage.setItem(SESSION_KEY, crypto.randomUUID());
+  const previous = rememberMe ? sessionStorage : localStorage;
+  previous.removeItem(ACCESS_KEY);
+  previous.removeItem(REFRESH_KEY);
+  previous.removeItem(SESSION_KEY);
   storage.setItem(ACCESS_KEY, accessToken);
   storage.setItem(REFRESH_KEY, refreshToken);
+  storage.setItem(SESSION_KEY, crypto.randomUUID());
 }
 
 export function replaceTokens(accessToken: string, refreshToken: string): void {
@@ -40,20 +34,29 @@ export function replaceTokens(accessToken: string, refreshToken: string): void {
 
 export function clearTokens(): void {
   version += 1;
-  const sessionId = getTokenStorage().getItem(SESSION_KEY);
-  removeStoredTokens();
-  // Chia sẻ tín hiệu đăng xuất giữa các tab, không lưu token của phiên tạm.
+  const storage = getTokenStorage();
+  const sessionId = storage.getItem(SESSION_KEY);
+  storage.removeItem(ACCESS_KEY);
+  storage.removeItem(REFRESH_KEY);
+  storage.removeItem(SESSION_KEY);
   if (sessionId) localStorage.setItem(LOGOUT_KEY, sessionId);
 }
 
-export function subscribeToSessionRemoval(onClear: () => void): () => void {
+export function subscribeToSessionChanges(onChange: () => void, onClear: () => void): () => void {
   const handleStorage = (event: StorageEvent) => {
     if (event.storageArea !== localStorage) return;
-    const tokensRemoved =
-      (event.key === ACCESS_KEY || event.key === null) && event.newValue === null && getAccessToken() === null;
-    const sessionLoggedOut =
-      event.key === LOGOUT_KEY && event.newValue !== null && event.newValue === getTokenStorage().getItem(SESSION_KEY);
-    if (tokensRemoved || sessionLoggedOut) onClear();
+    if (getTokenStorage() === sessionStorage) {
+      if (event.key === LOGOUT_KEY && event.newValue && event.newValue === getSessionId()) onClear();
+      return;
+    }
+    if (
+      event.key === SESSION_KEY ||
+      event.key === null ||
+      (event.key === ACCESS_KEY && event.newValue === null && !getAccessToken())
+    ) {
+      version += 1;
+      onChange();
+    }
   };
   window.addEventListener("storage", handleStorage);
   return () => window.removeEventListener("storage", handleStorage);

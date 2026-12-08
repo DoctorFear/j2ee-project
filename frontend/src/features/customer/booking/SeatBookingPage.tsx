@@ -1,11 +1,5 @@
 // Trang đặt chỗ vé xe
-import {
-  Link,
-  Navigate,
-  useLocation,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Armchair, Ban, Check } from "lucide-react";
 import type { ReactNode } from "react";
 import SeatGrid from "@/features/customer/booking/components/SeatGrid";
@@ -14,57 +8,66 @@ import PickupDropSection from "./components/PickupDropSection";
 import PriceSummary from "./components/PriceSummary";
 import QRPaymentModal from "./components/QRPaymentModal.tsx";
 import useBooking from "@/features/customer/booking/useBooking";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { bookingApi } from "@/features/customer/api/bookingApi";
 import { useUser } from "@/features/auth";
 import type { CustomerJourney } from "@/features/customer/types/journey";
-import PaymentResultPage from "./PaymentResultPage";
-import {
-  bookingReturnPath,
-  readBookingSelection,
-} from "@/features/customer/booking/bookingSession";
+import { bookingReturnPath, readBookingSelection } from "@/features/customer/booking/bookingSession";
 import { segment, vehicle } from "@/features/customer/model/trip";
-import type { Trip } from "@/features/customer/types/trip";
 import "@/features/customer/booking/booking.css";
 
 // Kiểm tra mã chuyến và chặng trên đường dẫn trước khi đặt ghế
 export default function SeatBookingPage({ header }: { header: ReactNode }) {
   const { code } = useParams();
+  return <BookingTrip key={code} code={code} header={header} />;
+}
+
+function BookingTrip({ code, header }: { code?: string; header: ReactNode }) {
   const [params] = useSearchParams();
   const { user, isAuthenticated, loading: authLoading } = useUser();
   const location = useLocation();
   const [trip, setTrip] = useState<CustomerJourney | null>(null);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const refreshSeats = useCallback(() => setRevision((value) => value + 1), []);
   // Xóa yêu cầu quay lại sau khi khôi phục đầy đủ đường dẫn đặt vé
   useEffect(() => {
-    const saved = readBookingSelection();
-    if (
-      isAuthenticated &&
-      saved &&
-      saved.code === code &&
-      saved.path === location.pathname + location.search
-    )
-      sessionStorage.removeItem("futa-booking-selection");
-  }, [isAuthenticated, code, location.pathname, location.search]);
+    const path = location.pathname + location.search;
+    if (!authLoading && !isAuthenticated) {
+      sessionStorage.setItem(
+        "futa-booking-selection",
+        JSON.stringify({
+          code,
+          path,
+          origin: params.get("origin"),
+          destination: params.get("destination"),
+        })
+      );
+    } else if (isAuthenticated) {
+      const saved = readBookingSelection();
+      if (saved?.code === code && saved?.path === path) sessionStorage.removeItem("futa-booking-selection");
+    }
+  }, [authLoading, isAuthenticated, code, location.pathname, location.search, params]);
   useEffect(() => {
-    if (!code || code === "payment") return;
-    let active = true;
+    if (!code || !isAuthenticated || user?.role !== "Member") return;
+    const controller = new AbortController();
+    const { signal } = controller;
     bookingApi
-      .trip(code)
+      .trip(code, signal)
       .then((value) => {
-        if (active) setTrip(value);
+        if (signal.aborted) return;
+        setTrip(value);
+        setLoadError("");
       })
       .catch((error) => {
-        if (active) setLoadError(error.message);
+        if (!signal.aborted) setLoadError(error instanceof Error ? error.message : "Không tải được chuyến xe.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
-  }, [code]);
+    return () => controller.abort();
+  }, [code, isAuthenticated, revision, user?.role]);
   if (authLoading)
     return (
       <div className="booking-page">
@@ -72,25 +75,12 @@ export default function SeatBookingPage({ header }: { header: ReactNode }) {
         <main className="fallback">Đang xác thực tài khoản...</main>
       </div>
     );
-  if (!isAuthenticated) {
-    sessionStorage.setItem(
-      "futa-booking-selection",
-      JSON.stringify({
-        code,
-        path: location.pathname + location.search,
-        origin: params.get("origin"),
-        destination: params.get("destination"),
-      }),
-    );
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
+  if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />;
   if (user?.role !== "Member") return <Navigate to="/" replace />;
   const saved = readBookingSelection();
   const resumePath = saved?.code === code ? bookingReturnPath(saved) : null;
-  if (resumePath && resumePath !== location.pathname + location.search)
-    return <Navigate to={resumePath} replace />;
-  if (code === "payment") return <PaymentResultPage />;
-  if (loading)
+  if (resumePath && resumePath !== location.pathname + location.search) return <Navigate to={resumePath} replace />;
+  if (loading && code)
     return (
       <div className="booking-page">
         {header}
@@ -100,15 +90,12 @@ export default function SeatBookingPage({ header }: { header: ReactNode }) {
   const origin =
     params.get("origin") ||
     (saved && saved.code === code ? saved.origin : "") ||
-    trip?.stops.find((s) => (s as { allowPickup?: boolean }).allowPickup)
-      ?.stationId ||
+    trip?.stops.find((s) => (s as { allowPickup?: boolean }).allowPickup)?.stationId ||
     "";
   const destination =
     params.get("destination") ||
     (saved && saved.code === code ? saved.destination : "") ||
-    [...(trip?.stops || [])]
-      .reverse()
-      .find((s) => (s as { allowDropOff?: boolean }).allowDropOff)?.stationId ||
+    [...(trip?.stops || [])].reverse().find((s) => (s as { allowDropOff?: boolean }).allowDropOff)?.stationId ||
     "";
   if (!trip || !segment(trip, origin, destination))
     return (
@@ -122,11 +109,12 @@ export default function SeatBookingPage({ header }: { header: ReactNode }) {
     );
   return (
     <BookingContent
-      key={`${trip.code}-${origin}-${destination}`}
+      key={`${user.id}:${trip.code}:${origin}:${destination}`}
       trip={trip}
       origin={origin}
       destination={destination}
       header={header}
+      onSeatsChanged={refreshSeats}
     />
   );
 }
@@ -137,13 +125,15 @@ function BookingContent({
   origin,
   destination,
   header,
+  onSeatsChanged,
 }: {
-  trip: Trip;
+  trip: CustomerJourney;
   origin: string;
   destination: string;
   header: ReactNode;
+  onSeatsChanged: () => void;
 }) {
-  const model = useBooking(trip, origin, destination);
+  const model = useBooking(trip, origin, destination, onSeatsChanged);
   return (
     <div className="booking-page">
       {header}
@@ -200,10 +190,11 @@ function BookingContent({
             disabled={model.disabled}
             onPay={model.startPayment}
             error={model.error}
+            retryRestore={model.retryRestore}
           />
         </div>
       </div>
-      {model.expiresAt && (
+      {model.order && (
         <QRPaymentModal
           remaining={model.remaining}
           total={model.price * model.selected.length}
@@ -213,7 +204,7 @@ function BookingContent({
           routeName={trip.routeName}
           success={model.success}
           payment={model.payment}
-          status={model.order?.status || "HELD"}
+          status={model.order.status}
           error={model.error}
           busy={model.busy}
           onRetry={model.startPayment}

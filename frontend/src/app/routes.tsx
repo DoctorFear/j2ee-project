@@ -72,7 +72,7 @@ export function AppRoutes() {
           path="/trips/payment/book"
           element={
             <ProtectedRoute requiredRole="Member">
-              <PaymentResultPage />
+              <PaymentResultPage header={<CustomerHeader booking />} />
             </ProtectedRoute>
           }
         />

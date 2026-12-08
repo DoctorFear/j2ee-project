@@ -12,6 +12,7 @@ export default function PriceSummary({
   disabled,
   onPay,
   error,
+  retryRestore,
 }: {
   trip: Trip;
   pickupAt: string | null;
@@ -20,6 +21,7 @@ export default function PriceSummary({
   disabled: boolean;
   onPay: () => void;
   error: string;
+  retryRestore?: () => void;
 }) {
   const total = selected.length * price;
   return (
@@ -86,6 +88,11 @@ export default function PriceSummary({
         <LockKeyhole size={16} />
         Thanh toán ngay
       </button>
+      {retryRestore && (
+        <button type="button" className="btn-checkout" onClick={retryRestore}>
+          Thử khôi phục phiên giữ chỗ
+        </button>
+      )}
       {error && (
         <p role="alert" className="form-error">
           {error}

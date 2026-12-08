@@ -1,21 +1,8 @@
 // Thẻ chuyến xe với lịch trình, giá vé và số ghế còn trống
 import { Link } from "react-router-dom";
-import {
-  Armchair,
-  BusFront,
-  ChevronRight,
-  Circle,
-  Info,
-  ShieldCheck,
-  Star,
-} from "lucide-react";
+import { BusFront, ChevronRight, Circle, Info, ShieldCheck, Star } from "lucide-react";
 import type { Trip } from "@/features/customer/types/trip";
-import {
-  atStop,
-  segment,
-  station,
-  vehicle,
-} from "@/features/customer/model/trip";
+import { atStop, segment, station, vehicle } from "@/features/customer/model/trip";
 import { fare } from "@/features/customer/model/pricing";
 import { money, time } from "@/lib/format";
 // Hiển thị dữ liệu chuyến và điều hướng đến đúng chặng đặt vé
@@ -32,8 +19,7 @@ export default function TripCard({
   onSchedule: () => void;
   onPolicy: () => void;
 }) {
-  const count =
-    vehicle(trip).seats.length - trip.soldSeats.length - trip.heldSeats.length;
+  const count = vehicle(trip).seats.length - trip.soldSeats.length - trip.heldSeats.length;
   const price = fare(trip, origin, destination);
   const part = segment(trip, origin, destination)!;
   const minutes = part.destination.offsetMinutes - part.origin.offsetMinutes;
@@ -60,8 +46,7 @@ export default function TripCard({
           </div>
           <div className="travel-info">
             <span>
-              {Math.floor(minutes / 60)}h {minutes % 60}m (
-              {part.destination.distanceKm - part.origin.distanceKm} Km)
+              {Math.floor(minutes / 60)}h {minutes % 60}m ({part.destination.distanceKm - part.origin.distanceKm} Km)
             </span>
             <div className="travel-line">
               <ChevronRight className="travel-bus-icon" size={15} />
@@ -70,28 +55,19 @@ export default function TripCard({
           <div className="point">
             <h4>{time(atStop(trip, part.destination))}</h4>
             <span>
-              {station(destination, trip).name} (
-              {station(destination, trip).province})
+              {station(destination, trip).name} ({station(destination, trip).province})
             </span>
           </div>
         </div>
         <div className="ticket-price">
-          <div
-            className={`seat-badge ${count <= 5 ? "low" : count <= 12 ? "warn" : "ok"}`}
-          >
+          <div className={`seat-badge ${count <= 5 ? "low" : count <= 12 ? "warn" : "ok"}`}>
             <Circle size={6} fill="currentColor" />
             {count <= 5 ? `Sắp hết · ${count} chỗ` : `${count} chỗ trống`}
           </div>
           <div>
             {trip.pricing.mode === "DISCOUNT" && (
               <span className="fare-old">
-                {money(
-                  fare(
-                    { ...trip, pricing: { mode: "STANDARD" } },
-                    origin,
-                    destination,
-                  ),
-                )}
+                {money(fare({ ...trip, pricing: { mode: "STANDARD" } }, origin, destination))}
               </span>
             )}
             <span className="fare">{money(price)}</span>

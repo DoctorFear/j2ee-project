@@ -77,7 +77,7 @@
 .brandSub {
   font-size: 11px;
   font-weight: 700;
-  color: #f95721;
+  color: var(--primary);
   letter-spacing: 0.8px;
   text-transform: uppercase;
 }
@@ -138,7 +138,7 @@
 .inputIcon {
   position: absolute;
   left: 14px;
-  color: #94a3b8;
+  color: #59677b;
   pointer-events: none;
 }
 
@@ -156,12 +156,12 @@
 }
 
 .input:focus {
-  border-color: #f95721;
+  border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(249, 87, 33, 0.12);
 }
 
 .input::placeholder {
-  color: #94a3b8;
+  color: #59677b;
   font-weight: 500;
 }
 
@@ -170,7 +170,7 @@
   right: 12px;
   background: transparent;
   border: none;
-  color: #94a3b8;
+  color: #59677b;
   cursor: pointer;
   padding: 4px;
   display: flex;
@@ -200,7 +200,7 @@
 }
 
 .forgotLink {
-  color: #f95721;
+  color: var(--primary);
   font-weight: 700;
   text-decoration: none;
   transition: color 0.15s;
@@ -214,7 +214,7 @@
 .submitBtn {
   width: 100%;
   padding: 13px 20px;
-  background: linear-gradient(135deg, #f95721, #e04410);
+  background: linear-gradient(135deg, var(--primary), var(--primary-hover));
   color: #ffffff;
   border: none;
   border-radius: 12px;
@@ -252,7 +252,7 @@
 }
 
 .footerLink {
-  color: #f95721;
+  color: var(--primary);
   font-weight: 700;
   text-decoration: none;
   margin-left: 4px;

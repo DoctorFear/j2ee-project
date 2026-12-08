@@ -3,10 +3,7 @@ import { Frown, ShieldCheck, Ticket, Headset } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUser } from "@/features/auth";
-import {
-  bookingReturnPath,
-  readBookingSelection,
-} from "@/features/customer/booking/bookingSession";
+import { bookingReturnPath, readBookingSelection } from "@/features/customer/booking/bookingSession";
 import useTripSearch from "@/features/customer/search/useTripSearch";
 import SearchForm from "./components/SearchForm";
 import TripFilters from "./components/TripFilters";
@@ -33,12 +30,10 @@ export default function SearchTripPage({ header }: { header: ReactNode }) {
   }, [isAuthenticated, user?.role, navigate]);
   const { origin, destination, criteria, results, modal, setModal } = model;
   const counts = [0, 1, 2, 3].map(
-      (range) =>
-          results.filter(
-              (t) =>
-                  Math.floor(Number(time(atStop(t, segment(t, origin, destination)!.origin)).split(":")[0]) / 6) ===
-                  range,
-          ).length,
+    (range) =>
+      results.filter(
+        (t) => Math.floor(Number(time(atStop(t, segment(t, origin, destination)!.origin)).split(":")[0]) / 6) === range
+      ).length
   );
   return (
     <div className="search-page">
@@ -47,9 +42,15 @@ export default function SearchTripPage({ header }: { header: ReactNode }) {
         <h1>Đặt vé xe khách nhanh chóng, an toàn</h1>
         <p>Chọn điểm đi, điểm đến và ngày khởi hành để xem các chuyến xe phù hợp.</p>
         <ul>
-          <li><Ticket size={15} /> Vé điện tử, không cần in</li>
-          <li><ShieldCheck size={15} /> Thanh toán VietQR an toàn</li>
-          <li><Headset size={15} /> Hỗ trợ 24/7</li>
+          <li>
+            <Ticket size={15} /> Vé điện tử, không cần in
+          </li>
+          <li>
+            <ShieldCheck size={15} /> Thanh toán VietQR an toàn
+          </li>
+          <li>
+            <Headset size={15} /> Hỗ trợ 24/7
+          </li>
         </ul>
       </section>
       <SearchForm
@@ -78,29 +79,20 @@ export default function SearchTripPage({ header }: { header: ReactNode }) {
           <div className="results-head">
             <div>
               <h2 className="route-name">
-                {model.stations.find((item) => item.id === origin)?.name ||
-                  "Điểm đi"}{" "}
-                đi{" "}
-                {model.stations.find((item) => item.id === destination)?.name ||
-                  "Điểm đến"}
+                {model.stations.find((item) => item.id === origin)?.name || "Điểm đi"} đi{" "}
+                {model.stations.find((item) => item.id === destination)?.name || "Điểm đến"}
               </h2>
               <div className="route-sub">
-                {new Date(`${model.day}T12:00:00+07:00`).toLocaleDateString(
-                  "vi-VN",
-                  {
-                    weekday: "long",
-                    day: "2-digit",
-                    month: "2-digit",
-                    year: "numeric",
-                  },
-                )}{" "}
+                {new Date(`${model.day}T12:00:00+07:00`).toLocaleDateString("vi-VN", {
+                  weekday: "long",
+                  day: "2-digit",
+                  month: "2-digit",
+                  year: "numeric",
+                })}{" "}
                 · {results.length} chuyến phù hợp
               </div>
             </div>
-            <SortBar
-              value={criteria.sort}
-              onChange={(value) => model.update("sort", value)}
-            />
+            <SortBar value={criteria.sort} onChange={(value) => model.update("sort", value)} />
           </div>
           {model.roundTrip && (
             <div className="direction-tabs">
@@ -140,12 +132,8 @@ export default function SearchTripPage({ header }: { header: ReactNode }) {
           )}
         </main>
       </div>
-      {modal?.kind === "schedule" && (
-        <ScheduleModal trip={modal.trip} onClose={() => setModal(null)} />
-      )}{" "}
-      {modal?.kind === "policy" && (
-        <PolicyModal onClose={() => setModal(null)} />
-      )}
+      {modal?.kind === "schedule" && <ScheduleModal trip={modal.trip} onClose={() => setModal(null)} />}{" "}
+      {modal?.kind === "policy" && <PolicyModal onClose={() => setModal(null)} />}
     </div>
   );
 }

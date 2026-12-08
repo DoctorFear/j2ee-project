@@ -14,6 +14,7 @@ interface AuthState {
   loginSuccess: (loginData: LoginResponseDto, rememberMe?: boolean) => void;
   logoutClient: () => Promise<void>;
   clearSession: () => void;
+  synchronizeSession: () => void;
   updateUser: (updated: Partial<UserInfo>) => void;
   refreshUserProfile: () => Promise<void>;
 }
@@ -40,13 +41,15 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       }
 
       set({ token, loading: true, bootstrapError: null });
-      initialization = get()
+      const version = sessionVersion;
+      const current = get()
         .refreshUserProfile()
         .finally(() => {
-          set({ loading: false });
-          initialization = null;
+          if (version === sessionVersion) set({ loading: false });
+          if (initialization === current) initialization = null;
         });
-      return initialization;
+      initialization = current;
+      return current;
     },
 
     refreshUserProfile: async () => {
@@ -77,7 +80,7 @@ export const useAuthStore = create<AuthState>()((set, get) => {
         if (version !== sessionVersion) return;
         if (error instanceof ApiError && [401, 403].includes(error.status ?? 0)) {
           get().clearSession();
-        } else {
+        } else if (!get().user) {
           set({
             bootstrapError: error instanceof Error ? error.message : "Không thể tải thông tin tài khoản.",
           });
@@ -110,9 +113,17 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       clearTokens();
       set({ user: null, token: null, loading: false, bootstrapError: null });
     },
+    synchronizeSession: () => {
+      sessionVersion += 1;
+      initialization = null;
+      const token = getAccessToken();
+      set({ user: null, token, loading: Boolean(token), bootstrapError: null });
+      if (token) void get().initializeAuth();
+    },
+
     logoutClient: async () => {
       const logout = sessionApi.logout();
-      get().clearSession();
+      get().synchronizeSession();
       try {
         await logout;
       } catch {

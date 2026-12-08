@@ -1,11 +1,5 @@
 // Biểu mẫu tìm chuyến
-import {
-  ArrowRight,
-  ArrowRightLeft,
-  CalendarCheck,
-  CalendarDays,
-  Search,
-} from "lucide-react";
+import { ArrowRight, ArrowRightLeft, CalendarCheck, CalendarDays, Search } from "lucide-react";
 import StationPicker from "@/features/customer/search/components/StationPicker";
 import { localDate } from "@/lib/localDate";
 import type { SearchCriteria } from "@/features/customer/types/search";
@@ -35,21 +29,24 @@ export default function SearchForm({
 }: Props) {
   return (
     <div className="search-wrapper">
-      <div className="search-card">
+      <form
+        className="search-card"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSearch();
+        }}
+      >
         <div className="trip-type-row">
           <div className="radio-pill-group">
             {[false, true].map((value) => (
               <button
                 key={String(value)}
+                type="button"
+                aria-pressed={roundTrip === value}
                 className={`radio-pill ${roundTrip === value ? "active" : ""}`}
                 onClick={() => setRoundTrip(value)}
               >
-                {value ? (
-                  <ArrowRightLeft size={15} />
-                ) : (
-                  <ArrowRight size={15} />
-                )}{" "}
-                {value ? "Khứ hồi" : "Một chiều"}
+                {value ? <ArrowRightLeft size={15} /> : <ArrowRight size={15} />} {value ? "Khứ hồi" : "Một chiều"}
               </button>
             ))}
           </div>
@@ -62,6 +59,7 @@ export default function SearchForm({
             onChange={(originId) => setForm({ ...form, originId })}
           >
             <button
+              type="button"
               className="swap-btn"
               aria-label="Đổi chiều đi đến"
               title="Đổi chiều đi/đến"
@@ -109,7 +107,7 @@ export default function SearchForm({
           </div>
         </div>
         <div className="btn-search-row">
-          <button className="btn-search" onClick={onSearch}>
+          <button className="btn-search" type="submit">
             <Search size={17} />
             Tìm chuyến xe
           </button>
@@ -119,7 +117,7 @@ export default function SearchForm({
             {error}
           </p>
         )}
-      </div>
+      </form>
     </div>
   );
 }

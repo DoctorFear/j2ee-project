@@ -5,13 +5,7 @@ import type { Trip } from "@/features/customer/types/trip";
 import { atStop, estimatedAtStop, station } from "@/features/customer/model/trip";
 import { time } from "@/lib/format";
 // Hiển thị mốc giờ và trạng thái hoạt động của từng trạm
-export default function ScheduleModal({
-  trip,
-  onClose,
-}: {
-  trip: Trip;
-  onClose: () => void;
-}) {
+export default function ScheduleModal({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   return (
     <Modal
       title="Lịch trình di chuyển & Trạm đón/trả"
@@ -23,11 +17,7 @@ export default function ScheduleModal({
             <h3>Lịch trình di chuyển &amp; Trạm đón/trả</h3>
             <span>{trip.routeName}</span>
           </div>
-          <button
-            className="btn-close-modal"
-            onClick={onClose}
-            aria-label="Đóng"
-          >
+          <button className="btn-close-modal" onClick={onClose} aria-label="Đóng">
             <X size={20} />
           </button>
         </div>
@@ -39,10 +29,7 @@ export default function ScheduleModal({
             const plannedAt = atStop(trip, stop);
             const estimatedAt = estimatedAtStop(trip, stop);
             return (
-              <div
-                className={`step-item ${stop.active ? "" : "inactive"}`}
-                key={stop.order}
-              >
+              <div className={`step-item ${stop.active ? "" : "inactive"}`} key={stop.order}>
                 <div className="step-time">
                   {time(plannedAt)}
                   {estimatedAt && Date.parse(estimatedAt) !== Date.parse(plannedAt) && (
@@ -52,13 +39,9 @@ export default function ScheduleModal({
                 <div className="step-dot" />
                 <div className="step-station-title">
                   {station(stop.stationId, trip).name}
-                  {!stop.active && (
-                    <span className="step-badge-inactive">Ngưng hoạt động</span>
-                  )}
+                  {!stop.active && <span className="step-badge-inactive">Ngưng hoạt động</span>}
                 </div>
-                <div className="step-address">
-                  {stop.address ?? station(stop.stationId, trip).address}
-                </div>
+                <div className="step-address">{stop.address ?? station(stop.stationId, trip).address}</div>
               </div>
             );
           })}

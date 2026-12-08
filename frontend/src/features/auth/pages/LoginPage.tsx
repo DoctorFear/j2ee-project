@@ -49,7 +49,6 @@ export default function LoginPage() {
 
   return (
     <div className={styles.authContainer}>
-
       <div className={styles.authCard}>
         <div className={styles.authHeader}>
           <Link to="/" className={styles.logoWrapper}>
@@ -137,78 +136,82 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Divider */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "20px 0" }}>
-          <div style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
-          <span style={{ fontSize: "12.5px", color: "#94a3b8", fontWeight: 600, whiteSpace: "nowrap" }}>
-            hoặc đăng nhập bằng
-          </span>
-          <div style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
-        </div>
+        {env.googleClientId && (
+          <>
+            {/* Divider */}
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "20px 0" }}>
+              <div style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
+              <span style={{ fontSize: "12.5px", color: "#94a3b8", fontWeight: 600, whiteSpace: "nowrap" }}>
+                hoặc đăng nhập bằng
+              </span>
+              <div style={{ flex: 1, height: "1px", background: "#e2e8f0" }} />
+            </div>
 
-        {/* Google Login */}
-        <div style={{ display: "flex", justifyContent: "center" }}>
-          {env.googleClientId && (
-            <GoogleLogin
-              onSuccess={async (credentialResponse) => {
-                if (!credentialResponse.credential) return;
-                try {
-                  const data = await sessionApi.googleLogin({
-                    idToken: credentialResponse.credential,
-                  });
-                  loginSuccess(data, rememberMe);
-                } catch (err) {
-                  const msg = err instanceof Error ? err.message : "Đăng nhập Google thất bại.";
-                  toast.error(msg);
-                }
-              }}
-              onError={() => toast.error("Đăng nhập Google bị từ chối.")}
-              useOneTap={false}
-              width="100%"
-              text="signin_with"
-              shape="rectangular"
-            />
-          )}
-        </div>
+            {/* Google Login */}
+            <div style={{ display: "flex", justifyContent: "center" }}>
+              <GoogleLogin
+                onSuccess={async (credentialResponse) => {
+                  if (!credentialResponse.credential) return;
+                  try {
+                    const data = await sessionApi.googleLogin({
+                      idToken: credentialResponse.credential,
+                    });
+                    loginSuccess(data, rememberMe);
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : "Đăng nhập Google thất bại.";
+                    toast.error(msg);
+                  }
+                }}
+                onError={() => toast.error("Đăng nhập Google bị từ chối.")}
+                useOneTap={false}
+                width="100%"
+                text="signin_with"
+                shape="rectangular"
+              />
+            </div>
+          </>
+        )}
 
-        <div className={styles.demoBox}>
-          <div className={styles.demoTitle}>
-            <span>⚡ Tài khoản thử nghiệm nhanh (3 vai trò):</span>
+        {import.meta.env.DEV && (
+          <div className={styles.demoBox}>
+            <div className={styles.demoTitle}>
+              <span>⚡ Tài khoản thử nghiệm nhanh (3 vai trò):</span>
+            </div>
+            <div className={styles.demoItem}>
+              <span>Quản trị (Admin):</span>
+              <button
+                type="button"
+                className={styles.demoBadge}
+                onClick={() => fillDemo("admin", "Admin@123")}
+                title="Bấm để điền nhanh"
+              >
+                admin / Admin@123
+              </button>
+            </div>
+            <div className={styles.demoItem} style={{ marginTop: "6px" }}>
+              <span>Thành viên (Member):</span>
+              <button
+                type="button"
+                className={styles.demoBadge}
+                onClick={() => fillDemo("member1", "Member@123")}
+                title="Bấm để điền nhanh"
+              >
+                member1 / Member@123
+              </button>
+            </div>
+            <div className={styles.demoItem} style={{ marginTop: "6px" }}>
+              <span>Tài xế (Driver):</span>
+              <button
+                type="button"
+                className={styles.demoBadge}
+                onClick={() => fillDemo("driver1", "Driver@123")}
+                title="Bấm để điền nhanh"
+              >
+                driver1 / Driver@123
+              </button>
+            </div>
           </div>
-          <div className={styles.demoItem}>
-            <span>Quản trị (Admin):</span>
-            <button
-              type="button"
-              className={styles.demoBadge}
-              onClick={() => fillDemo("admin", "Admin@123")}
-              title="Bấm để điền nhanh"
-            >
-              admin / Admin@123
-            </button>
-          </div>
-          <div className={styles.demoItem} style={{ marginTop: "6px" }}>
-            <span>Thành viên (Member):</span>
-            <button
-              type="button"
-              className={styles.demoBadge}
-              onClick={() => fillDemo("member1", "Member@123")}
-              title="Bấm để điền nhanh"
-            >
-              member1 / Member@123
-            </button>
-          </div>
-          <div className={styles.demoItem} style={{ marginTop: "6px" }}>
-            <span>Tài xế / Shiper (Driver):</span>
-            <button
-              type="button"
-              className={styles.demoBadge}
-              onClick={() => fillDemo("driver1", "Driver@123")}
-              title="Bấm để điền nhanh"
-            >
-              driver1 / Driver@123
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className={styles.footerText}>
           Chưa có tài khoản FutaBus?

@@ -1,6 +1,6 @@
 // Hộp thoại thông tin vé điện tử
 import { Banknote, BusFront, Info, LocateFixed, MapPin, Receipt, TriangleAlert, UserRound, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bookingApi, type CustomerTicket } from "@/features/customer/api/bookingApi";
 import type { RefundStatus } from "@/features/customer/types/order";
 import Modal from "@/features/customer/components/Modal";
@@ -41,28 +41,44 @@ export default function TicketDetailModal({
   const [refundError, setRefundError] = useState("");
   const [busy, setBusy] = useState(false);
   const simulatedPayment = ticket.paymentMethod === "SIMULATED";
+  const pending = useRef(false);
+  const revision = useRef(0);
+  const refundSettled = refund?.status === "SUCCESS";
+
   useEffect(() => {
-    let active = true;
-    const load = () =>
-      bookingApi
-        .refund(ticket.code)
-        .then((value) => {
-          if (active) setRefund(value);
-        })
-        .catch((error) => {
-          if (active) setRefundError(error.message);
-        });
-    load();
-    const timer = setInterval(load, 5000);
+    if (refundSettled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timeout: number;
+    async function load() {
+      const startedAt = revision.current;
+      try {
+        if (pending.current) return;
+        const value = await bookingApi.refund(ticket.code, signal);
+        if (signal.aborted || startedAt !== revision.current) return;
+        setRefund(value);
+        setRefundError("");
+      } catch (error) {
+        if (!signal.aborted && startedAt === revision.current) {
+          setRefundError(error instanceof Error ? error.message : "Không tải được trạng thái hoàn vé.");
+        }
+      } finally {
+        if (!signal.aborted) timeout = window.setTimeout(() => void load(), 5000);
+      }
+    }
+    void load();
     return () => {
-      active = false;
-      clearInterval(timer);
+      controller.abort();
+      window.clearTimeout(timeout);
     };
-  }, [ticket.code]);
+  }, [refundSettled, ticket.code]);
   // Gửi yêu cầu hủy vé khi còn đủ năm tiếng trước giờ xe chạy
   async function cancel() {
+    if (pending.current) return;
     const message = simulatedPayment ? "Hủy vé và hoàn tiền mô phỏng?" : "Gửi yêu cầu hủy vé và hoàn tiền để đối soát?";
     if (!window.confirm(message)) return;
+    pending.current = true;
+    revision.current += 1;
     setBusy(true);
     setRefundError("");
     try {
@@ -70,14 +86,13 @@ export default function TicketDetailModal({
     } catch (error) {
       setRefundError(error instanceof Error ? error.message : "Không hủy được vé.");
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
   const canCancel = Date.parse(trip.departureAt) - now >= 5 * 3600000;
   const statusNotice = tripStatusNotice(ticket);
-  const pickupTime = dateTime(
-    new Date(Date.parse(ticket.estimatedPickupAt ?? ticket.pickupAt) - 900000).toISOString(),
-  );
+  const pickupTime = dateTime(new Date(Date.parse(ticket.estimatedPickupAt ?? ticket.pickupAt) - 900000).toISOString());
   return (
     <Modal
       title="Thông tin chi tiết vé"
@@ -163,12 +178,8 @@ export default function TicketDetailModal({
                 <div className="stop-point-tag">
                   {pickup ? <MapPin size={15} /> : <LocateFixed size={15} />} {pickup ? "Điểm lên xe" : "Điểm xuống xe"}
                 </div>
-                <div className="stop-station-name">
-                  {point.name}
-                </div>
-                <div className="stop-station-addr">
-                  {stop?.address ?? point.address}
-                </div>
+                <div className="stop-station-name">{point.name}</div>
+                <div className="stop-station-addr">{stop?.address ?? point.address}</div>
                 {estimatedAt && Date.parse(estimatedAt) !== Date.parse(plannedAt) && (
                   <div className="pickup-time">
                     {pickup ? "Giờ đón ước tính" : "Giờ trả ước tính"} <b>{dateTime(estimatedAt)}</b>

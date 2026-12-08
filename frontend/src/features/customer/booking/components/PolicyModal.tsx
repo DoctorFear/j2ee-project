@@ -10,15 +10,10 @@ export default function PolicyModal({ onClose }: { onClose: () => void }) {
           <ShieldCheck size={18} />
           Quy định đón khách
         </h3>
+        <p>Quý khách vui lòng có mặt trước giờ đón 15 phút và xuất trình mã QR vé khi lên xe.</p>
         <p>
-          Quý khách vui lòng có mặt trước giờ đón 15 phút và xuất trình mã QR vé
-          khi lên xe.
-        </p>
-        <p>
-          Chỉ tiếp nhận hủy vé khi còn ít nhất 5 tiếng trước giờ xe khởi hành
-          tại bến đầu tuyến. Vé được hoàn toàn bộ giá vé qua MoMo; vé và ghế chỉ
-          được hủy sau khi hoàn tiền thành công. Không nhận hủy sát giờ khởi
-          hành.
+          Chỉ tiếp nhận hủy vé khi còn ít nhất 5 tiếng trước giờ xe khởi hành tại bến đầu tuyến. Vé được hoàn toàn bộ
+          giá vé qua MoMo; vé và ghế chỉ được hủy sau khi hoàn tiền thành công. Không nhận hủy sát giờ khởi hành.
         </p>
       </div>
     </Modal>

@@ -1,25 +1,29 @@
 // Quản lý lựa chọn ghế và phiên thanh toán
-import { useEffect, useState } from "react";
-import type { Trip } from "@/features/customer/types/trip";
-import type { CustomerJourney } from "@/features/customer/types/journey";
-import type {
-  BookingOrder,
-  PaymentSession,
-} from "@/features/customer/types/order";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/error";
-import { bookingApi } from "@/features/customer/api/bookingApi";
+import { useToast } from "@/components/shared/toast/toast-context";
 import { useUser } from "@/features/auth";
-import { atStop, segment } from "@/features/customer/model/trip";
+import { bookingApi } from "@/features/customer/api/bookingApi";
 import { fare } from "@/features/customer/model/pricing";
-import {useToast} from "@/components/shared/toast/toast-context.ts";
+import { atStop, segment } from "@/features/customer/model/trip";
+import type { CustomerJourney } from "@/features/customer/types/journey";
+import type { BookingOrder, PaymentSession } from "@/features/customer/types/order";
+import { useClock } from "@/lib/useClock";
 
-// Kiểm tra thông tin đặt vé và giới hạn năm ghế mỗi đơn
 export default function useBooking(
-    trip: Trip,
-    initialOrigin: string,
-    initialDestination: string,
+  trip: CustomerJourney,
+  initialOrigin: string,
+  initialDestination: string,
+  onSeatsChanged: () => void
 ) {
   const { user } = useUser();
+  const legacyKey = `futa-booking:${trip.code}`;
+  const key = `futa-booking:${user?.id}:${trip.code}`;
+  const [restoring, setRestoring] = useState(() =>
+    Boolean(sessionStorage.getItem(key) ?? sessionStorage.getItem(legacyKey))
+  );
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const [origin, setOrigin] = useState(initialOrigin);
   const [destination, setDestination] = useState(initialDestination);
   const [selected, setSelected] = useState<string[]>([]);
@@ -33,225 +37,242 @@ export default function useBooking(
   const [order, setOrder] = useState<BookingOrder | null>(null);
   const [canSimulate, setCanSimulate] = useState(false);
   const [payment, setPayment] = useState<PaymentSession | null>(null);
-  const [remaining, setRemaining] = useState(600);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [paymentNow, setPaymentNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
-  const key = `futa-booking:${trip.code}`;
-  const success = order?.status === "PAID";
-  const expiresAt = order ? new Date(order.expiresAt).getTime() : null;
+  const action = useRef(0);
+  const pending = useRef(false);
+  const mounted = useRef(false);
   const toast = useToast();
+  const now = useClock();
 
-  // Khôi phục phiên chưa kết thúc khi tải lại trang
   useEffect(() => {
-    const id = sessionStorage.getItem(key);
-    let active = true;
-    if (id)
-      bookingApi
-          .order(id)
-          .then((value) => {
-            if (
-                active &&
-                ["HELD", "PAID", "PAYMENT_REVIEW"].includes(value.status)
-            ) {
-              setOrder(value);
-              setSelected(value.seatCodes);
-              setOrigin(value.originId);
-              setDestination(value.destinationId);
-              setContact(value.contact);
-              if (value.status === "HELD")
-                bookingApi
-                    .pay(value.id)
-                    .then((session) => {
-                      if (active) setPayment(session);
-                    })
-                    .catch((error) => {
-                      if (active) {
-                        setError(error.message);
-                        setCanSimulate(error instanceof ApiError && error.errorCode === "PAYMENT_NOT_CONFIGURED");
-                      }
-                    });
-            } else sessionStorage.removeItem(key);
-          })
-          .catch(() => sessionStorage.removeItem(key));
+    mounted.current = true;
     return () => {
-      active = false;
+      mounted.current = false;
     };
-  }, [key]);
+  }, []);
 
-  // Đếm ngược theo thời điểm hết hạn và xóa ghế khi phiên kết thúc
+  function applyOrder(current: BookingOrder) {
+    const receivedAt = Date.now();
+    setOrder(current);
+    setPaymentNow(receivedAt);
+    setDeadline(receivedAt + Date.parse(current.expiresAt) - Date.parse(current.serverTime));
+  }
+
   useEffect(() => {
-    if (!order || order.status !== "HELD") return;
-    let active = true,
-        serverOffset = new Date(order.serverTime).getTime() - Date.now();
-    const tick = () =>
-        setRemaining(
-            Math.max(
-                0,
-                Math.ceil(
-                    (new Date(order.expiresAt).getTime() - Date.now() - serverOffset) /
-                    1000,
-                ),
-            ),
-        );
-    const poll = async () => {
+    const savedKey = sessionStorage.getItem(key) ? key : legacyKey;
+    const id = sessionStorage.getItem(savedKey);
+    if (!id) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function restore(bookingId: string) {
+      let found = false;
       try {
-        const current = await bookingApi.order(order.id);
-        if (active) {
-          setOrder(current);
-          serverOffset = new Date(current.serverTime).getTime() - Date.now();
-          if (["EXPIRED", "CANCELLED"].includes(current.status)) {
-            toast.info("Phiên giữ chỗ đã kết thúc. Vui lòng chọn ghế lại.");
-            setOrder(null);
-            setPayment(null);
-            setCanSimulate(false);
-            setSelected([]);
-            sessionStorage.removeItem(key);
-          }
+        const value = await bookingApi.order(bookingId, signal);
+        if (signal.aborted) return;
+        if (!["HELD", "PAID", "PAYMENT_REVIEW"].includes(value.status)) {
+          sessionStorage.removeItem(savedKey);
+          return;
+        }
+        found = true;
+        if (savedKey === legacyKey) {
+          sessionStorage.setItem(key, bookingId);
+          sessionStorage.removeItem(legacyKey);
+        }
+        setRestoreFailed(false);
+        applyOrder(value);
+        setSelected(value.seatCodes);
+        setOrigin(value.originId);
+        setDestination(value.destinationId);
+        setContact(value.contact);
+        if (value.status === "HELD") {
+          const session = await bookingApi.pay(value.id, signal);
+          if (!signal.aborted) setPayment(session);
         }
       } catch (error) {
-        if (active)
-          setError(
-              error instanceof Error
-                  ? error.message
-                  : "Không kiểm tra được thanh toán.",
-          );
+        if (signal.aborted) return;
+        if (!found) {
+          if (error instanceof ApiError && [403, 404].includes(error.status ?? 0)) {
+            sessionStorage.removeItem(savedKey);
+            setRestoreFailed(false);
+          } else {
+            setRestoreFailed(true);
+          }
+        }
+        setCanSimulate(error instanceof ApiError && error.errorCode === "PAYMENT_NOT_CONFIGURED");
+        setError(error instanceof Error ? error.message : "Không khôi phục được phiên giữ chỗ.");
+      } finally {
+        if (!signal.aborted) setRestoring(false);
       }
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
-    const status = setInterval(poll, 3000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      clearInterval(status);
-    };
-  }, [order?.id, order?.status, key]);
+    }
 
-  const part = segment(trip, origin, destination);
+    void restore(id);
+    return () => controller.abort();
+  }, [key, legacyKey, restoreAttempt]);
+
+  const heldId = order?.status === "HELD" ? order.id : null;
+  useEffect(() => {
+    if (!heldId || restoring) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timeout: number;
+    const tick = window.setInterval(() => setPaymentNow(Date.now()), 1000);
+
+    async function poll(id: string) {
+      const startedAt = action.current;
+      try {
+        if (pending.current) return;
+        const current = await bookingApi.order(id, signal);
+        if (signal.aborted || action.current !== startedAt) return;
+        if (["EXPIRED", "CANCELLED"].includes(current.status)) {
+          setOrder(null);
+          setDeadline(null);
+          setPayment(null);
+          setCanSimulate(false);
+          setSelected([]);
+          setError("");
+          sessionStorage.removeItem(key);
+          onSeatsChanged();
+          toast.info("Phiên giữ chỗ đã kết thúc. Vui lòng chọn ghế lại.");
+          return;
+        }
+        applyOrder(current);
+        if (current.status !== "HELD") {
+          if (current.status === "PAID") sessionStorage.removeItem(key);
+          return;
+        }
+      } catch (error) {
+        if (!signal.aborted && action.current === startedAt) {
+          setError(error instanceof Error ? error.message : "Không kiểm tra được thanh toán.");
+        }
+      } finally {
+        if (!signal.aborted) timeout = window.setTimeout(() => void poll(id), 3000);
+      }
+    }
+
+    timeout = window.setTimeout(() => void poll(heldId), 3000);
+    return () => {
+      controller.abort();
+      window.clearInterval(tick);
+      window.clearTimeout(timeout);
+    };
+  }, [heldId, key, onSeatsChanged, restoring, toast]);
+
+  const part = segment(trip, origin, destination, now.getTime());
   const pickupAt = part ? atStop(trip, part.origin) : null;
   const price = order?.fare ?? fare(trip, origin, destination);
   const valid =
-      contact.name.trim().length >= 2 &&
-      /^0\d{9}$/.test(contact.phone) &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email);
-  const available =
-      (trip as CustomerJourney).bookable &&
-      pickupAt !== null && Date.parse(pickupAt) > Date.now();
+    contact.name.trim().length >= 2 &&
+    /^0\d{9}$/.test(contact.phone) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email);
+  const available = trip.bookable && pickupAt !== null && Date.parse(pickupAt) > now.getTime();
+  const locked = restoring || busy || restoreFailed;
 
-  // Bỏ chọn hoặc thêm ghế còn trống theo giới hạn mỗi đơn
   function toggle(seat: string) {
-    if (
-        order ||
-        busy ||
-        trip.soldSeats.includes(seat) ||
-        trip.heldSeats.includes(seat)
-    )
-      return;
-    if (selected.includes(seat))
-      setSelected(selected.filter((s) => s !== seat));
-    else if (selected.length >= 5)
-      toast.warning("Mỗi đơn chỉ được chọn tối đa 5 ghế.");
+    if (order || locked || trip.soldSeats.includes(seat) || trip.heldSeats.includes(seat)) return;
+    if (selected.includes(seat)) setSelected(selected.filter((code) => code !== seat));
+    else if (selected.length >= 5) toast.warning("Mỗi đơn chỉ được chọn tối đa 5 ghế.");
     else {
       setSelected([...selected, seat]);
       setError("");
     }
   }
 
-  // Điều chỉnh điểm trả khi điểm đón mới nằm phía sau
   function changeOrigin(id: string) {
-    if (order) return;
+    if (order || locked) return;
     setOrigin(id);
     const current = segment(trip, id, destination);
     if (current && Date.parse(atStop(trip, current.origin)) > Date.now()) return;
-
     const next = trip.stops.find((stop) => {
-      const part = segment(trip, id, stop.stationId);
-      return part && Date.parse(atStop(trip, part.origin)) > Date.now();
+      const nextPart = segment(trip, id, stop.stationId);
+      return nextPart && Date.parse(atStop(trip, nextPart.origin)) > Date.now();
     });
     if (next) setDestination(next.stationId);
   }
 
-  // Mở phiên thanh toán khi đủ thông tin đặt vé
+  function beginAction() {
+    if (restoring || restoreFailed || pending.current) return false;
+    pending.current = true;
+    action.current += 1;
+    setBusy(true);
+    setError("");
+    return true;
+  }
+
+  function endAction() {
+    pending.current = false;
+    if (mounted.current) setBusy(false);
+  }
+
   async function startPayment() {
+    if (order && order.status !== "HELD") return;
     if (
-        busy ||
-        !selected.length ||
+      !order &&
+      (!selected.length ||
         !valid ||
         !part ||
-        !available ||
-        transitSelected
+        !trip.bookable ||
+        transitSelected ||
+        !pickupAt ||
+        Date.parse(pickupAt) <= Date.now())
     )
       return;
-    setBusy(true);
+    if (!beginAction()) return;
     setCanSimulate(false);
-    setError("");
     try {
-      const current =
-          order ||
-          (await bookingApi.hold(
-              trip.code,
-              origin,
-              destination,
-              selected,
-              contact,
-          ));
-      setOrder(current);
+      const current = order ?? (await bookingApi.hold(trip.code, origin, destination, selected, contact));
+      // Giữ mã đơn để có thể khôi phục nếu người dùng rời trang khi đang giữ ghế.
       sessionStorage.setItem(key, current.id);
+      if (!mounted.current) return;
+      applyOrder(current);
       const session = await bookingApi.pay(current.id);
+      if (!mounted.current) return;
       setPayment(session);
-      toast.info( "Ghế được giữ tối đa 10 phút. Quét mã VietQR bằng App Ngân hàng hoặc Ví điện tử để thanh toán.");
+      toast.info("Ghế được giữ tối đa 10 phút. Quét mã VietQR để thanh toán.");
     } catch (error) {
+      if (!mounted.current) return;
       setCanSimulate(error instanceof ApiError && error.errorCode === "PAYMENT_NOT_CONFIGURED");
-      setError(
-          error instanceof Error
-              ? error.message
-              : "Không tạo được phiên thanh toán.",
-      );
+      setError(error instanceof Error ? error.message : "Không tạo được phiên thanh toán.");
     } finally {
-      setBusy(false);
+      endAction();
     }
   }
 
-  // Giả lập thanh toán thành công ngay để kiểm thử
   async function simulatePayment() {
-    if (!order || busy || !canSimulate) return;
-    setBusy(true);
-    setError("");
+    if (!order || order.status !== "HELD" || !canSimulate || !beginAction()) return;
     try {
       const updated = await bookingApi.simulatePay(order.id);
-      setOrder(updated);
-      sessionStorage.removeItem(key);
-      toast.success("Thanh toán thành công! Vé điện tử đã được phát hành.");
+      if (updated.status === "PAID") sessionStorage.removeItem(key);
+      if (!mounted.current) return;
+      applyOrder(updated);
+      if (updated.status === "PAID") toast.success("Thanh toán thành công! Vé điện tử đã được phát hành.");
     } catch (error) {
-      setError(
-          error instanceof Error
-              ? error.message
-              : "Không thể giả lập thanh toán.",
-      );
+      if (mounted.current) setError(error instanceof Error ? error.message : "Không thể giả lập thanh toán.");
     } finally {
-      setBusy(false);
+      endAction();
     }
   }
 
-  // Hủy phiên thanh toán và cập nhật trạng thái ghế
   async function cancelPayment() {
-    if (!order) return;
-    setBusy(true);
+    if (!order || !beginAction()) return;
+    const release = order.status === "HELD";
     try {
-      if (!success) await bookingApi.release(order.id);
+      if (release) await bookingApi.release(order.id);
       sessionStorage.removeItem(key);
+      if (!mounted.current) return;
       setOrder(null);
+      setDeadline(null);
       setPayment(null);
       setCanSimulate(false);
       setSelected([]);
-      toast.success("Giao dịch đã được hủy thành công.");
+      onSeatsChanged();
+      if (release) toast.success("Đã hủy phiên thanh toán và nhả ghế.");
     } catch (error) {
-      setError(
-          error instanceof Error
-              ? error.message
-              : "Không hủy được phiên thanh toán.",
-      );
+      if (mounted.current) setError(error instanceof Error ? error.message : "Không hủy được phiên thanh toán.");
     } finally {
-      setBusy(false);
+      endAction();
     }
   }
 
@@ -263,26 +284,32 @@ export default function useBooking(
     contact,
     setContact,
     error,
-    remaining,
-    success,
-    expiresAt,
+    retryRestore:
+      restoreFailed && !restoring
+        ? () => {
+            if (!sessionStorage.getItem(key) && !sessionStorage.getItem(legacyKey)) {
+              setRestoreFailed(false);
+              setError("");
+              return;
+            }
+            setRestoring(true);
+            setError("");
+            setRestoreAttempt((value) => value + 1);
+          }
+        : undefined,
+    remaining: deadline === null ? 600 : Math.max(0, Math.ceil((deadline - paymentNow) / 1000)),
+    success: order?.status === "PAID",
     paymentCode: order?.id || "",
     price,
     payment,
     order,
-    busy,
-    disabled:
-        busy ||
-        !selected.length ||
-        !valid ||
-        !part ||
-        !available ||
-        transitSelected,
+    busy: locked,
+    disabled: locked || !selected.length || !valid || !part || !available || transitSelected,
     setTransitSelected,
     toggle,
     changeOrigin,
     setDestination: (id: string) => {
-      if (!order) setDestination(id);
+      if (!order && !locked) setDestination(id);
     },
     startPayment,
     simulatePayment: canSimulate ? simulatePayment : undefined,

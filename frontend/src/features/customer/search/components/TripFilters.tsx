@@ -4,22 +4,13 @@ import type { SearchCriteria } from "@/features/customer/types/search";
 import type { VehicleType } from "@/features/customer/types/vehicle";
 type Props = {
   criteria: SearchCriteria;
-  update: <K extends keyof SearchCriteria>(
-    key: K,
-    value: SearchCriteria[K],
-  ) => void;
+  update: <K extends keyof SearchCriteria>(key: K, value: SearchCriteria[K]) => void;
   onClear: () => void;
   counts: number[];
   vehicleTypes: VehicleType[];
 };
 // Áp dụng bộ lọc giờ, xe, vị trí ghế và khoảng giá
-export default function TripFilters({
-  criteria,
-  update,
-  onClear,
-  counts,
-  vehicleTypes,
-}: Props) {
+export default function TripFilters({ criteria, update, onClear, counts, vehicleTypes }: Props) {
   return (
     <aside className="filter-card">
       <div className="filter-head">
@@ -47,7 +38,7 @@ export default function TripFilters({
                       "timeRanges",
                       criteria.timeRanges.includes(i)
                         ? criteria.timeRanges.filter((x) => x !== i)
-                        : [...criteria.timeRanges, i],
+                        : [...criteria.timeRanges, i]
                     )
                   }
                 />
@@ -71,7 +62,7 @@ export default function TripFilters({
                   "vehicleTypes",
                   criteria.vehicleTypes.includes(v.id)
                     ? criteria.vehicleTypes.filter((x) => x !== v.id)
-                    : [...criteria.vehicleTypes, v.id],
+                    : [...criteria.vehicleTypes, v.id]
                 )
               }
             >
@@ -92,9 +83,7 @@ export default function TripFilters({
               key={value}
               className={`pill-btn ${criteria.position === value ? "active" : ""}`}
               aria-pressed={criteria.position === value}
-              onClick={() =>
-                update("position", criteria.position === value ? "" : value)
-              }
+              onClick={() => update("position", criteria.position === value ? "" : value)}
             >
               {label}
             </button>
@@ -112,9 +101,7 @@ export default function TripFilters({
               key={value}
               className={`pill-btn ${criteria.deck === value ? "active" : ""}`}
               aria-pressed={criteria.deck === value}
-              onClick={() =>
-                update("deck", criteria.deck === value ? "" : value)
-              }
+              onClick={() => update("deck", criteria.deck === value ? "" : value)}
             >
               {label}
             </button>
