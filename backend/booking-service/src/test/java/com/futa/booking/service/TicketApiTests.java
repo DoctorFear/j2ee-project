@@ -836,6 +836,51 @@ class TicketApiTests {
         assertThat(bookings.findByIdStartingWith("SEED-")).hasSize(5);
     }
 
+    @Test
+    void datedDemoBookingsKeepSeatsAndBoardingAcrossRestarts() {
+        var template = catalog.all().getFirst();
+        var seedTrips = new java.util.ArrayList<>(List.of("01", "09", "17", "11", "12").stream()
+                .map(suffix -> seedJourney("SEED-" + suffix, template))
+                .toList());
+        Instant future = Instant.now().plusSeconds(86400);
+        Instant past = Instant.now().minusSeconds(2 * 86400);
+        var dateFormat = java.time.format.DateTimeFormatter.BASIC_ISO_DATE;
+        var zone = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        String futureCode = dateFormat.format(future.atZone(zone).toLocalDate()) + "-BD-DI";
+        String pastCode = dateFormat.format(past.atZone(zone).toLocalDate()) + "-CT-VE";
+        seedTrips.add(datedJourney("DEMO-" + futureCode, template, future, "SCHEDULED", true));
+        seedTrips.add(datedJourney("DEMO-" + pastCode, template, past, "COMPLETED", false));
+        doReturn(seedTrips).when(catalog).all();
+        doReturn(List.of(mapper.createObjectNode().put("code", "SEED-01"))).when(transport).list("trips");
+
+        newSeeder("6").seed();
+
+        var upcoming = bookings.findById("DEMO-BOOKING-" + futureCode + "-1").orElseThrow();
+        assertThat(upcoming.getFare()).isEqualByComparingTo("385000");
+        assertThat(upcoming.getCreatedAt()).isBefore(Instant.now());
+        assertThat(reservations.findByBookingId(upcoming.getId()))
+                .isNotEmpty().allMatch(seat -> "SOLD".equals(seat.getStatus()));
+        var historicalTicket = tickets.findByBookingId("DEMO-BOOKING-" + pastCode + "-1").getFirst();
+        assertThat(historicalTicket.isBoarded()).isTrue();
+        assertThat(historicalTicket.getBoardedAt()).isBefore(Instant.now());
+        var before = bookings.findByIdStartingWith("DEMO-BOOKING-");
+
+        newSeeder("7").seed();
+
+        assertThat(bookings.findByIdStartingWith("DEMO-BOOKING-")).hasSameSizeAs(before);
+        var after = tickets.findById(historicalTicket.getCode()).orElseThrow();
+        assertThat(after.getQrToken()).isEqualTo(historicalTicket.getQrToken());
+        assertThat(after.getBoardedAt()).isEqualTo(historicalTicket.getBoardedAt());
+        assertThat(after.getUserId()).isEqualTo("6");
+    }
+
+    private Journey datedJourney(String code, Journey template, Instant departure, String status, boolean bookable) {
+        Journey journey = seedJourney(code, template);
+        return new Journey(code, journey.routeName(), departure, departure.plusSeconds(3600), status,
+                bookable ? "OPEN" : "CLOSED", BigDecimal.valueOf(385000), journey.stops(), journey.stations(),
+                journey.vehicle(), List.of(), List.of(), bookable, null, null);
+    }
+
     private DatabaseSeeder newSeeder(String userId) {
         var seeder = new DatabaseSeeder(
             transport, catalog, bookings, tickets, payments, reservations, refunds, inventory,

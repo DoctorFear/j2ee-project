@@ -351,13 +351,11 @@ Các trang khách hàng gọi `src/features/customer/api/bookingApi.ts` qua HTTP
 
 ### Dữ liệu khởi tạo local
 
-- Auth sử dụng `Data/Seed/DatabaseSeeder.cs` hiện có để tạo tài khoản/vai trò.
-- Transport sử dụng `backend/transport-service/src/main/java/com/futabus/transport/seed/DatabaseSeeder.java`: đồng bộ 20 chuyến (`SEED-01` đến `SEED-20`), tuyến/trạm, phương tiện và tài xế theo ngày Việt Nam; gồm giường nằm 34 chỗ, Limousine 22 chỗ và ghế ngồi 45 chỗ. Chuyến có các trạng thái mở bán, tạm dừng, đóng, nháp, đang chạy, hoàn thành, hủy.
-- Booking sử dụng `backend/booking-service/src/main/java/com/futa/booking/seed/DatabaseSeeder.java`: chờ Transport sẵn sàng rồi tạo 5 booking / 13 vé cho tài khoản cấu hình tại `booking.seed.user-id`. Điền ID thực tế của tài khoản khách hàng trong Auth; có thể sử dụng tài khoản `member1` do Auth khởi tạo. Thông tin liên hệ có thể đặt tại `booking.seed.name`, `phone`, `email`.
-- Transport dùng lại mã chuyến cố định `SEED-01` đến `SEED-20`. Khi khởi động, seeder chỉ cập nhật lịch của chuyến mẫu còn nháp đã qua ngày. Chuyến đã công bố giữ giờ đi và giờ đến đã ghi trên vé. Khi cần mở bán một chuyến đi ngày mới trên cùng database, tạo chuyến với mã mới. Booking xóa và tạo lại riêng các booking/vé/payment/refund seed có mã `SEED-...` khi khởi tạo.
-- Lịch kiểm tra chính: TP. Hồ Chí Minh → Bình Định hôm nay có chuyến sau khoảng 2 và 7 tiếng tính từ lần seed đầu; ngày mai có 6 chuyến mở bán theo chiều đi và 2 chuyến chiều về. Các tuyến Nha Trang, Đà Lạt, Đà Nẵng nằm ở hai ngày tới. Các chuyến mẫu còn lịch hôm nay hoặc ngày sau giữ nguyên lịch khi khởi động lại.
-- `member1` / `Member@123` có 8 vé sắp đi, 3 vé chuyến hoàn thành và 2 vé đã hủy/hoàn ngay sau lần seed đầu. Mỗi ghế là một vé, một booking có thể chứa nhiều vé.
-- Vé seed không gửi email và không gọi PayOS. Giao dịch thanh toán và hoàn tiền của vé seed là dữ liệu mẫu. Để kiểm tra hoàn vé demo, tạo đơn mới và dùng nút thanh toán giả lập. [Luồng mô phỏng thanh toán và hoàn vé](backend/README.md#kiểm-tra-thanh-toán-và-hoàn-vé-local)
+- Transport giữ 20 chuyến `SEED-01` đến `SEED-20` dành cho các kịch bản kiểm thử cố định. Bộ lịch `DEMO-` bổ sung tối đa 110 chuyến ở mỗi cửa sổ seed, từ bốn ngày trước đến sáu ngày sau theo giờ Việt Nam. Lịch đi hai chiều giữa TP. Hồ Chí Minh với Bình Định, Nha Trang, Đà Lạt, Vũng Tàu và Cần Thơ.
+- Bộ lịch theo ngày dùng xe giường nằm 34 chỗ, Limousine 22 chỗ và ghế ngồi 45 chỗ. Giá vé demo từ 160.000 đến 405.000 đồng tùy tuyến và ngày. Trạm đón/trả, đoạn đường, thời gian chạy và phân công xe, tài xế được thêm theo từng chiều. Chuyến mới cần xe và tài xế có lịch phù hợp.
+- Mã chuyến demo gồm ngày, tuyến và chiều đi. Khởi động lại tạo những mã còn thiếu và giữ lịch đã công bố, giá vé và ghế của chuyến đã có. Chuyến nháp cũ trong nhóm `SEED-` tiếp tục được làm mới theo quy tắc của seeder.
+- Booking giữ 5 đơn và 13 vé thuộc bộ cố định. Bộ demo theo ngày bổ sung vé sắp đi, vé đã soát của chuyến hoàn thành và một số vé đã hủy/hoàn. Dữ liệu thuộc Member chỉ định bằng `booking.seed.user-id`. Điền ID thực tế của `member1` hoặc Member dùng để demo.
+- Vé mẫu dùng phương thức `SEED` và dữ liệu liên hệ giả lập. Seeder không gửi email hoặc gọi PayOS. Để thử mua và hoàn vé, tạo đơn riêng và dùng thanh toán mô phỏng. [Luồng mô phỏng tại local](backend/README.md#kiểm-tra-thanh-toán-và-hoàn-vé-local)
 - Seeder Java chỉ chạy ở profile `local`. Tắt bằng `futa.seed.enabled=false` ở Transport và `booking.seed.enabled=false` ở Booking. Cấu hình `booking.vehicle-seats` có thể ghi đè sơ đồ mặc định của từng xe.
 
 ## 9. Build và kiểm tra

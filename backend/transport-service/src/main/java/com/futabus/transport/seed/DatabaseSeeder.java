@@ -12,6 +12,7 @@ import com.futabus.transport.trip.enums.*;
 import com.futabus.transport.trip.repository.*;
 import java.math.BigDecimal;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import lombok.AccessLevel;
@@ -37,6 +38,7 @@ public class DatabaseSeeder implements ApplicationRunner {
     StationAddressRepository stationAddressRepository;
     RouteRepository routeRepository;
     RouteStopRepository routeStopRepository;
+    StationSegmentRepository stationSegmentRepository;
     VehicleRepository vehicleRepository;
     DriverRepository driverRepository;
     TripRepository tripRepository;
@@ -48,7 +50,10 @@ public class DatabaseSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments arguments) {
-        jdbcTemplate.queryForList("SELECT GET_LOCK('futa_transport_seed_lock', 30)");
+        Integer locked = jdbcTemplate.queryForObject("SELECT GET_LOCK('futa_transport_seed_lock', 30)", Integer.class);
+        if (!Integer.valueOf(1).equals(locked)) {
+            throw new IllegalStateException("Khong lay duoc khoa khoi tao du lieu mau Transport");
+        }
         LocalDateTime now = LocalDateTime.now(transportClock).withSecond(0).withNano(0);
         LocalDate today = now.toLocalDate();
         String prefix = "SEED-";
@@ -79,15 +84,8 @@ public class DatabaseSeeder implements ApplicationRunner {
         int[] minutes = { 0, 45, 240, 480, 600, 735, 780, 825 };
         Route outbound = route("SEED-HCM-BD", "TP. Hồ Chí Minh → Bình Định", 350000, RouteStatus.ACTIVE, mainStations,
                 km, minutes);
-        var reverse = new ArrayList<>(mainStations);
-        Collections.reverse(reverse);
-        int[] reverseKm = new int[km.length], reverseMinutes = new int[minutes.length];
-        for (int i = 0; i < km.length; i++) {
-            reverseKm[i] = km[km.length - 1] - km[km.length - 1 - i];
-            reverseMinutes[i] = minutes[minutes.length - 1] - minutes[minutes.length - 1 - i];
-        }
-        Route inbound = route("SEED-BD-HCM", "Bình Định → TP. Hồ Chí Minh", 350000, RouteStatus.ACTIVE, reverse,
-                reverseKm, reverseMinutes);
+        Route inbound = reverseRoute(
+                "SEED-BD-HCM", "Bình Định → TP. Hồ Chí Minh", 350000, mainStations, km, minutes);
         Route nt = route("SEED-HCM-NT", "TP. Hồ Chí Minh → Nha Trang", 280000, RouteStatus.ACTIVE,
                 List.of(mienTay, anSuong, phanThiet, nhaTrang), new int[] { 0, 20, 200, 430 },
                 new int[] { 0, 45, 240, 480 });
@@ -146,7 +144,8 @@ public class DatabaseSeeder implements ApplicationRunner {
             var existingOpt = tripRepository.findLockedByCode(code);
             if (existingOpt.isPresent()) {
                 Trip existing = existingOpt.get();
-                if (existing.getStatus() == TripStatus.SCHEDULED && existing.getPublishedAt().isAfter(now)) {
+                if (existing.getStatus() == TripStatus.SCHEDULED
+                        && existing.getPublishedAt() != null && existing.getPublishedAt().isAfter(now)) {
                     existing.setPublishedAt(now);
                 }
                 // Giữ lịch đã công bố để khớp giờ đón trên vé thuộc cùng mã chuyến.
@@ -166,47 +165,201 @@ public class DatabaseSeeder implements ApplicationRunner {
             int duration = routeStopRepository.findByRouteIdOrderByStopOrderAsc(d.route().getId())
                     .getLast()
                     .getOffsetMinutes();
-            Trip trip = new Trip();
-            trip.setCode(code);
-            trip.setRoute(d.route());
-            trip.setVehicle(vehicle);
-            trip.setDepartureAt(d.departure());
-            trip.setArrivalAt(d.departure().plusMinutes(duration));
-            trip.setEstimatedDepartureAt(trip.getDepartureAt());
-            trip.setEstimatedArrivalAt(trip.getArrivalAt());
-            trip.setCapacitySnapshot(vehicle.getCapacity());
-            trip.setTicketPrice(
-                    BigDecimal.valueOf(java.util.concurrent.ThreadLocalRandom.current().nextInt(10, 100) * 100L));
-            trip.setStatus(d.status());
-            trip.setSaleStatus(d.saleStatus());
-            if (d.status() != TripStatus.DRAFT) {
-                LocalDateTime publishedAt = trip.getDepartureAt().minusDays(1);
-                trip.setPublishedAt(publishedAt.isAfter(now) ? now : publishedAt);
-            }
-            if (d.status() == TripStatus.CANCELLED) {
-                trip.setCancelledAt(trip.getDepartureAt().minusHours(1));
-                trip.setCancelReason("Chuyến mẫu đã hủy");
-            }
-            if (d.status() == TripStatus.RUNNING || d.status() == TripStatus.COMPLETED) {
-                trip.setActualDepartureAt(trip.getDepartureAt());
-            }
-            if (d.status() == TripStatus.COMPLETED) {
-                trip.setActualArrivalAt(trip.getArrivalAt());
-            }
-            tripRepository.saveAndFlush(trip);
-            if (d.status() != TripStatus.DRAFT) {
-                for (int role = 0; role < 2; role++) {
-                    TripDriver assignment = new TripDriver();
-                    assignment.setTrip(trip);
-                    assignment.setDriver(driver(i * 2 + role, today));
-                    assignment.setRole(role == 0 ? RoleDriver.PRIMARY : RoleDriver.RELIEF);
-                    tripDriverRepository.save(assignment);
-                }
-            }
+            BigDecimal samplePrice = BigDecimal.valueOf(
+                    java.util.concurrent.ThreadLocalRandom.current().nextInt(10, 100) * 100L);
+            List<Driver> crew = d.status() == TripStatus.DRAFT
+                    ? List.of()
+                    : List.of(driver(i * 2, today), driver(i * 2 + 1, today));
+            saveTrip(code, d.route(), d.departure(), d.departure().plusMinutes(duration), vehicle,
+                    samplePrice, d.status(), d.saleStatus(), crew, now);
             inserted++;
         }
-        log.info("DatabaseSeeder: da tao {} chuyen mau con thieu, cap nhat ngay cho {} chuyen cu, ma {}01 den {}20.",
-                inserted, refreshed, prefix, prefix);
+        int timetableTrips = seedTimetable(outbound, inbound, nt, dl, mienTay, anSuong, phanThiet, nhaTrang,
+                daLat, now);
+        log.info("DatabaseSeeder: tao {} chuyen co dinh, {} chuyen theo ngay, doi lich {} chuyen nhap.",
+                inserted, timetableTrips, refreshed);
+    }
+
+    private int seedTimetable(Route binhDinh, Route binhDinhReturn, Route nhaTrang, Route daLat,
+            Station mienTay, Station anSuong, Station phanThiet, Station nhaTrangStation,
+            Station daLatStation, LocalDateTime now) {
+        Route nhaTrangReturn = reverseRoute("DEMO-NT-HCM", "Nha Trang → TP. Hồ Chí Minh", 300000,
+                List.of(mienTay, anSuong, phanThiet, nhaTrangStation),
+                new int[] {0, 20, 200, 430}, new int[] {0, 45, 240, 480});
+        Route daLatReturn = reverseRoute("DEMO-DL-HCM", "Đà Lạt → TP. Hồ Chí Minh", 320000,
+                List.of(mienTay, anSuong, daLatStation),
+                new int[] {0, 20, 310}, new int[] {0, 45, 420});
+
+        Station longThanh = station("Điểm đón Long Thành", "Quốc lộ 51, khu vực Long Thành, Đồng Nai",
+                StationType.ROAD_STOP, StationStatus.ACTIVE);
+        Station vungTau = station("Bến xe Vũng Tàu", "Đường Nam Kỳ Khởi Nghĩa, khu vực Vũng Tàu",
+                StationType.TERMINAL, StationStatus.ACTIVE);
+        Station caiBe = station("Điểm đón Cái Bè", "Quốc lộ 1, khu vực Cái Bè",
+                StationType.ROAD_STOP, StationStatus.ACTIVE);
+        Station canTho = station("Bến xe trung tâm Cần Thơ", "Đường Nguyễn Văn Linh, khu vực Cái Răng, Cần Thơ",
+                StationType.TERMINAL, StationStatus.ACTIVE);
+
+        var coastalStops = List.of(mienTay, longThanh, vungTau);
+        int[] coastalKm = {0, 58, 113};
+        int[] coastalMinutes = {0, 75, 155};
+        Route vungTauRoute = route("DEMO-HCM-VT", "TP. Hồ Chí Minh → Vũng Tàu", 160000, RouteStatus.ACTIVE,
+                coastalStops, coastalKm, coastalMinutes);
+        Route vungTauReturn = reverseRoute("DEMO-VT-HCM", "Vũng Tàu → TP. Hồ Chí Minh", 160000,
+                coastalStops, coastalKm, coastalMinutes);
+
+        var deltaStops = List.of(mienTay, caiBe, canTho);
+        int[] deltaKm = {0, 105, 169};
+        int[] deltaMinutes = {0, 145, 235};
+        Route canThoRoute = route("DEMO-HCM-CT", "TP. Hồ Chí Minh → Cần Thơ", 190000, RouteStatus.ACTIVE,
+                deltaStops, deltaKm, deltaMinutes);
+        Route canThoReturn = reverseRoute("DEMO-CT-HCM", "Cần Thơ → TP. Hồ Chí Minh", 190000,
+                deltaStops, deltaKm, deltaMinutes);
+
+        var lines = List.of(
+                new DemoLine("BD", binhDinh, binhDinhReturn, LocalTime.of(22, 30), LocalTime.of(18, 0), 1,
+                        ServiceType.BERTH, 34, 385000),
+                new DemoLine("NT", nhaTrang, nhaTrangReturn, LocalTime.of(7, 15), LocalTime.of(18, 15), 0,
+                        ServiceType.BERTH, 34, 305000),
+                new DemoLine("DL", daLat, daLatReturn, LocalTime.of(8, 30), LocalTime.of(18, 0), 0,
+                        ServiceType.LIMOUSINE, 22, 360000),
+                new DemoLine("VT", vungTauRoute, vungTauReturn, LocalTime.of(8, 0), LocalTime.of(14, 30), 0,
+                        ServiceType.LIMOUSINE, 22, 160000),
+                new DemoLine("CT", canThoRoute, canThoReturn, LocalTime.of(21, 30), LocalTime.of(13, 15), 1,
+                        ServiceType.SEAT, 45, 190000));
+
+        Map<Long, Integer> durations = seedSegments(lines);
+        int created = 0;
+        LocalDate today = now.toLocalDate();
+        for (LocalDate day = today.minusDays(4); !day.isAfter(today.plusDays(6)); day = day.plusDays(1)) {
+            for (int i = 0; i < lines.size(); i++) {
+                DemoLine line = lines.get(i);
+                created += seedLeg(line, i, day.atTime(line.outboundTime()), day, true, durations, now);
+                created += seedLeg(line, i, day.atTime(line.returnTime()), day.minusDays(line.returnDay()), false,
+                        durations, now);
+            }
+        }
+        return created;
+    }
+
+    private int seedLeg(DemoLine line, int index, LocalDateTime departure, LocalDate rotationDay, boolean outbound,
+            Map<Long, Integer> durations, LocalDateTime now) {
+        String code = "DEMO-" + departure.format(DateTimeFormatter.BASIC_ISO_DATE) + "-" + line.code()
+                + (outbound ? "-DI" : "-VE");
+        Route route = outbound ? line.outbound() : line.inbound();
+        int duration = durations.getOrDefault(route.getId(), 0);
+        if (tripRepository.existsByCode(code) || route.getStatus() != RouteStatus.ACTIVE || duration <= 0) return 0;
+        LocalDateTime arrival = departure.plusMinutes(duration);
+        if (departure.isBefore(now) && arrival.isAfter(now)) return 0;
+
+        int rotation = Math.floorMod(rotationDay.toEpochDay(), 2);
+        String plate = "51B-980.%02d".formatted(index * 2 + rotation + 1);
+        Vehicle vehicle = vehicle(plate, line.type(), line.capacity(), VehicleStatus.ACTIVE);
+        int driverIndex = index * 4 + rotation * 2;
+        List<Driver> crew = List.of(driver(driverIndex, now.toLocalDate()), driver(driverIndex + 1, now.toLocalDate()));
+        if (vehicle.getStatus() != VehicleStatus.ACTIVE || vehicle.getType() != line.type()
+                || vehicle.getCapacity() != line.capacity()
+                || crew.stream().anyMatch(driver -> driver.getStatus() != DriverStatus.ACTIVE
+                        || driver.licenseExpiredOn(departure.toLocalDate()))) return 0;
+
+        List<TripStatus> timed = List.of(TripStatus.SCHEDULED, TripStatus.RUNNING, TripStatus.COMPLETED);
+        if (overlaps(tripRepository.findByVehicleIdAndStatusIn(vehicle.getId(), timed), departure, arrival)
+                || crew.stream().anyMatch(driver -> overlaps(
+                        tripRepository.findByDriverAndStatuses(driver.getId(), timed), departure, arrival))) return 0;
+
+        boolean completed = !arrival.isAfter(now);
+        int premium = departure.getDayOfWeek() == DayOfWeek.FRIDAY || departure.getDayOfWeek() == DayOfWeek.SUNDAY
+                ? 20000 : 0;
+        saveTrip(code, route, departure, arrival, vehicle, BigDecimal.valueOf(line.price() + premium),
+                completed ? TripStatus.COMPLETED : TripStatus.SCHEDULED,
+                completed ? SaleStatus.CLOSED : SaleStatus.OPEN, crew, now);
+        return 1;
+    }
+
+    private boolean overlaps(List<Trip> candidates, LocalDateTime departure, LocalDateTime arrival) {
+        return candidates.stream().anyMatch(trip -> {
+            LocalDateTime start = trip.getActualDepartureAt() != null ? trip.getActualDepartureAt()
+                    : Objects.requireNonNullElse(trip.getEstimatedDepartureAt(), trip.getDepartureAt());
+            LocalDateTime end = trip.getActualArrivalAt() != null ? trip.getActualArrivalAt()
+                    : Objects.requireNonNullElse(trip.getEstimatedArrivalAt(), trip.getArrivalAt());
+            return departure.isBefore(end) && start.isBefore(arrival);
+        });
+    }
+
+    private Map<Long, Integer> seedSegments(List<DemoLine> lines) {
+        Map<Long, Integer> durations = new HashMap<>();
+        Set<List<Long>> pairs = new HashSet<>();
+        for (StationSegment segment : stationSegmentRepository.findAll()) {
+            pairs.add(List.of(segment.getFromStation().getId(), segment.getToStation().getId()));
+        }
+        for (DemoLine line : lines) {
+            for (Route route : List.of(line.outbound(), line.inbound())) {
+                var stops = routeStopRepository.findByRouteIdOrderByStopOrderAsc(route.getId());
+                if (stops.size() < 2) continue;
+                durations.put(route.getId(), stops.getLast().getOffsetMinutes());
+                for (int i = 1; i < stops.size(); i++) {
+                    RouteStop from = stops.get(i - 1);
+                    RouteStop to = stops.get(i);
+                    BigDecimal distance = to.getDistanceKm().subtract(from.getDistanceKm());
+                    int minutes = to.getOffsetMinutes() - from.getOffsetMinutes();
+                    if (distance.signum() <= 0 || minutes <= 0 || !pairs.add(List.of(
+                            from.getStation().getId(), to.getStation().getId()))) continue;
+                    stationSegmentRepository.save(StationSegment.builder()
+                            .fromStation(from.getStation()).toStation(to.getStation())
+                            .distanceKm(distance).durationMinutes(minutes).build());
+                }
+            }
+        }
+        return durations;
+    }
+
+    private void saveTrip(String code, Route route, LocalDateTime departure, LocalDateTime arrival, Vehicle vehicle,
+            BigDecimal price, TripStatus status, SaleStatus saleStatus, List<Driver> crew, LocalDateTime now) {
+        Trip trip = new Trip();
+        trip.setCode(code);
+        trip.setRoute(route);
+        trip.setVehicle(vehicle);
+        trip.setDepartureAt(departure);
+        trip.setArrivalAt(arrival);
+        trip.setEstimatedDepartureAt(departure);
+        trip.setEstimatedArrivalAt(arrival);
+        trip.setCapacitySnapshot(vehicle.getCapacity());
+        trip.setTicketPrice(price);
+        trip.setStatus(status);
+        trip.setSaleStatus(saleStatus);
+        if (status != TripStatus.DRAFT) {
+            LocalDateTime publishedAt = departure.minusDays(code.startsWith("DEMO-") ? 7 : 1);
+            trip.setPublishedAt(publishedAt.isAfter(now) ? now : publishedAt);
+        }
+        if (status == TripStatus.CANCELLED) {
+            trip.setCancelledAt(departure.minusHours(1));
+            trip.setCancelReason("Chuyến mẫu đã hủy");
+        }
+        if (status == TripStatus.RUNNING || status == TripStatus.COMPLETED) {
+            trip.setActualDepartureAt(departure);
+        }
+        if (status == TripStatus.COMPLETED) {
+            trip.setActualArrivalAt(arrival);
+        }
+        tripRepository.saveAndFlush(trip);
+        for (int i = 0; i < crew.size(); i++) {
+            TripDriver assignment = new TripDriver();
+            assignment.setTrip(trip);
+            assignment.setDriver(crew.get(i));
+            assignment.setRole(i == 0 ? RoleDriver.PRIMARY : RoleDriver.RELIEF);
+            tripDriverRepository.save(assignment);
+        }
+    }
+
+    private Route reverseRoute(String code, String name, int price, List<Station> stations, int[] km, int[] minutes) {
+        var reverse = new ArrayList<>(stations);
+        Collections.reverse(reverse);
+        int[] reverseKm = new int[km.length];
+        int[] reverseMinutes = new int[minutes.length];
+        for (int i = 0; i < km.length; i++) {
+            reverseKm[i] = km[km.length - 1] - km[km.length - 1 - i];
+            reverseMinutes[i] = minutes[minutes.length - 1] - minutes[minutes.length - 1 - i];
+        }
+        return route(code, name, price, RouteStatus.ACTIVE, reverse, reverseKm, reverseMinutes);
     }
 
     private Station station(String name, String address, StationType type, StationStatus status) {
@@ -257,16 +410,17 @@ public class DatabaseSeeder implements ApplicationRunner {
 
     // Mỗi lượt có phương tiện riêng để tránh lịch xe bị chồng lấn
     private Vehicle vehicle(int index, SeedTrip definition) {
-        String plate = String.format("77B-900.%02d", index + 1);
-        return vehicleRepository.findAll()
-                .stream()
-                .filter(v -> v.getLicensePlate().equals(plate))
-                .findFirst()
+        String plate = "77B-900.%02d".formatted(index + 1);
+        return vehicle(plate, definition.type(), definition.capacity(), definition.vehicleStatus());
+    }
+
+    private Vehicle vehicle(String plate, ServiceType type, int capacity, VehicleStatus status) {
+        return vehicleRepository.findByLicensePlate(plate)
                 .orElseGet(() -> vehicleRepository.save(Vehicle.builder()
                         .licensePlate(plate)
-                        .type(definition.type())
-                        .capacity(definition.capacity())
-                        .status(definition.vehicleStatus())
+                        .type(type)
+                        .capacity(capacity)
+                        .status(status)
                         .build()));
     }
 
@@ -277,10 +431,7 @@ public class DatabaseSeeder implements ApplicationRunner {
                 "Nguyễn Văn Minh", "Trần Quốc Hùng", "Lê Hoàng Nam", "Phạm Thanh Sơn",
                 "Võ Đức Thành", "Đặng Văn Hải", "Bùi Hữu Phúc", "Nguyễn Minh Tuấn"
         };
-        return driverRepository.findAll()
-                .stream()
-                .filter(d -> d.getPhone().equals(phone))
-                .findFirst()
+        return driverRepository.findByPhone(phone)
                 .orElseGet(() -> driverRepository.save(Driver.builder()
                         .fullName(names[index % names.length] + " " + (index / 8 + 1))
                         .phone(phone)
@@ -289,6 +440,19 @@ public class DatabaseSeeder implements ApplicationRunner {
                         .licenseExpiryOn(today.plusYears(3))
                         .status(DriverStatus.ACTIVE)
                         .build()));
+    }
+
+    private record DemoLine(
+            String code,
+            Route outbound,
+            Route inbound,
+            LocalTime outboundTime,
+            LocalTime returnTime,
+            int returnDay,
+            ServiceType type,
+            int capacity,
+            int price
+    ) {
     }
 
     private record SeedTrip(

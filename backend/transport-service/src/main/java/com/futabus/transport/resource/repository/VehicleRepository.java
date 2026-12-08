@@ -20,6 +20,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
     @Query("select e from Vehicle e where e.id = :id")
     Optional<Vehicle> findLockedById(Long id);
 
+    Optional<Vehicle> findByLicensePlate(String licensePlate);
+
     List<Vehicle> findByStatus(VehicleStatus status);
 
     List<Vehicle> findByType(ServiceType type);
