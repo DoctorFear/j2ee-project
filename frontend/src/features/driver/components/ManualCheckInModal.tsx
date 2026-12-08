@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { Keyboard, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 
 interface ManualCheckInModalProps {
   isOpen: boolean;
@@ -64,13 +65,13 @@ export function ManualCheckInModal({ isOpen, onClose, onSubmit }: ManualCheckInM
         </DialogDescription>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <input
+          <Input
             type="text"
             aria-label="Mã vé hoặc bốn số cuối điện thoại"
             placeholder="Nhập mã vé hoặc 4 số cuối SĐT..."
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
-            className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm focus:outline-none focus:border-orange-500 transition-colors"
+            className="bg-slate-800 text-white [--input:#334155] [--muted-foreground:#cbd5e1] [--ring:#fb923c]"
           />
 
           <div className="flex items-center justify-end gap-2 pt-2">

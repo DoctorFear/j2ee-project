@@ -1,4 +1,7 @@
+import { formatLocalDate } from "../../shared/format/format-value";
 import { useState } from "react";
+import { AdminField } from "@/components/shared/AdminField";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Link } from "react-router-dom";
 import { apiClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -42,9 +45,9 @@ export function DispatchPanel({ trip }: { trip: Trip }) {
       ? " · Bận " +
         t.code +
         " (" +
-        (t.actualDepartureAt ?? t.estimatedDepartureAt ?? t.departureAt).replace("T", " ") +
+        formatLocalDate(t.actualDepartureAt ?? t.estimatedDepartureAt ?? t.departureAt) +
         " – " +
-        (t.estimatedArrivalAt ?? t.arrivalAt).replace("T", " ") +
+        formatLocalDate(t.estimatedArrivalAt ?? t.arrivalAt) +
         ")"
       : "";
   const vehicleOptions =
@@ -85,7 +88,7 @@ export function DispatchPanel({ trip }: { trip: Trip }) {
     if (!d || d.reason) issues.push(d ? d.label + d.reason : "Tài xế đã ngừng hoạt động.");
   }
   return (
-    <section className="admin-panel admin-operation-fields p-4 space-y-3">
+    <section className="admin-panel space-y-3 p-4">
       <h2>Điều phối chuyến {trip.code}</h2>
       {trip.status === "DRAFT" && (
         <>
@@ -105,10 +108,9 @@ export function DispatchPanel({ trip }: { trip: Trip }) {
         </>
       )}
       {vehicleEditable && (
-        <div>
-          <label>
-            Phương tiện{" "}
-            <select value={vehicle} onChange={(e) => setVehicle(e.target.value)}>
+        <div className="admin-field-row">
+          <AdminField id="dispatch-vehicle" label="Phương tiện" width="wide">
+            <NativeSelect id="dispatch-vehicle" value={vehicle} onChange={(e) => setVehicle(e.target.value)}>
               <option value="">Chọn xe</option>
               {vehicleOptions.map((v) => (
                 <option key={v.id} value={v.id} disabled={!!v.reason}>
@@ -116,25 +118,23 @@ export function DispatchPanel({ trip }: { trip: Trip }) {
                   {v.reason}
                 </option>
               ))}
-            </select>
-          </label>{" "}
+            </NativeSelect>
+          </AdminField>
           <Button disabled={!vehicle || save.isPending} onClick={() => save.mutate("vehicle")}>
             Phân hoặc đổi xe
           </Button>
         </div>
       )}
       {editable && (
-        <div>
-          <label>
-            Vai trò{" "}
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
+        <div className="admin-field-row">
+          <AdminField id="dispatch-role" label="Vai trò">
+            <NativeSelect id="dispatch-role" value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="PRIMARY">Tài xế chính</option>
               <option value="RELIEF">Tài xế phụ</option>
-            </select>
-          </label>{" "}
-          <label>
-            Tài xế{" "}
-            <select value={driver} onChange={(e) => setDriver(e.target.value)}>
+            </NativeSelect>
+          </AdminField>
+          <AdminField id="dispatch-driver" label="Tài xế" width="wide">
+            <NativeSelect id="dispatch-driver" value={driver} onChange={(e) => setDriver(e.target.value)}>
               <option value="">Chọn tài xế</option>
               {driverOptions.map((d) => (
                 <option key={d.id} value={d.id} disabled={!!d.reason}>
@@ -142,8 +142,8 @@ export function DispatchPanel({ trip }: { trip: Trip }) {
                   {d.reason}
                 </option>
               ))}
-            </select>
-          </label>{" "}
+            </NativeSelect>
+          </AdminField>
           <Button disabled={!driver || save.isPending} onClick={() => save.mutate("crew")}>
             {role === "PRIMARY" ? "Phân hoặc thay tài xế chính" : "Thêm tài xế phụ"}
           </Button>

@@ -1,5 +1,6 @@
 // Biểu mẫu thông tin liên hệ người đặt vé
 import { UserRound } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import type { Contact } from "@/features/customer/types/contact";
 // Cập nhật họ tên, số điện thoại và email người đặt
 export default function ContactForm({ contact, onChange }: { contact: Contact; onChange: (value: Contact) => void }) {
@@ -14,9 +15,8 @@ export default function ContactForm({ contact, onChange }: { contact: Contact; o
           <label htmlFor={`contact-${key}`}>
             {["Họ và tên", "Số điện thoại", "Email"][i]} <span>*</span>
           </label>
-          <input
+          <Input
             id={`contact-${key}`}
-            className="form-control"
             autoComplete={["name", "tel", "email"][i]}
             type={["text", "tel", "email"][i]}
             required

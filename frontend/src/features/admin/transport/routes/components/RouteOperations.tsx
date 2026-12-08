@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminField } from "@/components/shared/AdminField";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiClient } from "@/api/client";
 import { useTransportAction } from "../../shared/hooks/useTransportAction";
 import { ActionResult } from "../../shared/components/ActionResult";
@@ -28,19 +30,27 @@ export function RouteOperations({ routeId }: { routeId: number }) {
   });
   const problems = itineraryIssues(stops.data ?? [], stations.data ?? []);
   return (
-    <section className="admin-panel admin-operation-fields p-4 space-y-3">
+    <section className="admin-panel space-y-3 p-4">
       {pinned && <p>Lộ trình đã khóa vì có chuyến sử dụng phiên bản này.</p>}
       <form
+        className="space-y-2"
         onSubmit={(e) => {
           e.preventDefault();
           copy.mutate();
         }}
       >
-        <label>
-          Phiên bản mới có hiệu lực từ{" "}
-          <input type="datetime-local" required value={start} onChange={(e) => setStart(e.target.value)} />
-        </label>{" "}
-        <Button disabled={copy.isPending}>Tạo phiên bản từ tuyến này</Button>
+        <div className="admin-field-row">
+          <AdminField id="route-version-start" label="Phiên bản mới có hiệu lực từ" width="wide">
+            <Input
+              id="route-version-start"
+              type="datetime-local"
+              required
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </AdminField>
+          <Button disabled={copy.isPending}>Tạo phiên bản từ tuyến này</Button>
+        </div>
         <p>Phiên bản cũ kết thúc tại thời điểm này nếu còn hiệu lực.</p>
       </form>
       <ActionResult action={copy} />

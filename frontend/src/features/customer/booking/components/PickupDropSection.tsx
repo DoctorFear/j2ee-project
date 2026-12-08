@@ -1,6 +1,7 @@
 // Chọn điểm đón trả và hình thức trung chuyển
 import { useState } from "react";
 import { Building2, LocateFixed, MapPinned, MapPin, Bus } from "lucide-react";
+import { NativeSelect } from "@/components/ui/native-select";
 import type { Trip } from "@/features/customer/types/trip";
 import { atStop, segment, station } from "@/features/customer/model/trip";
 import { dateTime } from "@/lib/format";
@@ -73,9 +74,8 @@ export default function PickupDropSection({
               </button>
             </div>
             {type === "station" ? (
-              <select
+              <NativeSelect
                 aria-label={pickup ? "Điểm đón" : "Điểm trả"}
-                className="station-select"
                 value={id}
                 onChange={(e) => (pickup ? onOrigin(e.target.value) : onDestination(e.target.value))}
               >
@@ -84,7 +84,7 @@ export default function PickupDropSection({
                     {station(stationId, trip).name} ({stop?.address ?? station(stationId, trip).address})
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             ) : (
               <div className="transit-preview">
                 <MapPin size={16} />

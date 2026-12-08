@@ -1,27 +1,34 @@
+import { useId } from "react";
+import { AdminField } from "@/components/shared/AdminField";
+import { NativeSelect } from "@/components/ui/native-select";
 import { entityLabel } from "../../shared/model/entity-label";
-import { useRouteStopFilter } from "../hooks/useRouteStopFilter";
-export function RouteStopRouteFilter() {
-  const { routes, routeId, changeRoute } = useRouteStopFilter();
+import type { TransportRoute } from "../../routes/types";
+
+export function RouteStopRouteFilter({
+  routes,
+  routeId,
+  onChange,
+}: {
+  routes: TransportRoute[];
+  routeId: string;
+  onChange: (routeId: string) => void;
+}) {
+  const id = useId();
   return (
-    <>
-      <select
-        className="h-9 max-w-full sm:max-w-72 rounded-md border px-3 text-sm"
-        aria-label="Lọc tuyến"
+    <AdminField id={id} label="Tuyến vận tải" width="wide">
+      <NativeSelect
+        id={id}
+        aria-label="Lọc tuyến vận tải"
         value={routeId}
-        onChange={(event) => changeRoute(event.target.value)}
+        onChange={(event) => onChange(event.target.value)}
       >
         <option value="">Tất cả tuyến</option>
-        {routes.data?.map((route) => (
+        {routes.map((route) => (
           <option key={route.id} value={route.id}>
             {entityLabel(route)}
           </option>
         ))}
-      </select>
-      {routes.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          Không tải được bộ lọc tuyến: {routes.error.message}
-        </p>
-      )}
-    </>
+      </NativeSelect>
+    </AdminField>
   );
 }

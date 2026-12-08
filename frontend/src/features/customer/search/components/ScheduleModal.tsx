@@ -39,7 +39,7 @@ export default function ScheduleModal({ trip, onClose }: { trip: Trip; onClose: 
                 <div className="step-dot" />
                 <div className="step-station-title">
                   {station(stop.stationId, trip).name}
-                  {!stop.active && <span className="step-badge-inactive">Ngưng hoạt động</span>}
+                  {!stop.active && <span className="step-badge-inactive">Ngừng hoạt động</span>}
                 </div>
                 <div className="step-address">{stop.address ?? station(stop.stationId, trip).address}</div>
               </div>

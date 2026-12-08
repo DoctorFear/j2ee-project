@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { useProfile } from "@/features/account/useProfile";
 // Giao diện Quản lý hồ sơ cá nhân và Đổi mật khẩu FutaBus (Dành riêng cho Khách hàng Member)
 import React, { useState } from "react";
@@ -44,9 +45,10 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
           </div>
 
           {/* Navigation Tabs */}
-          <div className={styles.tabList}>
+          <div className={styles.tabList} role="group" aria-label="Cài đặt tài khoản">
             <button
               type="button"
+              aria-pressed={activeTab === "profile"}
               className={`${styles.tabBtn} ${activeTab === "profile" ? styles.active : ""}`}
               onClick={() => setActiveTab("profile")}
             >
@@ -55,6 +57,7 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === "password"}
               className={`${styles.tabBtn} ${activeTab === "password" ? styles.active : ""}`}
               onClick={() => setActiveTab("password")}
             >
@@ -77,10 +80,9 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
                     <label className={styles.label} htmlFor="prof-username">
                       Tên đăng nhập (Username)
                     </label>
-                    <input
+                    <Input
                       id="prof-username"
                       type="text"
-                      className={styles.input}
                       value={profileForm.username}
                       disabled
                       title="Không thể đổi tên đăng nhập"
@@ -91,10 +93,9 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
                     <label className={styles.label} htmlFor="prof-fullname">
                       Họ và tên
                     </label>
-                    <input
+                    <Input
                       id="prof-fullname"
                       type="text"
-                      className={styles.input}
                       value={profileForm.fullName}
                       onChange={(e) => setProfileForm({ ...profileForm, fullName: e.target.value })}
                     />
@@ -104,10 +105,9 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
                     <label className={styles.label} htmlFor="prof-email">
                       Địa chỉ Email
                     </label>
-                    <input
+                    <Input
                       id="prof-email"
                       type="email"
-                      className={styles.input}
                       value={profileForm.email}
                       onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
                     />
@@ -117,10 +117,9 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
                     <label className={styles.label} htmlFor="prof-phone">
                       Số điện thoại
                     </label>
-                    <input
+                    <Input
                       id="prof-phone"
                       type="tel"
-                      className={styles.input}
                       placeholder="0912345678"
                       value={profileForm.phoneNumber}
                       onChange={(e) => setProfileForm({ ...profileForm, phoneNumber: e.target.value })}
@@ -150,10 +149,9 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
                       <label className={styles.label} htmlFor="pwd-current">
                         Mật khẩu hiện tại
                       </label>
-                      <input
+                      <Input
                         id="pwd-current"
                         type="password"
-                        className={styles.input}
                         placeholder="Nhập mật khẩu đang dùng..."
                         value={passwordForm.currentPassword}
                         onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
@@ -165,10 +163,9 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
                     <label className={styles.label} htmlFor="pwd-new">
                       {hasPassword ? "Mật khẩu mới" : "Mật khẩu"}
                     </label>
-                    <input
+                    <Input
                       id="pwd-new"
                       type="password"
-                      className={styles.input}
                       placeholder="Tối thiểu 6 ký tự..."
                       value={passwordForm.newPassword}
                       onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
@@ -179,10 +176,9 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
                     <label className={styles.label} htmlFor="pwd-confirm">
                       Xác nhận mật khẩu {hasPassword ? "mới" : ""}
                     </label>
-                    <input
+                    <Input
                       id="pwd-confirm"
                       type="password"
-                      className={styles.input}
                       placeholder="Nhập lại mật khẩu..."
                       value={passwordForm.confirmNewPassword}
                       onChange={(e) =>

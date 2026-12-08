@@ -143,26 +143,11 @@
 }
 
 .input {
-  width: 100%;
-  padding: 11px 14px 11px 42px;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #0f172a;
-  background: #ffffff;
-  outline: none;
-  transition: all 0.2s ease;
+  padding-inline-start: 2.625rem;
 }
 
-.input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(249, 87, 33, 0.12);
-}
-
-.input::placeholder {
-  color: #59677b;
-  font-weight: 500;
+.inputWrapper:has(.eyeButton) .input {
+  padding-inline-end: 2.5rem;
 }
 
 .eyeButton {

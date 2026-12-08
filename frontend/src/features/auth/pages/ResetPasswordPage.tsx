@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 // Giao diện Đặt lại mật khẩu mới qua token
 import React, { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -81,7 +82,7 @@ export default function ResetPasswordPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <KeyRound size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="reset-token"
                   type="text"
                   className={styles.input}
@@ -101,7 +102,7 @@ export default function ResetPasswordPage() {
             </label>
             <div className={styles.inputWrapper}>
               <Lock size={18} className={styles.inputIcon} />
-              <input
+              <Input
                 id="reset-new-password"
                 type={showNewPassword ? "text" : "password"}
                 className={styles.input}
@@ -128,7 +129,7 @@ export default function ResetPasswordPage() {
             </label>
             <div className={styles.inputWrapper}>
               <Lock size={18} className={styles.inputIcon} />
-              <input
+              <Input
                 id="reset-confirm-password"
                 type={showConfirmPassword ? "text" : "password"}
                 className={styles.input}

@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { apiClient } from "@/api/client";
+import { AdminField } from "@/components/shared/AdminField";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useSchedules } from "../../shared/hooks/useSchedules";
 import { useTransportAction } from "../../shared/hooks/useTransportAction";
 import { useEntityList } from "../../shared/hooks/useEntityList";
@@ -39,7 +42,7 @@ export function ManualStatisticForm({
   });
   return (
     <form
-      className="admin-operation-fields grid gap-4"
+      className="grid gap-4"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -53,9 +56,14 @@ export function ManualStatisticForm({
         }
       }}
     >
-      <label>
-        Chuyến{" "}
-        <select required disabled={!!record} value={id} onChange={(e) => setId(e.target.value)}>
+      <AdminField id="statistic-trip" label="Chuyến">
+        <NativeSelect
+          id="statistic-trip"
+          required
+          disabled={!!record}
+          value={id}
+          onChange={(e) => setId(e.target.value)}
+        >
           <option value="">Chọn chuyến đã công bố</option>
           {trips.data
             ?.filter((t) => t.publishedAt && (t.id === record?.tripId || !stats.data?.some((s) => s.tripId === t.id)))
@@ -64,41 +72,43 @@ export function ManualStatisticForm({
                 {t.code}
               </option>
             ))}
-        </select>
-      </label>
-      <label>
-        Số vé hợp lệ{" "}
-        <input
-          type="number"
-          required
-          min={0}
-          max={trip?.capacitySnapshot ?? 0}
-          value={count}
-          onChange={(e) => setCount(e.target.value)}
-        />
-      </label>
-      <label>
-        Tiền thu{" "}
-        <input
-          type="number"
-          required
-          min={0}
-          max={999999999999999}
-          value={gross}
-          onChange={(e) => setGross(e.target.value)}
-        />
-      </label>
-      <label>
-        Tiền hoàn{" "}
-        <input
-          type="number"
-          required
-          min={0}
-          max={Number(gross)}
-          value={refund}
-          onChange={(e) => setRefund(e.target.value)}
-        />
-      </label>
+        </NativeSelect>
+      </AdminField>
+      <div className="admin-field-row">
+        <AdminField id="statistic-ticket-count" label="Số vé hợp lệ">
+          <Input
+            id="statistic-ticket-count"
+            type="number"
+            required
+            min={0}
+            max={trip?.capacitySnapshot ?? 0}
+            value={count}
+            onChange={(e) => setCount(e.target.value)}
+          />
+        </AdminField>
+        <AdminField id="statistic-collected" label="Tiền thu">
+          <Input
+            id="statistic-collected"
+            type="number"
+            required
+            min={0}
+            max={999999999999999}
+            value={gross}
+            onChange={(e) => setGross(e.target.value)}
+          />
+        </AdminField>
+        <AdminField id="statistic-refunded" label="Tiền hoàn">
+          <Input
+            id="statistic-refunded"
+            type="number"
+            required
+            min={0}
+            max={Number(gross)}
+            value={refund}
+            onChange={(e) => setRefund(e.target.value)}
+          />
+        </AdminField>
+      </div>
       {(save.error || trips.error || stats.error) && (
         <p role="alert">{(save.error || trips.error || stats.error)?.message}</p>
       )}

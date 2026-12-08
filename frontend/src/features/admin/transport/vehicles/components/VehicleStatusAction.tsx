@@ -2,6 +2,7 @@ import { ResourceSchedule } from "../../dispatch/ResourceSchedule";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import { AdminField } from "@/components/shared/AdminField";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -56,17 +57,22 @@ export function VehicleStatusAction({ vehicle }: { vehicle: Vehicle }) {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
-              <label className="text-sm font-medium">Trạng thái mới</label>
-              <NativeSelect
-                value={status}
-                onChange={(e) => setStatus(e.target.value as Vehicle["status"])}
-                className="w-full"
-              >
-                <NativeSelectOption value="ACTIVE">Hoạt động (ACTIVE)</NativeSelectOption>
-                <NativeSelectOption value="MAINTENANCE">Bảo trì (MAINTENANCE)</NativeSelectOption>
-                <NativeSelectOption value="INACTIVE">Ngừng hoạt động (INACTIVE)</NativeSelectOption>
-              </NativeSelect>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              <AdminField id="vehicle-new-status" label="Trạng thái mới">
+                <NativeSelect
+                  id="vehicle-new-status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as Vehicle["status"])}
+                >
+                  <NativeSelectOption value="ACTIVE">Hoạt động (ACTIVE)</NativeSelectOption>
+                  <NativeSelectOption value="MAINTENANCE">Bảo trì (MAINTENANCE)</NativeSelectOption>
+                  <NativeSelectOption value="INACTIVE">Ngừng hoạt động (INACTIVE)</NativeSelectOption>
+                </NativeSelect>
+              </AdminField>
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
             </div>
             {status !== vehicle.status && status !== "ACTIVE" && (
               <ResourceSchedule resource="vehicles" id={vehicle.id} upcoming />

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Send, Clock, Ban, ShoppingCart } from "lucide-react";
+import { AdminField } from "@/components/shared/AdminField";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -188,19 +189,24 @@ export function TripActions({ trip }: { trip: Trip }) {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
-              <label className="text-sm font-medium">Trạng thái bán vé</label>
-              <NativeSelect
-                value={newSaleStatus}
-                onChange={(e) => setNewSaleStatus(e.target.value as Trip["saleStatus"])}
-                className="w-full"
-              >
-                {choices.map((value) => (
-                  <NativeSelectOption key={value} value={value}>
-                    {enumLabels[value]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              <AdminField id="trip-sale-status" label="Trạng thái bán vé">
+                <NativeSelect
+                  id="trip-sale-status"
+                  value={newSaleStatus}
+                  onChange={(e) => setNewSaleStatus(e.target.value as Trip["saleStatus"])}
+                >
+                  {choices.map((value) => (
+                    <NativeSelectOption key={value} value={value}>
+                      {enumLabels[value]}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </AdminField>
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" disabled={busy} onClick={() => setSaleDialog(false)}>
@@ -225,27 +231,31 @@ export function TripActions({ trip }: { trip: Trip }) {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
-              <div>
-                <label className="text-sm font-medium">Giờ khởi hành ước tính</label>
-                <Input
-                  type="datetime-local"
-                  step="1"
-                  value={estDep}
-                  onChange={(e) => setEstDep(e.target.value)}
-                  className="mt-1"
-                />
+              <div className="admin-field-row">
+                <AdminField id="trip-estimated-departure" label="Giờ khởi hành ước tính" width="datetime">
+                  <Input
+                    id="trip-estimated-departure"
+                    type="datetime-local"
+                    step="1"
+                    value={estDep}
+                    onChange={(e) => setEstDep(e.target.value)}
+                  />
+                </AdminField>
+                <AdminField id="trip-estimated-arrival" label="Giờ đến ước tính" width="datetime">
+                  <Input
+                    id="trip-estimated-arrival"
+                    type="datetime-local"
+                    step="1"
+                    value={estArr}
+                    onChange={(e) => setEstArr(e.target.value)}
+                  />
+                </AdminField>
               </div>
-              <div>
-                <label className="text-sm font-medium">Giờ đến ước tính</label>
-                <Input
-                  type="datetime-local"
-                  step="1"
-                  value={estArr}
-                  onChange={(e) => setEstArr(e.target.value)}
-                  className="mt-1"
-                />
-              </div>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" disabled={busy} onClick={() => setEstimateDialog(false)}>
@@ -270,18 +280,29 @@ export function TripActions({ trip }: { trip: Trip }) {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
-              <div>
-                <label className="text-sm font-medium">
-                  Lý do hủy chuyến <span className="text-destructive">*</span>
-                </label>
+              <AdminField
+                id="trip-cancel-reason"
+                label={
+                  <>
+                    Lý do hủy chuyến <span className="text-destructive">*</span>
+                  </>
+                }
+              >
                 <Input
+                  id="trip-cancel-reason"
                   placeholder="Nhập lý do hủy chuyến (thời tiết, sự cố kỹ thuật,...)"
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
-                  className="mt-1"
+                  aria-required="true"
+                  aria-invalid={Boolean(error && !cancelReason.trim())}
+                  aria-describedby={error ? "trip-cancel-error" : undefined}
                 />
-              </div>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              </AdminField>
+              {error && (
+                <p id="trip-cancel-error" role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" disabled={busy} onClick={() => setCancelDialog(false)}>

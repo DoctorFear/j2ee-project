@@ -1,7 +1,7 @@
 // Màn hình 2: Danh sách đón/trả khách theo chuỗi trạm dừng (/driver/trips/:code/passengers)
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useToast } from "@/components/shared/toast/toast-context";
-import "@/features/driver/driver.css";
+import { Input } from "@/components/ui/input";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Search, QrCode, RefreshCw, AlertCircle, Users, MapPin } from "lucide-react";
 import { DriverHeader } from "../components/DriverHeader";
@@ -137,7 +137,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
       <DriverHeader title="Danh sách đón/trả" subtitle={`Chuyến ${tripCode}`} />
 
       {/* Main Container */}
-      <main className="w-full max-w-xl mx-auto px-4 py-3 space-y-3.5">
+      <main className="mx-auto w-full max-w-6xl space-y-3.5 px-4 py-3">
         {/* Thanh công cụ: Nút quay lại & Nút chuyển sang Quét QR */}
         <div className="flex items-center justify-between">
           <Link
@@ -192,20 +192,30 @@ function Passengers({ tripCode }: { tripCode: string }) {
 
         {/* Ô tìm kiếm hành khách (hỗ trợ không dấu tiếng Việt) */}
         <div className="relative">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
+          <Search
+            size={16}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+          />
+          <Input
             type="text"
+            aria-label="Tìm kiếm hành khách"
             placeholder="Tìm theo tên, ghế, SĐT, mã vé hoặc trạm (không dấu)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-medium focus:outline-none focus:border-emerald-600 transition-colors shadow-2xs"
+            className="pl-9 [--ring:#047857]"
           />
         </div>
 
         {/* Tabs lọc trạng thái: Tất cả / Điểm đón / Điểm trả */}
-        <div className="grid grid-cols-3 gap-2 bg-slate-200/70 p-1 rounded-xl text-xs font-bold">
+        <div
+          role="group"
+          aria-label="Lọc danh sách hành khách"
+          className="grid grid-cols-3 gap-2 rounded-xl bg-slate-200/70 p-1 text-xs font-bold"
+        >
           <button
             type="button"
+            aria-pressed={activeTab === "ALL"}
             onClick={() => setActiveTab("ALL")}
             className={`py-1.5 rounded-lg transition-all cursor-pointer ${
               activeTab === "ALL" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
@@ -215,6 +225,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === "PICKUP"}
             onClick={() => setActiveTab("PICKUP")}
             className={`py-1.5 rounded-lg transition-all cursor-pointer ${
               activeTab === "PICKUP" ? "bg-white text-emerald-700 shadow-2xs" : "text-slate-600 hover:text-slate-900"
@@ -224,6 +235,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === "DROPOFF"}
             onClick={() => setActiveTab("DROPOFF")}
             className={`py-1.5 rounded-lg transition-all cursor-pointer ${
               activeTab === "DROPOFF" ? "bg-white text-sky-700 shadow-2xs" : "text-slate-600 hover:text-slate-900"
@@ -235,12 +247,15 @@ function Passengers({ tripCode }: { tripCode: string }) {
 
         {/* Danh sách hành khách gom theo trạm */}
         {loading ? (
-          <div className="py-12 text-center text-slate-500 space-y-2">
+          <div role="status" className="space-y-2 py-12 text-center text-slate-500">
             <RefreshCw size={26} className="animate-spin mx-auto text-emerald-600" />
             <p className="text-sm font-medium">Đang tải danh sách đón trả khách...</p>
           </div>
         ) : error ? (
-          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center text-rose-700 space-y-2">
+          <div
+            role="alert"
+            className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center text-rose-700"
+          >
             <AlertCircle size={28} className="mx-auto text-rose-500" />
             <p className="text-sm font-semibold m-0">{error}</p>
           </div>
@@ -275,7 +290,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
                   </span>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="grid items-start gap-2.5 lg:grid-cols-2">
                   {group.passengers.map((passenger) => (
                     <PassengerCard
                       key={passenger.ticketCode}

@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 // Giao diện Yêu cầu đặt lại mật khẩu (Quên mật khẩu)
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
@@ -96,7 +97,7 @@ export default function ForgotPasswordPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <Mail size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="forgot-email"
                   type="email"
                   className={styles.input}

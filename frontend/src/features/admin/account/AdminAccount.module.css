@@ -5,7 +5,6 @@
 .content {
   display: grid;
   gap: 22px;
-  max-width: 960px;
 }
 
 .identity {

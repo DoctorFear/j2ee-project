@@ -1,3 +1,4 @@
+import { formatLocalDate } from "../shared/format/format-value";
 import { Link } from "react-router-dom";
 import { useSchedules } from "../shared/hooks/useSchedules";
 import { useEntityList } from "../shared/hooks/useEntityList";
@@ -68,7 +69,7 @@ export function ResourceSchedule({
                   <Link className="text-primary" to={"/admin/trips/" + t.id}>
                     {t.code}
                   </Link>{" "}
-                  · {t.departureAt.replace("T", " ")} · {routes.data?.find((r) => r.id === t.routeId)?.name} ·{" "}
+                  · {formatLocalDate(t.departureAt)} · {routes.data?.find((r) => r.id === t.routeId)?.name} ·{" "}
                   {vehicles.data?.find((v) => v.id === t.vehicleId)?.licensePlate ?? "Chưa phân xe"} ·{" "}
                   {enumLabels[t.status]}{" "}
                   {resource === "drivers" && enumLabels[crew.find((a) => a.tripId === t.id)?.role ?? ""]}

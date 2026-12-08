@@ -117,7 +117,7 @@ export default function DashboardPage() {
               Chi tiết <ArrowRight size={13} />
             </Link>
           </div>
-          <div className="grid min-h-72 content-center">
+          <div className="admin-chart-body">
             {trips.isPending || statistics.isPending ? (
               <LoadingState />
             ) : trips.isError || statistics.isError ? (
@@ -149,7 +149,7 @@ export default function DashboardPage() {
               <p>Phân bố trên toàn bộ lịch chuyến</p>
             </div>
           </div>
-          <div className="grid min-h-72 content-center">
+          <div className="admin-chart-body">
             {trips.isPending ? (
               <LoadingState />
             ) : trips.isError || !statuses.length ? (

@@ -1,6 +1,5 @@
 // Màn hình 3: Quét mã QR soát vé & Nhập vé tay (/driver/trips/:code/scan)
 import React, { useCallback, useEffect, useState, useRef } from "react";
-import "@/features/driver/driver.css";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Zap, Volume2, VolumeX, Keyboard, XCircle, Camera, Upload } from "lucide-react";
 import jsQR from "jsqr";
@@ -247,27 +246,28 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col font-sans select-none overflow-hidden">
       {/* Top Bar */}
-      <header className="p-4 flex items-center justify-between border-b border-slate-800 bg-slate-900/80 backdrop-blur-md z-20">
+      <header className="z-20 flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 p-4 backdrop-blur-md">
         <Link
           to={`/driver/trips/${encodeURIComponent(tripCode)}/passengers`}
           aria-label="Quay lại danh sách hành khách"
-          className="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 transition-colors text-decoration-none"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-800 text-slate-300 transition-colors hover:bg-slate-700"
         >
           <ArrowLeft size={20} />
         </Link>
 
-        <div className="text-center">
+        <div className="min-w-0 text-center">
           <div className="text-xs text-orange-400 font-bold uppercase tracking-wider">Soát vé điện tử</div>
-          <h2 className="text-sm font-extrabold text-white m-0">Chuyến {tripCode}</h2>
+          <h1 className="m-0 break-words text-sm font-extrabold text-white">Chuyến {tripCode}</h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => void toggleFlash()}
             disabled={!canUseFlash}
+            aria-label="Bật hoặc tắt đèn flash"
             aria-pressed={flashOn}
-            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+            className={`flex size-10 items-center justify-center rounded-full transition-colors disabled:opacity-50 ${
               flashOn ? "bg-amber-400 text-slate-950 font-bold" : "bg-slate-800 text-slate-300 hover:bg-slate-700"
             }`}
             title="Bật/Tắt Flash"

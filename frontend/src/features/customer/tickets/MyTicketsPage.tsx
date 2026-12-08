@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Ticket as TicketIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { ErrorState, LoadingState } from "@/components/shared/AsyncState";
 import PageHero from "@/features/customer/components/PageHero";
 import TicketCard from "./components/TicketCard";
 import TicketTabs from "./components/TicketTabs";
@@ -77,8 +78,8 @@ export default function MyTicketsPage({ header }: { header: ReactNode }) {
       </PageHero>
       <div className="ticket-history-wrapper">
         <TicketTabs tab={tab} onChange={setTab} upcoming={upcomingTickets.length} history={historyTickets.length} />
-        {loading && <p role="status">Đang tải vé...</p>}
-        {error && <p role="alert">{error}</p>}
+        {loading && <LoadingState message="Đang tải vé…" />}
+        {error && <ErrorState error={error} retry={refresh} />}
         {!loading && !error && bookingGroups.length === 0 && (
           <div className="ticket-empty">
             <TicketIcon size={42} />

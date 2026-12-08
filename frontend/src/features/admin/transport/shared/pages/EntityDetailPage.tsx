@@ -89,11 +89,11 @@ export function EntityDetailPage({
         <div className="admin-panel-heading">
           <h2>Thông tin chi tiết</h2>
         </div>
-        <dl className="m-0 grid gap-x-8 px-6 pb-6 sm:grid-cols-2">
+        <dl className="m-0 grid grid-cols-1 gap-x-8 px-6 pb-6 sm:grid-cols-2">
           {Object.entries(entity).map(([key, value]) => (
             <div key={key} className="border-t py-4">
               <dt className="mb-1 text-xs text-muted-foreground">{labels[key] ?? key}</dt>
-              <dd className="m-0 break-words text-sm font-medium">
+              <dd className="m-0 text-sm font-medium [overflow-wrap:anywhere]">
                 <EntityValue field={key} value={value} relation={fieldRelation(config, key)} />
               </dd>
             </div>

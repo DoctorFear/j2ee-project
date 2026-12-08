@@ -157,7 +157,7 @@
 }
 
 .user-dropdown button.logout {
-  color: #ef4444 !important;
+  color: #ef4444;
   border-top: 1px solid var(--border, #f1f5f9);
   margin-top: 4px;
   padding-top: 10px;
@@ -165,8 +165,8 @@
 }
 
 .user-dropdown button.logout:hover {
-  background: #fef2f2 !important;
-  color: #dc2626 !important;
+  background: #fef2f2;
+  color: #dc2626;
 }
 
 @keyframes headerDropdownAppear {

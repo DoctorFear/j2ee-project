@@ -1,3 +1,4 @@
+import { formatLocalDate } from "../shared/format/format-value";
 import { useWatch, type Control } from "react-hook-form";
 import type { FormValues } from "../shared/types/form";
 import type { EntityApi } from "../shared/types/entity-api";
@@ -44,7 +45,7 @@ export function CrewOptions({ api, control }: { api: EntityApi; control: Control
                 ? "Bận chuyến " +
                   conflict.code +
                   " · " +
-                  (conflict.estimatedDepartureAt ?? conflict.departureAt).replace("T", " ")
+                  formatLocalDate(conflict.estimatedDepartureAt ?? conflict.departureAt)
                 : "";
           return (
             <option key={d.id} disabled={!!reason} value={d.id}>

@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 // Giao diện Đăng nhập FutaBus
 import React, { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -73,7 +74,7 @@ export default function LoginPage() {
             </label>
             <div className={styles.inputWrapper}>
               <User size={18} className={styles.inputIcon} />
-              <input
+              <Input
                 id="login-username"
                 type="text"
                 className={styles.input}
@@ -93,7 +94,7 @@ export default function LoginPage() {
             </label>
             <div className={styles.inputWrapper}>
               <Lock size={18} className={styles.inputIcon} />
-              <input
+              <Input
                 id="login-password"
                 type={showPassword ? "text" : "password"}
                 className={styles.input}

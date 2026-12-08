@@ -17,6 +17,8 @@ import { EntityValue } from "@/features/admin/transport/shared/components/Entity
 import { EntityFormDialog } from "@/features/admin/transport/shared/components/EntityFormDialog";
 import { DeleteDialog } from "@/features/admin/transport/shared/components/DeleteDialog";
 
+const identifierColumns = new Set(["code", "tripCode", "licensePlate", "licenseNumber"]);
+
 export function EntityListPage({
   config,
   filters,
@@ -95,6 +97,7 @@ export function EntityListPage({
               columns={config.columns.map((field) => ({
                 key: field,
                 sortable: config.resource !== "trips" || field !== "bookedSeats",
+                nowrap: identifierColumns.has(field),
                 label: labels[field],
                 render: (row: TransportEntity) =>
                   renderCell?.(row, field) ?? (

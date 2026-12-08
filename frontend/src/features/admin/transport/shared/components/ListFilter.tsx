@@ -1,6 +1,21 @@
+import { useId, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { ReactNode } from "react";
-export function ListFilter({ name, label, children }: { name: string; label: string; children?: ReactNode }) {
+import { AdminField } from "@/components/shared/AdminField";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+
+export function ListFilter({
+  name,
+  label,
+  emptyLabel = "Tất cả",
+  children,
+}: {
+  name: string;
+  label: string;
+  emptyLabel?: string;
+  children?: ReactNode;
+}) {
+  const id = useId();
   const [params, setParams] = useSearchParams();
   const value = params.get(name) ?? "";
   const change = (v: string) => {
@@ -11,16 +26,15 @@ export function ListFilter({ name, label, children }: { name: string; label: str
     setParams(next, { replace: true });
   };
   return (
-    <label className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-      <span>{label}</span>
+    <AdminField id={id} label={label} width={name === "routeId" ? "wide" : children ? undefined : "date"}>
       {children ? (
-        <select className="min-w-0 max-w-full" value={value} onChange={(e) => change(e.target.value)}>
-          <option value="">Tất cả</option>
+        <NativeSelect id={id} value={value} onChange={(e) => change(e.target.value)}>
+          <option value="">{emptyLabel}</option>
           {children}
-        </select>
+        </NativeSelect>
       ) : (
-        <input className="min-w-0 max-w-full" type="date" value={value} onChange={(e) => change(e.target.value)} />
+        <Input id={id} type="date" value={value} onChange={(e) => change(e.target.value)} />
       )}
-    </label>
+    </AdminField>
   );
 }

@@ -1,7 +1,1 @@
-export function formatMoney(value: number) {
-  return new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-    maximumFractionDigits: 0,
-  }).format(value);
-}
+export { money as formatMoney } from "@/lib/format";

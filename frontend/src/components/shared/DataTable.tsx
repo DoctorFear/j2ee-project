@@ -3,10 +3,13 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/AsyncState";
+import { AdminField } from "@/components/shared/AdminField";
+import { NativeSelect } from "@/components/ui/native-select";
 export interface Column<T> {
   key: string;
   label: string;
   sortable?: boolean;
+  nowrap?: boolean;
   render: (row: T) => ReactNode;
 }
 export function DataTable<T>({
@@ -36,7 +39,7 @@ export function DataTable<T>({
             <TableHead
               key={col.key}
               aria-sort={sort?.key === col.key ? (sort.desc ? "descending" : "ascending") : undefined}
-              className="h-11 whitespace-nowrap px-5 text-xs font-medium text-muted-foreground"
+              className="h-11 whitespace-nowrap px-2.5 text-xs font-medium text-muted-foreground 2xl:px-3"
             >
               {onSort && col.sortable !== false ? (
                 <button
@@ -60,19 +63,21 @@ export function DataTable<T>({
               )}
             </TableHead>
           ))}
-          {actions && <TableHead className="px-5 text-right text-xs">Thao tác</TableHead>}
+          {actions && <TableHead className="px-2.5 text-right text-xs 2xl:px-3">Thao tác</TableHead>}
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
           <TableRow key={rowKey(row)}>
             {columns.map((col) => (
-              <TableCell key={col.key} className="max-w-72 px-5 py-4 text-sm">
-                <div className="line-clamp-2">{col.render(row)}</div>
+              <TableCell key={col.key} className="px-2.5 py-3 text-sm 2xl:px-3">
+                <div className={col.nowrap ? "whitespace-nowrap" : "max-w-72 whitespace-normal break-words"}>
+                  {col.render(row)}
+                </div>
               </TableCell>
             ))}
             {actions && (
-              <TableCell className="px-5 text-right">
+              <TableCell className="px-2.5 text-right 2xl:px-3">
                 <div className="flex justify-end gap-1">{actions(row)}</div>
               </TableCell>
             )}
@@ -101,22 +106,18 @@ export function TablePagination({
       <span>
         {total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)}` : "0"} / {total} bản ghi
       </span>
-      <div className="flex items-center gap-2">
-        <label htmlFor="page-size">Số dòng</label>
-        <select
-          id="page-size"
-          value={pageSize}
-          onChange={(e) => onPageSize(Number(e.target.value))}
-          className="rounded border px-2 py-1"
-        >
-          {[10, 25, 50].map((size) => (
-            <option key={size}>{size}</option>
-          ))}
-        </select>
+      <div className="flex flex-wrap items-end gap-2">
+        <AdminField id="page-size" label="Số dòng">
+          <NativeSelect id="page-size" value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
+            {[10, 25, 50].map((size) => (
+              <option key={size}>{size}</option>
+            ))}
+          </NativeSelect>
+        </AdminField>
         <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
           Trước
         </Button>
-        <span>
+        <span className="pb-2">
           {page} / {pages}
         </span>
         <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>

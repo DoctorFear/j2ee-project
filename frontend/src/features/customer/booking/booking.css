@@ -1,101 +1,13 @@
 /* // Giao diện trang đặt chỗ */
 @scope (.booking-page) {
   :scope {
-    --primary: #bd3e13;
-    --primary-hover: #c83607;
-    --primary-light: #fff2ed;
-    --primary-subtle: #fef6f3;
-    --accent-green: #007646;
     --vietqr: #0066b2;
     --vietqr-hover: #004b85;
     --vietqr-light: #f0f7ff;
-    --text-main: #0f172a;
-    --text-muted: #475569;
-    --text-light: #59677b;
-    --border: #e2e8f0;
-    --bg-page: #f8fafc;
     --card-bg: #ffffff;
-    --radius-sm: 8px;
-    --radius-md: 12px;
     --radius-lg: 18px;
-    --radius-full: 9999px;
     --shadow-card: 0 8px 24px -4px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
     --shadow-popup: 0 24px 48px -12px rgba(15, 23, 42, 0.25);
-  }
-
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    font-family:
-      "Plus Jakarta Sans",
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      Roboto,
-      sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  body {
-    background-color: var(--bg-page);
-    color: var(--text-main);
-    line-height: 1.5;
-    padding-bottom: 60px;
-  }
-
-  .app-header {
-    background: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 40px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    position: sticky;
-    top: 0;
-    z-index: 100;
-  }
-  .brand-logo {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    text-decoration: none;
-  }
-  .brand-icon {
-    width: 36px;
-    height: 36px;
-    background: linear-gradient(135deg, var(--primary), #fb7040);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 10px;
-    font-size: 16px;
-  }
-  .brand-title h2 {
-    font-size: 17px;
-    font-weight: 800;
-    color: var(--accent-green);
-    line-height: 1.1;
-  }
-  .brand-title span {
-    font-size: 10px;
-    font-weight: 700;
-    color: var(--primary);
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-  }
-  .header-badge {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: #f1f5f9;
-    padding: 6px 14px;
-    border-radius: var(--radius-full);
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--text-muted);
   }
 
   .checkout-container {
@@ -303,17 +215,6 @@
     border-color: var(--primary);
     color: var(--primary);
   }
-  .station-select {
-    width: 100%;
-    padding: 9px 12px;
-    border: 1.5px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text-main);
-    outline: none;
-    cursor: pointer;
-  }
   .notice-box {
     margin-top: 8px;
     padding: 8px 12px;
@@ -341,20 +242,6 @@
   }
   .form-group label span {
     color: #ef4444;
-  }
-  .form-control {
-    border: 1.5px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 8px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-main);
-    outline: none;
-    transition: all 0.15s;
-  }
-  .form-control:focus {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(249, 87, 33, 0.12);
   }
 
   .summary-card {

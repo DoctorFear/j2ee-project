@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AdminField } from "@/components/shared/AdminField";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { enumLabels } from "@/features/admin/transport/shared/constants/enum-labels";
@@ -23,22 +24,26 @@ export function EntityFormField({
   const errorId = `${fieldId}-error`;
   const registration = registerField(field);
   return (
-    <div key={field.name} className={`admin-field ${field.name === "address" ? "sm:col-span-2" : ""}`}>
-      <label htmlFor={fieldId}>
-        {field.label ?? labels[field.name]}
-        {field.optional ? (
-          <span className="ml-1 text-xs font-normal text-muted-foreground">(tùy chọn)</span>
-        ) : (
-          <span className="ml-1 text-destructive">*</span>
-        )}
-      </label>
+    <AdminField
+      id={fieldId}
+      className={field.name === "address" ? "sm:col-span-2" : undefined}
+      label={
+        <>
+          {field.label ?? labels[field.name]}
+          {field.optional ? (
+            <span className="ml-1 text-xs font-normal text-muted-foreground">(tùy chọn)</span>
+          ) : (
+            <span className="ml-1 text-destructive">*</span>
+          )}
+        </>
+      }
+    >
       {field.kind === "select" ? (
         <NativeSelect
           id={fieldId}
           {...registration}
           aria-invalid={!!errors[field.name]}
           aria-describedby={errors[field.name] ? errorId : undefined}
-          className="w-full"
         >
           <NativeSelectOption value="">Chọn {labels[field.name]?.toLowerCase()}</NativeSelectOption>
           {field.relation
@@ -67,6 +72,6 @@ export function EntityFormField({
           {errors[field.name]?.message}
         </span>
       )}
-    </div>
+    </AdminField>
   );
 }

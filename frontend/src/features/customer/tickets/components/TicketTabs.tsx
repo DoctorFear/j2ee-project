@@ -13,12 +13,22 @@ export default function TicketTabs({
   history: number;
 }) {
   return (
-    <div className="tabs-nav">
-      <button className={`tab-btn ${tab === "PAID" ? "active" : ""}`} onClick={() => onChange("PAID")}>
+    <div className="tabs-nav" role="group" aria-label="Lọc danh sách vé">
+      <button
+        type="button"
+        aria-pressed={tab === "PAID"}
+        className={`tab-btn ${tab === "PAID" ? "active" : ""}`}
+        onClick={() => onChange("PAID")}
+      >
         <Clock size={16} />
         SẮP KHỞI HÀNH<span className="tab-badge">{upcoming}</span>
       </button>
-      <button className={`tab-btn ${tab === "COMPLETED" ? "active" : ""}`} onClick={() => onChange("COMPLETED")}>
+      <button
+        type="button"
+        aria-pressed={tab === "COMPLETED"}
+        className={`tab-btn ${tab === "COMPLETED" ? "active" : ""}`}
+        onClick={() => onChange("COMPLETED")}
+      >
         <History size={16} />
         LỊCH SỬ VÉ<span className="tab-badge">{history}</span>
       </button>

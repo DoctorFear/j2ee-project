@@ -1,6 +1,5 @@
 // Màn hình 1: Lịch trình ca trực của tài xế (/driver/trips)
 import { useEffect, useRef, useState } from "react";
-import "@/features/driver/driver.css";
 import { Calendar, AlertCircle, RefreshCw } from "lucide-react";
 import { useClock, vietnamLocalDateTime } from "@/lib/useClock";
 import { useToast } from "@/components/shared/toast/toast-context";
@@ -130,7 +129,7 @@ export default function DriverPage() {
       />
 
       {/* Main Container */}
-      <main className="w-full max-w-xl mx-auto px-4 py-3 space-y-3.5">
+      <main className="mx-auto w-full max-w-6xl space-y-3.5 px-4 py-3">
         {/* Chọn ngày ca trực */}
         <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-2xs">
           <div className="text-[11px] font-bold text-slate-500 uppercase px-1 mb-2">Chọn ngày chạy</div>
@@ -141,6 +140,7 @@ export default function DriverPage() {
                 <button
                   key={tab.dateStr}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedDate(tab.dateStr)}
                   className={`py-2 px-1 rounded-xl text-center transition-all cursor-pointer ${
                     active
@@ -158,12 +158,15 @@ export default function DriverPage() {
 
         {/* Danh sách thẻ chuyến xe */}
         {loading ? (
-          <div className="py-12 text-center text-slate-500 space-y-2">
+          <div role="status" className="space-y-2 py-12 text-center text-slate-500">
             <RefreshCw size={28} className="animate-spin mx-auto text-emerald-600" />
             <p className="text-sm font-medium">Đang tải lịch trình ca trực...</p>
           </div>
         ) : error ? (
-          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center text-rose-700 space-y-3">
+          <div
+            role="alert"
+            className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center text-rose-700"
+          >
             <AlertCircle size={32} className="mx-auto text-rose-500" />
             <p className="text-sm font-semibold m-0">{error}</p>
             <button
@@ -186,7 +189,7 @@ export default function DriverPage() {
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             {trips.map((trip) => (
               <DriverTripCard
                 key={trip.tripCode}

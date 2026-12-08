@@ -1,0 +1,122 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@custom-variant dark (&:where([data-admin-theme=dark], [data-admin-theme=dark] *));
+@layer base {
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+  button {
+    border: 0 solid;
+    background-color: transparent;
+  }
+  :where(.search-page, .tickets-page, .booking-page) * {
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 0.4rem;
+  --radius-md: 0.55rem;
+  --radius-lg: 0.7rem;
+  --radius-xl: 1rem;
+}
+:root {
+  --background: #fff;
+  --foreground: var(--text-main);
+  --card: #fff;
+  --card-foreground: var(--text-main);
+  --popover: #fff;
+  --popover-foreground: var(--text-main);
+  --primary-foreground: #fff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #334155;
+  --muted: #f1f5f9;
+  --muted-foreground: var(--text-muted);
+  --accent: var(--primary-light);
+  --accent-foreground: var(--primary);
+  --destructive: #b91c1c;
+  --input: var(--border);
+  --ring: var(--primary);
+  --control-height: 40px;
+  --control-padding: 0.75rem;
+  --control-radius: 0.55rem;
+  --control-font-size: 0.875rem;
+}
+
+@layer components {
+  [data-slot="dialog-content"]:has(> [data-slot="dialog-close"]) > [data-slot="dialog-header"] {
+    padding-inline-end: 2rem;
+  }
+  :is([data-slot="input"], [data-slot="native-select"]) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: var(--control-height);
+    padding: 0 var(--control-padding);
+    border: 1px solid var(--input);
+    border-radius: var(--control-radius);
+    color: var(--foreground);
+    background-color: var(--card);
+    font: inherit;
+    font-size: var(--control-font-size);
+    line-height: 1.25rem;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease;
+  }
+  [data-slot="native-select"] {
+    appearance: none;
+    padding-inline-end: calc(var(--control-padding) + 1.5rem);
+  }
+  [data-slot="input"]::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+  :is([data-slot="input"], [data-slot="native-select"]):enabled:hover {
+    border-color: color-mix(in srgb, var(--input), var(--foreground) 30%);
+  }
+  :is([data-slot="input"], [data-slot="native-select"]):focus {
+    border-color: var(--ring);
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  :is([data-slot="input"], [data-slot="native-select"]):is([aria-invalid="true"], :user-invalid) {
+    border-color: var(--destructive);
+    outline-color: var(--destructive);
+  }
+  :is([data-slot="input"], [data-slot="native-select"]):disabled {
+    background-color: var(--muted);
+    border-color: var(--border);
+    color: var(--muted-foreground);
+    cursor: not-allowed;
+  }
+  :is(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  :is(input[type="checkbox"], input[type="radio"]):disabled {
+    cursor: not-allowed;
+  }
+}

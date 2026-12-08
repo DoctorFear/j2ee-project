@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 // Giao diện Đăng ký tài khoản khách hàng FutaBus
 import React, { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -128,7 +129,7 @@ export default function RegisterPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <User size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="reg-username"
                   name="username"
                   type="text"
@@ -148,7 +149,7 @@ export default function RegisterPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <User size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="reg-fullname"
                   name="fullName"
                   type="text"
@@ -170,7 +171,7 @@ export default function RegisterPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <Mail size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="reg-email"
                   name="email"
                   type="email"
@@ -188,7 +189,7 @@ export default function RegisterPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <Phone size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="reg-phone"
                   name="phoneNumber"
                   type="tel"
@@ -210,7 +211,7 @@ export default function RegisterPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <Lock size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="reg-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
@@ -238,7 +239,7 @@ export default function RegisterPage() {
               </label>
               <div className={styles.inputWrapper}>
                 <Lock size={18} className={styles.inputIcon} />
-                <input
+                <Input
                   id="reg-confirm"
                   name="confirmPassword"
                   type={showConfirmPassword ? "text" : "password"}
