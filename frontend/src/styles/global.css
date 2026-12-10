@@ -1,9 +1,9 @@
 /* // Thiết lập font và hành vi chung của giao diện khách hàng */
 :root {
-  --primary: #bd3e13;
-  --primary-hover: #a93410;
-  --primary-light: #fff2ed;
-  --customer-hero-background: linear-gradient(120deg, #8e2b0e, var(--primary-hover));
+  --primary: #16a34a;
+  --primary-hover: #15803d;
+  --primary-light: #ecfdf5;
+  --customer-hero-background: linear-gradient(120deg, #16a34a, #059669);
   --customer-hero-badge-background: rgb(0 0 0 / 12%);
   --accent-green: #007646;
   --text-main: #0f172a;

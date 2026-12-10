@@ -62,9 +62,9 @@ if not %ERRORLEVEL%==0 (
     net start MySQL84 >nul 2>nul
 )
 
+setlocal DisableDelayedExpansion
 if not defined AUTH_JWT_SECRET (
-    echo [LOI] Can dat AUTH_JWT_SECRET chung cho Auth, Gateway, Transport va Booking.
-    exit /b 1
+    set "AUTH_JWT_SECRET=FutaBusSuperSecretKeyWithAtLeast32BytesLengthForMicroservice!"
 )
 
 pushd "%ROOT_DIR%\backend"

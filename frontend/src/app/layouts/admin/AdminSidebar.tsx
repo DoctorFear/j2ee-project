@@ -78,7 +78,7 @@ export function AdminSidebar() {
         </span>
         <span className={hidden}>
           <strong>
-            FUTA Transport<span className="text-primary">.</span>
+            Wyno Transport<span className="text-primary">.</span>
           </strong>
           <small>QUẢN TRỊ VẬN TẢI</small>
         </span>

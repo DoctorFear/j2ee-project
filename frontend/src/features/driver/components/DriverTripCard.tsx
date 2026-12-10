@@ -62,7 +62,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops,
         <div className="flex items-center gap-2">
           <span className="font-extrabold text-sm text-slate-900">{trip.tripCode}</span>
           <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-200/80 text-slate-700">
-            {trip.licensePlate || "Xe FUTA"}
+            {trip.licensePlate || "Xe Wyno"}
           </span>
           <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
             {trip.driverRole === "RELIEF" ? "Tài xế phụ" : "Tài xế chính"}
@@ -195,7 +195,7 @@ export function DriverTripCard({ trip, onStartTrip, onCompleteTrip, onViewStops,
         <div className={`grid ${canCheckIn ? "grid-cols-2" : "grid-cols-1"} gap-2.5 pt-1`}>
           <Link
             to={`/driver/trips/${encodeURIComponent(trip.tripCode)}/passengers`}
-            className="py-2.5 px-3 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 font-extrabold text-xs flex items-center justify-center gap-1.5 border border-orange-200 transition-colors text-decoration-none"
+            className="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-extrabold text-xs flex items-center justify-center gap-1.5 border border-emerald-200 transition-colors text-decoration-none"
           >
             <Users size={15} /> Danh sách đón/trả
           </Link>

@@ -76,7 +76,7 @@ export default function CustomerHeader({ booking = false }: { booking?: boolean 
           <BusFront size={20} />
         </div>
         <div className="brand-title">
-          <h2>FUTA Bus Lines</h2>
+          <h2>Wyno Bus Lines</h2>
           <span>{booking ? "Đặt vé trực tuyến" : "Hệ thống vé đường dài"}</span>
         </div>
       </Link>

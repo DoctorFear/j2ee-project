@@ -46,7 +46,7 @@ export function ManualCheckInModal({ isOpen, onClose, onSubmit }: ManualCheckInM
       >
         <div className="flex items-center justify-between">
           <DialogTitle className="text-base font-bold m-0 flex items-center gap-2">
-            <Keyboard size={18} className="text-orange-500" /> Nhập vé thủ công
+            <Keyboard size={18} className="text-emerald-500" /> Nhập vé thủ công
           </DialogTitle>
           <button
             type="button"
@@ -71,7 +71,7 @@ export function ManualCheckInModal({ isOpen, onClose, onSubmit }: ManualCheckInM
             placeholder="Nhập mã vé hoặc 4 số cuối SĐT..."
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
-            className="bg-slate-800 text-white [--input:#334155] [--muted-foreground:#cbd5e1] [--ring:#fb923c]"
+            className="bg-slate-800 text-white [--input:#334155] [--muted-foreground:#cbd5e1] [--ring:#34d399]"
           />
 
           <div className="flex items-center justify-end gap-2 pt-2">
@@ -86,7 +86,7 @@ export function ManualCheckInModal({ isOpen, onClose, onSubmit }: ManualCheckInM
             <button
               type="submit"
               disabled={submitting || !inputVal.trim()}
-              className="px-5 py-2.5 rounded-xl bg-orange-700 hover:bg-orange-800 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
             >
               {submitting ? "Đang soát..." : "Xác nhận soát vé"}
             </button>

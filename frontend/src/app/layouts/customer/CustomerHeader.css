@@ -25,14 +25,14 @@
 .brand-icon {
   width: 42px;
   height: 42px;
-  background: linear-gradient(135deg, var(--primary, #f95721), #fb7040);
+  background: linear-gradient(135deg, var(--primary, #16a34a), #22c55e);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 12px;
   font-size: 19px;
-  box-shadow: 0 6px 14px rgba(249, 87, 33, 0.28);
+  box-shadow: 0 6px 14px rgba(21, 128, 61, 0.28);
   flex-shrink: 0;
 }
 
@@ -100,7 +100,7 @@
 .user-avatar {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, #fb923c, var(--primary, #f95721));
+  background: linear-gradient(135deg, var(--primary, #16a34a), #22c55e);
   color: #ffffff;
   border-radius: 50%;
   display: flex;
@@ -257,7 +257,7 @@
   color: #ffffff;
   background: linear-gradient(135deg, var(--primary, #f95721), var(--primary-hover, #e04a18));
   border-radius: var(--radius-full, 9999px);
-  box-shadow: 0 4px 12px rgba(249, 87, 33, 0.25);
+  box-shadow: 0 4px 12px rgba(21, 128, 61, 0.25);
   text-decoration: none;
   transition: all 0.2s ease;
 }

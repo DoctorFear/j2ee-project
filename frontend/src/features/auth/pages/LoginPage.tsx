@@ -57,7 +57,7 @@ export default function LoginPage() {
               <BusFront size={24} />
             </div>
             <div className={styles.logoText}>
-              <div className={styles.brandName}>FUTA Bus Lines</div>
+              <div className={styles.brandName}>Wyno Bus Lines</div>
               <div className={styles.brandSub}>Chất lượng là danh dự</div>
             </div>
           </Link>
@@ -215,7 +215,7 @@ export default function LoginPage() {
         )}
 
         <div className={styles.footerText}>
-          Chưa có tài khoản FutaBus?
+          Chưa có tài khoản Wyno?
           <Link to="/register" className={styles.footerLink}>
             Đăng ký ngay
           </Link>

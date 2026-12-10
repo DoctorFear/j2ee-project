@@ -21,12 +21,12 @@ export function RouteStopModal({ isOpen, onClose, tripCode, routeName, stops }: 
       <DialogContent
         aria-describedby={undefined}
         showCloseButton={false}
-        className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-2xl bg-white p-0 sm:max-w-lg"
+        className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-t-3xl sm:rounded-2xl bg-white p-0 max-w-[500px] sm:max-w-[500px]"
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-5 py-4">
           <div className="min-w-0 [overflow-wrap:anywhere]">
-            <div className="text-xs font-bold text-orange-700 uppercase tracking-wider">
+            <div className="text-xs font-bold text-emerald-700 uppercase tracking-wider">
               Lộ trình trạm dừng • {tripCode}
             </div>
             <DialogTitle className="m-0 text-base leading-snug font-bold text-slate-800">{routeName}</DialogTitle>

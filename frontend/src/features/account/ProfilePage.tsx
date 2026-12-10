@@ -31,7 +31,7 @@ export default function ProfilePage({ header }: { header: React.ReactNode }) {
           <div className={styles.profileBanner}>
             <div className={styles.avatarLarge}>{initialLetter}</div>
             <div className={styles.bannerInfo}>
-              <h1 className={styles.userName}>{user?.fullName || "Người dùng FutaBus"}</h1>
+              <h1 className={styles.userName}>{user?.fullName || "Người dùng Wyno"}</h1>
               <div className={styles.userMeta}>
                 <span>@{user?.username}</span>
                 <span>•</span>

@@ -41,7 +41,7 @@ export function useAuthAction(toast?: ToastApi) {
     setSubmitting(true);
     try {
       await authFormsApi.register(payload);
-      toast?.success("Đăng ký tài khoản FutaBus thành công! Vui lòng đăng nhập.");
+      toast?.success("Đăng ký tài khoản Wyno thành công! Vui lòng đăng nhập.");
       navigate("/login");
       return true;
     } catch (err: unknown) {

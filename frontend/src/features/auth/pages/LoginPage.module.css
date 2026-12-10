@@ -53,13 +53,13 @@
 .logoIcon {
   width: 46px;
   height: 46px;
-  background: linear-gradient(135deg, #f95721, #fb7040);
+  background: linear-gradient(135deg, #16a34a, #22c55e);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 14px;
-  box-shadow: 0 6px 14px rgba(249, 87, 33, 0.28);
+  box-shadow: 0 6px 14px rgba(21, 128, 61, 0.28);
 }
 
 .logoText {
@@ -210,13 +210,13 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 4px 14px rgba(249, 87, 33, 0.3);
+  box-shadow: 0 4px 14px rgba(21, 128, 61, 0.3);
   transition: all 0.2s ease;
 }
 
 .submitBtn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(249, 87, 33, 0.4);
+  box-shadow: 0 6px 18px rgba(21, 128, 61, 0.4);
 }
 
 .submitBtn:active:not(:disabled) {

@@ -31,7 +31,7 @@ spring:
 
 transport:
   jwt:
-    secret: ${AUTH_JWT_SECRET:}
+    secret: ${AUTH_JWT_SECRET:FutaBusSuperSecretKeyWithAtLeast32BytesLengthForMicroservice!}
     issuer: ${AUTH_JWT_ISSUER:FutaBusAuthApi}
     audience: ${AUTH_JWT_AUDIENCE:FutaBusClient}
   booking:

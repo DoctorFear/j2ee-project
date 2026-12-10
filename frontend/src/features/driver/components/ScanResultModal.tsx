@@ -39,7 +39,7 @@ export function ScanResultModal({ result, onClose }: ScanResultModalProps) {
         <div className="bg-slate-800/80 rounded-2xl p-4 border border-slate-700/60 space-y-2.5">
           <div className="flex justify-between items-center text-xs">
             <span className="text-slate-400">Mã vé:</span>
-            <span className="font-extrabold text-orange-400">{result.ticketCode}</span>
+            <span className="font-extrabold text-emerald-400">{result.ticketCode}</span>
           </div>
           <div className="flex justify-between items-center text-xs">
             <span className="text-slate-400">Vị trí ghế:</span>

@@ -132,12 +132,13 @@ function Passengers({ tripCode }: { tripCode: string }) {
   }, [filteredPassengers, activeTab]);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col pb-12 font-sans antialiased">
-      {/* Header riêng tài xế */}
-      <DriverHeader title="Danh sách đón/trả" subtitle={`Chuyến ${tripCode}`} />
+    <div className="min-h-screen bg-slate-200/70 flex justify-center font-sans antialiased">
+      <div className="w-full max-w-[500px] min-h-screen bg-slate-50 flex flex-col pb-12 sm:shadow-xl sm:border-x sm:border-slate-200/80">
+        {/* Header riêng tài xế */}
+        <DriverHeader title="Danh sách đón/trả" subtitle={`Chuyến ${tripCode}`} />
 
-      {/* Main Container */}
-      <main className="mx-auto w-full max-w-6xl space-y-3.5 px-4 py-3">
+        {/* Main Container */}
+        <main className="w-full space-y-3.5 px-3.5 py-3.5">
         {/* Thanh công cụ: Nút quay lại & Nút chuyển sang Quét QR */}
         <div className="flex items-center justify-between">
           <Link
@@ -290,7 +291,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2">
+                <div className="flex flex-col gap-2.5">
                   {group.passengers.map((passenger) => (
                     <PassengerCard
                       key={passenger.ticketCode}
@@ -305,6 +306,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 }

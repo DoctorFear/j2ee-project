@@ -36,7 +36,7 @@
   justify-content: center;
   font-size: 26px;
   font-weight: 800;
-  box-shadow: 0 6px 18px rgba(249, 87, 33, 0.35);
+  box-shadow: 0 6px 18px rgba(21, 128, 61, 0.35);
   flex-shrink: 0;
 }
 
@@ -179,13 +179,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 4px 14px rgba(249, 87, 33, 0.3);
+  box-shadow: 0 4px 14px rgba(21, 128, 61, 0.3);
   transition: all 0.2s ease;
 }
 
 .btnPrimary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(249, 87, 33, 0.4);
+  box-shadow: 0 6px 18px rgba(21, 128, 61, 0.4);
 }
 
 .btnPrimary:disabled {

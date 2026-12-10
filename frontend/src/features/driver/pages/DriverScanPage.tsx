@@ -244,7 +244,8 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col font-sans select-none overflow-hidden">
+    <div className="min-h-screen bg-slate-900 flex justify-center font-sans select-none">
+      <div className="w-full max-w-[500px] min-h-screen bg-slate-950 text-white flex flex-col overflow-hidden sm:shadow-2xl sm:border-x sm:border-slate-800">
       {/* Top Bar */}
       <header className="z-20 flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 p-4 backdrop-blur-md">
         <Link
@@ -256,7 +257,7 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
         </Link>
 
         <div className="min-w-0 text-center">
-          <div className="text-xs text-orange-400 font-bold uppercase tracking-wider">Soát vé điện tử</div>
+          <div className="text-xs text-emerald-400 font-bold uppercase tracking-wider">Soát vé điện tử</div>
           <h1 className="m-0 break-words text-sm font-extrabold text-white">Chuyến {tripCode}</h1>
         </div>
 
@@ -389,7 +390,7 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
           <button
             type="button"
             onClick={() => setShowManualModal(true)}
-            className="py-2.5 px-4 rounded-xl bg-orange-700 hover:bg-orange-800 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+            className="py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
           >
             <Keyboard size={16} /> Nhập vé tay / SĐT
           </button>
@@ -410,6 +411,7 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
 
       {/* Popup kết quả soát vé */}
       <ScanResultModal result={scanResult} onClose={() => setScanResult(null)} />
+      </div>
     </div>
   );
 }

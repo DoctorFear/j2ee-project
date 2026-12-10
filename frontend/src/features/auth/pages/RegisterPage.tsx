@@ -111,7 +111,7 @@ export default function RegisterPage() {
               <BusFront size={24} />
             </div>
             <div className={styles.logoText}>
-              <div className={styles.brandName}>FUTA Bus Lines</div>
+              <div className={styles.brandName}>Wyno Bus Lines</div>
               <div className={styles.brandSub}>Đăng ký thành viên</div>
             </div>
           </Link>
@@ -273,7 +273,7 @@ export default function RegisterPage() {
         </form>
 
         <div className={styles.footerText}>
-          Đã có tài khoản FutaBus?
+          Đã có tài khoản Wyno?
           <Link to="/login" className={styles.footerLink}>
             Đăng nhập ngay
           </Link>

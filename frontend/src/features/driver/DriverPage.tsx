@@ -117,44 +117,45 @@ export default function DriverPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col pb-12 font-sans antialiased">
-      {/* Header riêng tài xế */}
-      <DriverHeader
-        title="Lịch trình ca trực"
-        subtitle={
-          driverProfile
-            ? `Bác tài: ${driverProfile.fullName} (${driverProfile.licenseNumber})`
-            : "Tài xế FUTA Bus Lines"
-        }
-      />
+    <div className="min-h-screen bg-slate-200/70 flex justify-center font-sans antialiased">
+      <div className="w-full max-w-[500px] min-h-screen bg-slate-50 flex flex-col pb-12 sm:shadow-xl sm:border-x sm:border-slate-200/80">
+        {/* Header riêng tài xế */}
+        <DriverHeader
+          title="Lịch trình ca trực"
+          subtitle={
+            driverProfile
+              ? `Bác tài: ${driverProfile.fullName} (${driverProfile.licenseNumber})`
+              : "Tài xế Wyno Bus Lines"
+          }
+        />
 
-      {/* Main Container */}
-      <main className="mx-auto w-full max-w-6xl space-y-3.5 px-4 py-3">
-        {/* Chọn ngày ca trực */}
-        <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-2xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase px-1 mb-2">Chọn ngày chạy</div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {dateTabs.map((tab) => {
-              const active = tab.dateStr === selectedDate;
-              return (
-                <button
-                  key={tab.dateStr}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedDate(tab.dateStr)}
-                  className={`py-2 px-1 rounded-xl text-center transition-all cursor-pointer ${
-                    active
-                      ? "bg-emerald-700 text-white font-extrabold shadow-xs"
-                      : "bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold"
-                  }`}
-                >
-                  <div className="text-[10px] uppercase truncate">{tab.label}</div>
-                  <div className="text-base leading-tight mt-0.5">{tab.dayNumber}</div>
-                </button>
-              );
-            })}
+        {/* Main Container */}
+        <main className="w-full space-y-3.5 px-3.5 py-3.5">
+          {/* Chọn ngày ca trực */}
+          <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-2xs">
+            <div className="text-[11px] font-bold text-slate-500 uppercase px-1 mb-2">Chọn ngày chạy</div>
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {dateTabs.map((tab) => {
+                const active = tab.dateStr === selectedDate;
+                return (
+                  <button
+                    key={tab.dateStr}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedDate(tab.dateStr)}
+                    className={`min-w-[74px] flex-1 py-2.5 px-1.5 rounded-xl text-center transition-all cursor-pointer shrink-0 ${
+                      active
+                        ? "bg-emerald-600 text-white font-extrabold shadow-xs"
+                        : "bg-slate-50 text-slate-600 hover:bg-slate-100 font-semibold"
+                    }`}
+                  >
+                    <div className="text-[10px] uppercase truncate">{tab.label}</div>
+                    <div className="text-base leading-tight mt-0.5">{tab.dayNumber}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
         {/* Danh sách thẻ chuyến xe */}
         {loading ? (
@@ -189,7 +190,7 @@ export default function DriverPage() {
             </p>
           </div>
         ) : (
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="flex flex-col gap-3.5">
             {trips.map((trip) => (
               <DriverTripCard
                 key={trip.tripCode}
@@ -203,6 +204,7 @@ export default function DriverPage() {
           </div>
         )}
       </main>
+      </div>
 
       {/* Modal lộ trình trạm dừng */}
       {selectedModalTrip && (

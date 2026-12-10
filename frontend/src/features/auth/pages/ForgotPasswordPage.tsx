@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
               <BusFront size={24} />
             </div>
             <div className={styles.logoText}>
-              <div className={styles.brandName}>FUTA Bus Lines</div>
+              <div className={styles.brandName}>Wyno Bus Lines</div>
               <div className={styles.brandSub}>Khôi phục tài khoản</div>
             </div>
           </Link>

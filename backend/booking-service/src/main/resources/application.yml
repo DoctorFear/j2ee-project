@@ -36,7 +36,7 @@ booking:
   transport-url: ${TRANSPORT_URL:http://localhost:8081/api/transport-service}
   transport-zone: ${TRANSPORT_ZONE:Asia/Ho_Chi_Minh}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
-  jwt-secret: ${AUTH_JWT_SECRET:}
+  jwt-secret: ${AUTH_JWT_SECRET:FutaBusSuperSecretKeyWithAtLeast32BytesLengthForMicroservice!}
   jwt-issuer: ${AUTH_JWT_ISSUER:FutaBusAuthApi}
   jwt-audience: ${AUTH_JWT_AUDIENCE:FutaBusClient}
   email-from: ${SMTP_USERNAME:}
