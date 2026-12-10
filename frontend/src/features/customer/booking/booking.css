@@ -150,7 +150,7 @@
     margin-bottom: 1px;
   }
   .seat-slot:hover:not(.sold):not(.selected) {
-    border-color: #fb923c;
+    border-color: #22c55e;
     background: var(--primary-light);
     color: var(--primary);
     transform: translateY(-2px);
@@ -164,7 +164,7 @@
   .seat-slot.selected:hover {
     background: var(--primary-hover);
     border-color: var(--primary-hover);
-    box-shadow: 0 4px 12px rgba(200, 54, 7, 0.45);
+    box-shadow: 0 4px 12px rgba(21, 128, 61, 0.45);
     transform: translateY(-2px) scale(1.04);
   }
   .seat-slot.sold {

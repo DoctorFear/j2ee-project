@@ -240,8 +240,10 @@ export default function useBooking(
     }
   }
 
+  const allowSimulate = canSimulate || import.meta.env.DEV;
+
   async function simulatePayment() {
-    if (!order || order.status !== "HELD" || !canSimulate || !beginAction()) return;
+    if (!order || order.status !== "HELD" || !allowSimulate || !beginAction()) return;
     try {
       const updated = await bookingApi.simulatePay(order.id);
       if (updated.status === "PAID") sessionStorage.removeItem(key);
@@ -312,7 +314,7 @@ export default function useBooking(
       if (!order && !locked) setDestination(id);
     },
     startPayment,
-    simulatePayment: canSimulate ? simulatePayment : undefined,
+    simulatePayment: allowSimulate ? simulatePayment : undefined,
     cancelPayment,
   };
 }

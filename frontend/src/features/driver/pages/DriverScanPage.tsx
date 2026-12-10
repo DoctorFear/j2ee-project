@@ -1,7 +1,7 @@
 // Màn hình 3: Quét mã QR soát vé & Nhập vé tay (/driver/trips/:code/scan)
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Zap, Volume2, VolumeX, Keyboard, XCircle, Camera, Upload } from "lucide-react";
+import { ArrowLeft, Zap, Volume2, VolumeX, Keyboard, XCircle, Camera, Upload, FlipHorizontal2 } from "lucide-react";
 import jsQR from "jsqr";
 import { driverApi } from "../api/driverApi";
 import { ApiError } from "@/api/error";
@@ -22,6 +22,7 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
   const [flashOn, setFlashOn] = useState(false);
   const [canUseFlash, setCanUseFlash] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
+  const [mirrored, setMirrored] = useState(true);
   const [cameraRevision, setCameraRevision] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
@@ -278,6 +279,19 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
 
           <button
             type="button"
+            onClick={() => setMirrored((prev) => !prev)}
+            aria-label="Lật gương camera"
+            aria-pressed={mirrored}
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              mirrored ? "bg-slate-800 text-emerald-400" : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+            }`}
+            title="Lật gương camera"
+          >
+            <FlipHorizontal2 size={18} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSoundOn(!soundOn)}
             aria-pressed={soundOn}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
@@ -305,8 +319,8 @@ function DriverScanner({ tripCode }: { tripCode: string }) {
             autoPlay
             muted
             className={`w-full h-full object-cover transition-opacity duration-300 ${
-              cameraActive ? "opacity-100" : "opacity-0"
-            }`}
+              mirrored ? "-scale-x-100" : ""
+            } ${cameraActive ? "opacity-100" : "opacity-0"}`}
           />
 
           {!cameraActive && (

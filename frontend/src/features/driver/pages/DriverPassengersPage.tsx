@@ -3,7 +3,8 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { useToast } from "@/components/shared/toast/toast-context";
 import { Input } from "@/components/ui/input";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Search, QrCode, RefreshCw, AlertCircle, Users, MapPin } from "lucide-react";
+import { ArrowLeft, Search, QrCode, RefreshCw, AlertCircle, Users, MapPin, RotateCcw } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DriverHeader } from "../components/DriverHeader";
 import { PassengerCard } from "../components/PassengerCard";
 import { driverApi } from "../api/driverApi";
@@ -37,6 +38,7 @@ function Passengers({ tripCode }: { tripCode: string }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"ALL" | "PICKUP" | "DROPOFF">("ALL");
   const [saving, setSaving] = useState(false);
+  const [confirmUndoPassenger, setConfirmUndoPassenger] = useState<DriverPassenger | null>(null);
   const pending = useRef(false);
   const refresh = () => setRevision((value) => value + 1);
 
@@ -59,15 +61,13 @@ function Passengers({ tripCode }: { tripCode: string }) {
     return () => controller.abort();
   }, [tripCode, revision]);
 
-  async function handleToggle(ticketCode: string) {
+  async function executeToggle(ticketCode: string) {
     if (pending.current || loading) return;
-    const current = summary?.passengers.find((passenger) => passenger.ticketCode === ticketCode);
-    if (!current) return;
-    if (current.boarded && !window.confirm(`Xác nhận hoàn tác trạng thái đã lên xe của vé ${ticketCode}?`)) return;
     pending.current = true;
     setSaving(true);
     try {
       await driverApi.toggleBoarded(tripCode, ticketCode);
+      setConfirmUndoPassenger(null);
       refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không cập nhật được trạng thái hành khách.");
@@ -75,6 +75,17 @@ function Passengers({ tripCode }: { tripCode: string }) {
       pending.current = false;
       setSaving(false);
     }
+  }
+
+  function handleToggle(ticketCode: string) {
+    if (pending.current || loading) return;
+    const current = summary?.passengers.find((passenger) => passenger.ticketCode === ticketCode);
+    if (!current) return;
+    if (current.boarded) {
+      setConfirmUndoPassenger(current);
+      return;
+    }
+    void executeToggle(ticketCode);
   }
 
   // Lọc hành khách theo tab đang chọn và từ khóa không dấu tiếng Việt
@@ -307,6 +318,57 @@ function Passengers({ tripCode }: { tripCode: string }) {
         )}
       </main>
       </div>
+
+      <Dialog
+        open={Boolean(confirmUndoPassenger)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setConfirmUndoPassenger(null);
+        }}
+      >
+        <DialogContent
+          aria-describedby={undefined}
+          showCloseButton={false}
+          className="max-w-[420px] rounded-2xl bg-white p-5 gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+              <RotateCcw size={18} />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <DialogTitle className="m-0 text-base font-extrabold text-slate-900">
+                Xác nhận hủy soát vé?
+              </DialogTitle>
+              {confirmUndoPassenger && (
+                <p className="m-0 text-xs leading-relaxed text-slate-600">
+                  Hoàn tác trạng thái <strong>Đã lên xe</strong> về <strong>Chờ đón</strong> cho hành khách{" "}
+                  <strong>{confirmUndoPassenger.customerName}</strong> (ghế{" "}
+                  <strong>{confirmUndoPassenger.seatCode}</strong> · mã{" "}
+                  <strong>{confirmUndoPassenger.ticketCode}</strong>).
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setConfirmUndoPassenger(null)}
+              className="flex-1 rounded-xl border border-slate-200 bg-slate-100 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer disabled:opacity-50"
+            >
+              Giữ nguyên
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => confirmUndoPassenger && void executeToggle(confirmUndoPassenger.ticketCode)}
+              className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer disabled:opacity-50"
+            >
+              {saving ? "Đang xử lý..." : "Hủy soát vé"}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

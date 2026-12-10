@@ -249,9 +249,6 @@ public class PaymentService {
             if (tripConflict.isPresent()) {
                 throw tripConflict.get();
             }
-            if (payment.hasPayosCheckout()) {
-                throw payosCheckoutStarted();
-            }
         }
 
         recordPayment(payment, providerTxnId, method);

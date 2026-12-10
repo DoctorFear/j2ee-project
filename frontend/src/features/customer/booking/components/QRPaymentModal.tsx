@@ -142,7 +142,7 @@ export default function QRPaymentModal({
             <div className="modal-actions">
               {status === "HELD" && onSimulate && (
                 <button className="btn-simulate-success" disabled={busy} onClick={onSimulate}>
-                  {busy ? "Đang xử lý..." : "Thanh toán thành công (Giả lập)"}
+                  {busy ? "Đang xử lý..." : "Thanh toán thành công"}
                 </button>
               )}
               {!payment && status === "HELD" && (

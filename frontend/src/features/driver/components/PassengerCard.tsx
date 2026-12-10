@@ -1,6 +1,7 @@
 // Thẻ thông tin hành khách trong danh sách đón/trả
 import React from "react";
 import { Phone, CheckCircle2 } from "lucide-react";
+import { useToast } from "@/components/shared/toast/toast-context";
 import type { DriverPassenger } from "../types/driver";
 
 interface PassengerCardProps {
@@ -10,8 +11,21 @@ interface PassengerCardProps {
 }
 
 export function PassengerCard({ passenger, onToggle, disabled }: PassengerCardProps) {
+  const toast = useToast();
   const isBoarded = passenger.boarded;
   const isFloor2 = passenger.seatCode.startsWith("B");
+
+  async function handleCallClick(event: React.MouseEvent<HTMLAnchorElement>, phone: string) {
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (isMobile) return;
+    event.preventDefault();
+    try {
+      await navigator.clipboard?.writeText(phone);
+      toast.success(`Đã sao chép SĐT ${phone} (${passenger.customerName})`);
+    } catch {
+      toast.info(`SĐT hành khách: ${phone}`);
+    }
+  }
 
   return (
     <div
@@ -68,6 +82,7 @@ export function PassengerCard({ passenger, onToggle, disabled }: PassengerCardPr
         {passenger.customerPhone ? (
           <a
             href={`tel:${passenger.customerPhone}`}
+            onClick={(event) => void handleCallClick(event, passenger.customerPhone!)}
             className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors text-decoration-none"
           >
             <Phone size={14} className="text-emerald-600" /> Gọi khách
