@@ -38,8 +38,8 @@ public class BookingJobs {
                     "PENDING", java.time.Instant.now())) refundService.process(refund.getTicketCode());
   }
 
-  // Tra cứu giao dịch chưa nhận được Webhook từ PayOS
-  @Scheduled(fixedDelay = 60000)
+  // Tra cứu giao dịch chưa nhận được Webhook từ PayOS (5 giây/lần để cập nhật nhanh khi chạy local)
+  @Scheduled(fixedDelay = 5000)
   public void payments() {
     for (String id : payments.findPayosReconciliationIds(PaymentMethod.SIMULATED)) {
       paymentService.reconcile(id);
