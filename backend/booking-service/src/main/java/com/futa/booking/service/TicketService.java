@@ -36,15 +36,29 @@ public class TicketService {
     }
 
     var bookingIds = ownedTickets.stream().map(Ticket::getBookingId).distinct().toList();
+    var bookingMap = bookings.findAllById(bookingIds).stream()
+        .collect(Collectors.toMap(Booking::getId, Function.identity()));
+    var tripSnapshots = new HashMap<String, Journey>();
     var bookingPayments = payments.findByBookingIdIn(bookingIds).stream()
         .collect(Collectors.toMap(Payment::getBookingId, Function.identity()));
     var tripCodes = ownedTickets.stream().map(Ticket::getTripCode).collect(Collectors.toSet());
     var latest = latestTripStatuses(tripCodes);
     return ownedTickets.stream()
-        .map(ticket -> view(
-            ticket,
-            latest.get(ticket.getTripCode()),
-            bookingPayments.get(ticket.getBookingId())))
+        .map(ticket -> {
+          var booking = bookingMap.get(ticket.getBookingId());
+          if (booking == null) {
+            throw new NoSuchElementException("Booking not found: " + ticket.getBookingId());
+          }
+          var trip = tripSnapshots.computeIfAbsent(
+              booking.getId(),
+              ignored -> mapper.readValue(booking.getTripSnapshot(), Journey.class));
+          return view(
+              ticket,
+              latest.get(ticket.getTripCode()),
+              bookingPayments.get(ticket.getBookingId()),
+              booking,
+              trip);
+        })
         .toList();
   }
 
@@ -53,7 +67,9 @@ public class TicketService {
     var ticket = owned(code, userId);
     var latest = latestTripStatuses(Set.of(ticket.getTripCode()));
     var payment = payments.findByBookingId(ticket.getBookingId()).orElse(null);
-    return view(ticket, latest.get(ticket.getTripCode()), payment);
+    var booking = bookings.findById(ticket.getBookingId()).orElseThrow();
+    var trip = mapper.readValue(booking.getTripSnapshot(), Journey.class);
+    return view(ticket, latest.get(ticket.getTripCode()), payment, booking, trip);
   }
 
   private Map<String, TripStatus> latestTripStatuses(Set<String> tripCodes) {
@@ -98,9 +114,8 @@ public class TicketService {
   }
 
   // Đọc hành trình và giá vé đã chốt khi khách đặt chỗ
-  private TicketView view(Ticket ticket, TripStatus tripStatus, Payment payment) {
-    var booking = bookings.findById(ticket.getBookingId()).orElseThrow();
-    var trip = mapper.readValue(booking.getTripSnapshot(), Journey.class);
+  private TicketView view(
+      Ticket ticket, TripStatus tripStatus, Payment payment, Booking booking, Journey trip) {
     var pickup = trip.findStopAt(booking.getOriginId(), booking.getPickupAt()).orElse(null);
     var dropOff = trip.findStopAt(booking.getDestinationId(), booking.getArrivalAt()).orElse(null);
     return new TicketView(
